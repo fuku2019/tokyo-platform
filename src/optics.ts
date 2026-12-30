@@ -259,7 +259,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   const reflected=reflectionView(weather.bank,useRG11B10)
   const dryTex=texture(frame.texture)
   const water=quad(createShallowsTSL({
-    st:stNode(),point,depth:textureLoad(linearZ.texture),contact,rtUV,cameraWorld,projScale,sunDir:sunDirU,shadowTex,worldToSun,
+    st:stNode(),point,depth:textureLoad(linearZ.texture),contact,rtUV,cameraWorld,projScale,jitter:jitterNDC,sunDir:sunDirU,shadowTex,worldToSun,
     time:timeU,erosion:weather.erosion,bank:weather.bank,waves:weather.waves,steps:ripples,
     trackMirror:reflected.trackMirror,puddleMirror:reflected.puddleMirror,
     stationProbe:future.scene.environment!,dry:dryTex

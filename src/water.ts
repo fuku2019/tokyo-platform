@@ -87,6 +87,7 @@ export type WaterPassInputs={
   rtUV:(u:any)=>any
   cameraWorld:any
   projScale:any
+  jitter:any
   sunDir:any
   shadowTex:any
   worldToSun:any
@@ -103,7 +104,7 @@ export type WaterPassInputs={
 
 export function createShallowsTSL(inp:WaterPassInputs){
   const {
-    st,point,depth,contact,rtUV,cameraWorld,projScale,sunDir,shadowTex,worldToSun,
+    st,point,depth,contact,rtUV,cameraWorld,projScale,jitter,sunDir,shadowTex,worldToSun,
     time,erosion,bank,waves,steps,trackMirror,puddleMirror,stationProbe,dry
   }=inp
   const lod0=float(0)
@@ -143,7 +144,9 @@ export function createShallowsTSL(inp:WaterPassInputs){
 
   return Fn(()=>{
     const p:any=point(st).toVar()
-    const delta:any=vec3(camRot.mul(p)).toVar()
+    // Follow the jittered ray that produced this depth. Otherwise the height
+    // shifts by millimetres every frame, and tiles level with a puddle flicker.
+    const delta:any=vec3(camRot.mul(p.add(vec3(jitter.mul(projScale).mul(p.z.negate()),0)))).toVar()
     const eye:any=cameraWorld.mul(vec4(0,0,0,1)).xyz
     const bottom:any=eye.add(delta)
     const flooded=bottom.y.lessThan(trackLevel)
