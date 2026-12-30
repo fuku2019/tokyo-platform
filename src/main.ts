@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { PMREMGenerator, WebGPURenderer } from 'three/webgpu'
+import { context } from 'three/tsl'
 import { buildModel, futureModel } from './model'
 import { batchScene, setMaxAtlasSize } from './batch'
 import { isMobile } from './device'
@@ -39,6 +40,10 @@ async function boot() {
   let renderer:WebGPURenderer
   try {
     renderer=new WebGPURenderer({canvas,powerPreference:'high-performance',reversedDepthBuffer:true,trackTimestamp:true})
+    // The depth pass in occluders.ts only works if every material puts a vertex
+    // at exactly the same depth. Without this, some GPU compilers round them
+    // differently, and parts of the station flicker as they fail the depth test.
+    renderer.contextNode=context({invariant:true})
     await renderer.init()
   } catch(error) {
     throw new StartupError('webgpu', '', error)
