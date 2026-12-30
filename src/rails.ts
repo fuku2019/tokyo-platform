@@ -17,8 +17,8 @@ const dark = paint(0x1f201f, .72, .29)
 
 const mast = 8.03
 
-// Open truss joining the concrete poles outside tracks 1 and 4. A drop
-// post between tracks 2 and 3 carries the arms of both Yamanote wires.
+// Open truss joining the concrete poles outside tracks 1 and 4. A slimmer
+// mast between tracks 2 and 3 carries the arms of both Yamanote wires.
 function portal(g: Group, z: number, near: boolean) {
   const width = islandSpan + 2 * mast + .06
   for (const y of [5.62, 6.21]) {
@@ -32,7 +32,13 @@ function portal(g: Group, z: number, near: boolean) {
     if (i % 2 === 0) box(g, shell, x - .305, 5.916, z, .069, .602, .252)
   }
   box(g, angleIron, midline, 5.58, z, .31, .06, .34)
-  rod(g, alloy, midline, 3.12, z, midline, 5.62, z, .062, 10)
+  rod(g, alloy, midline, -1.55, z, midline, 5.62, z, .105, 12)
+  box(g, pole, midline, -1.2, z, .46, .52, .5)
+  if (near) {
+    box(g, angleIron, midline, -.925, z, .31, .03, .31)
+    for (const y of [.4, 2.1, 3.27, 4.39]) rod(g, angleIron, midline, y, z, midline, y + .06, z, .122, 12)
+    rod(g, dark, midline + .118, -.9, z, midline + .118, 4.3, z, .017, 6)
+  }
   for (const side of [-1, 1]) rod(g, angleIron, midline, 4.74, z, midline + side * .74, 5.6, z, .034)
   for (const [side, x] of [[1, mast], [-1, -islandSpan - mast]]) {
     rod(g, pole, x, -1.55, z, x, 6.82, z, .147, 12)

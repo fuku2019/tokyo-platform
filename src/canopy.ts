@@ -54,6 +54,22 @@ function stationPost(root:T.Group,z:number,band:T.Material,number:T.Material) {
   }
 }
 
+// A pair of posts carries the roof across the stairs. They stand on the
+// platform and pass through the parapet down to the flight.
+function stairPost(root:T.Group,s:number,z:number,band:T.Material) {
+  const x=s*1.002
+  box(root,cream,x,.67,z,.226,5.82,.25)
+  box(root,teal,x,1.79,z,.229,1.32,.253)
+  box(root,paint(0xb3cac5),x,1.79,z,.232,1.14,.256)
+  box(root,band,x,2.565,z,.232,.177,.256)
+  box(root,iron,s*1.063,.18,z,.117,.24,.264)
+  slab(root,web,s*1.115,.03,z,.17,.06,.42,.012)
+  for(const t of [-1,1]) {
+    rod(root,galvanized,s*1.157,.055,z+t*.168,s*1.157,.083,z+t*.168,.016,6)
+  }
+  box(root,iron,x,3.462,z,.3,.044,.35)
+}
+
 function lighting(root:T.Group,x:number,z:number,dim:boolean) {
   for(const s of [-1,1]) {
     rod(root,iron,x,3.325,z+s*1.045,x,4.04,z+s*1.045,.013)
@@ -160,7 +176,7 @@ export function buildCanopy(root:T.Group,{seed,tracks}:Island) {
   for(let z=-48;z<=48;z+=8){
     frame(root,z,true)
     if(z!==-16)stationPost(root,z,band,plate)
-    else for(const s of [-1,1]) box(root,cream,s*1.002,2.167,z,.226,2.829,.25)
+    else for(const s of [-1,1])stairPost(root,s,z,band)
   }
   box(root,iron,0,4.019,0,.46,.151,100)
   for(const s of [-1,1]) {

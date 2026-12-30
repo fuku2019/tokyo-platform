@@ -1,157 +1,204 @@
-import { Group } from 'three'
-import type { Island, Side } from './layout'
-import { box, once, rod, paint, slab } from './parts'
-import { face, doorArt, lineArt } from './railsArt'
+import { BufferAttribute, BufferGeometry, Group, Mesh, Path, Shape, ShapeGeometry } from 'three'
+import type { Island, Side, Track } from './layout'
+import { ball, box, once, rod, paint } from './parts'
+import { casingArt, doorArt, face, routeArt } from './railsArt'
 import { lines } from './stationArt'
 
-const inox = paint(0xc6cbc6, .32, .69)
-const polish = paint(0xd9dcd6, .21, .77)
-const satin = paint(0x898981, .56, .56)
-const black = paint(0x202322, .75)
-const rubber = paint(0x343836, .81)
-const yellow = paint(0xfab620, .47)
-const ivory = paint(0xd6d8d1, .47, .18)
-const light = paint(0xa1fdb6, .18, .15, 1.4)
-type Graphics = ReturnType<typeof doorArt> & ReturnType<typeof lineArt> & {
-  stripe: ReturnType<typeof paint>
-}
-
-// Sliding glazing is mounted behind the fixed faces in a black gasket.
-function leaf(g: Group, dir: number, art: Graphics) {
-  const x = dir * .55
-  face(g, art.glass, x, .614, 0, 1.048, .815)
-  for (const [y, h] of [[.171, .104], [1.05, .126]]) {
-    slab(g, inox, x, y, 0, 1.089, h, .069, .008)
-    box(g, black, x, y > .5 ? .984 : .226, .003, 1.08, .014, .043)
-    box(g, polish, x, y + h / 2 - .006, .035, 1.076, .008, .004)
-  }
-  box(g, rubber, dir * .009, .618, 0, .017, .966, .054)
-  box(g, black, dir * .065, .604, 0, .017, .762, .037)
-  box(g, inox, dir * .041, .611, 0, .049, .819, .061)
-  box(g, yellow, dir * .04, .611, .031, .036, .81, .003)
-  box(g, black, dir * 1.079, .601, 0, .025, .8, .069)
-  box(g, art.stripe, x, 1.038, .0356, 1.054, .049, .003)
-  box(g, art.stripe, x, .154, .035, 1.048, .011, .003)
-  for (const i of [0, 1]) {
-    for (const sign of [-1, 1]) {
-      box(g, ivory, dir * (.124 + i * .033), 1.038 + sign * .01, .038, .01, .03, .002,
-        0, 0, dir * sign * .78)
-    }
-  }
-  if (dir === 1) face(g, art.red, .906, .775, .004, .106, .12)
-}
-
-// Motor cabinets flank the aperture. Local x increases along the train.
-function cabinet(g: Group, dir: number, n: number, art: Graphics) {
-  const x = dir * 1.39
-  box(g, rubber, x, .026, 0, .61, .05, .348)
-  box(g, satin, x, .089, 0, .555, .095, .29)
-  slab(g, ivory, x, .646, 0, .58, 1.111, .307, .02)
-  box(g, black, x, .654, .151, .534, 1.064, .012)
-  face(g, art.panels[(n + dir + 3) % 3], x, .654, .159, .527, 1.056)
-  slab(g, satin, x, 1.209, 0, .574, .038, .307, .009)
-  slab(g, inox, x, 1.229, 0, .582, .033, .315, .013)
-  face(g, art.brushed, x, 1.246, 0, .555, .287).rotation.x = -Math.PI / 2
-  if (dir > 0 && n % 4 !== 0) {
-    face(g, art.notice, x, 1.247, .008, .312, .081).rotation.x = -Math.PI / 2
-  } else {
-    box(g, black, x, 1.248, .044, .202, .004, .049)
-    box(g, rubber, x, 1.251, .044, .177, .003, .029)
-    box(g, light, x, 1.253, .044, .118, .002, .013)
-  }
-  box(g, rubber, dir * 1.096, .657, 0, .017, 1.067, .217)
-  box(g, black, dir * 1.112, 1.061, .073, .034, .244, .085)
-  box(g, yellow, dir * 1.12, .615, .146, .012, 1.013, .016)
-  for (const s of [-1, 1]) {
-    // Captive bolt heads, escutcheons and fasteners
-    for (const y of [.166, 1.142]) {
-      const bx = x + .229 * s
-      rod(g, satin, bx, y, .159, bx, y, .164, .009, 6)
-      box(g, black, bx, y, .1645, .009, .0026, .001, 0, 0, s * .69)
-    }
-    rod(g, inox, x + s * .172, .046, .156, x + s * .172, .062, .156, .018, 6)
-  }
-  rod(g, satin, x, .866, .159, x, .866, .174, .021, 10)
-  box(g, black, x, .866, .175, .006, .022, .002)
-  box(g, black, x, 1.196, .155, .243, .026, .012)
-  box(g, light, x, 1.196, .162, .149, .012, .005)
-  if (dir === 1) {
-    face(g, art.boards, x, 1.047, .162, .313, .118, n)
-    if (n % 4 === 0) {
-      face(g, art.stop, x, .656, .162, .192, .184)
-      rod(g, black, x, .656, .163, x, .656, .187, .054, 12)
-      rod(g, red, x, .656, .187, x, .656, .219, .042, 12)
-      box(g, inox, x, .745, .213, .206, .008, .104)
-    } else {
-      face(g, art.notice, x, .693, .161, .359, .094)
-    }
-  } else {
-    face(g, art.red, x, 1.046, .161, .091, .102)
-  }
-}
-
+const white = paint(0xe9ebe8, .33, .06)
+const alloy = paint(0xb9bdbd, .36, .52)
+const chrome = paint(0xd5d8d6, .2, .8)
+const black = paint(0x1d2021, .72)
+const rubber = paint(0x2b2e30, .84)
+const plinth = paint(0x55585a, .6, .4)
+const joint = paint(0x4b4f50, .8)
 const red = paint(0xbf2314, .45)
-function fixedPanel(g: Group, n: number, art: Graphics) {
-  box(g, black, 2.5, 1.186, 0, 1.646, .045, .242)
-  slab(g, inox, 2.5, 1.213, 0, 1.636, .05, .258, .012)
-  slab(g, ivory, 2.5, 1.061, 0, 1.637, .242, .217, .014)
-  box(g, art.stripe, 2.5, 1.037, .109, 1.63, .086, .004)
-  box(g, art.stripe, 2.5, .972, .109, 1.63, .015, .004)
-  box(g, satin, 2.5, .925, 0, 1.64, .037, .151)
-  box(g, satin, 2.5, .105, 0, 1.64, .133, .182)
-  box(g, ivory, 2.5, .195, 0, 1.64, .083, .2)
-  if (n % 4 === 3) {
-    box(g, rubber, 2.5, .566, 0, 1.641, .69, .158)
-    for (const s of [-1, 1]) {
-      const x = 2.5 + s * .407
-      slab(g, ivory, x, .57, .054, .808, .667, .093, .01)
-      for (const y of [.34, .81]) {
-        rod(g, inox, x + s * .39, y - .045, .113, x + s * .39, y + .045, .113, .014, 8)
-      }
-      box(g, black, x - s * .317, .622, .104, .069, .108, .01)
-      box(g, inox, x - s * .317, .617, .115, .024, .077, .012)
-    }
-    face(g, art.notice, 2.5, 1.058, .117, .434, .113)
-  } else {
-    for (let i = -5; i <= 5; i++) {
-      box(g, inox, 2.5 + i * .14, .57, -.003, i ? .025 : .049, .69, .052)
-    }
+const light = paint(0xa1fdb6, .18, .15, 1.4)
+
+// Conventional JR East doors: 1.3 m casings beside 2 m openings, with leaves
+// 1.2 m high that clear the platform by 15 cm. One casing fills the space
+// between two openings, assembled from a unit beside each door and a wide one
+// in the middle. Everything within `opening` of the centre moves with the door.
+const pitch = 5
+export const opening = 1
+export const seam = 1.75
+const depth = .36
+const front = depth / 2
+
+type Style = {
+  body: string
+  // Heights and widths of the coloured bands
+  bands: [number, number][]
+  // Glazed leaves have a slim frame and a kick plate of this height.
+  frame?: ReturnType<typeof paint>
+  kick: number
+}
+// The four edges were fitted out at different times and don't match.
+const styles: Record<Track['number'], Style> = {
+  1: {body: '#c3c7c7', bands: [[1.117, .078]], frame: paint(0x1b93c9, .42, .04), kick: .1},
+  2: {body: '#c9cccb', bands: [[1.093, .126]], frame: alloy, kick: .27},
+  3: {body: '#e9ebe8', bands: [[1.134, .03], [1.071, .03]], kick: 0},
+  4: {body: '#d9dcda', bands: [[1.117, .078]], frame: paint(0x2ba2da, .42, .04), kick: .1},
+}
+type Graphics = ReturnType<typeof doorArt> & ReturnType<typeof casingArt> & Style & {
+  shell: ReturnType<typeof paint>
+  stripe: ReturnType<typeof paint>
+  route?: ReturnType<typeof routeArt>
+}
+
+// Straight extrusion of a convex outline, given as [z, y] pairs.
+function profile(outline: [number, number][], width: number) {
+  const position: number[] = []
+  const tri = (...points: [number, number, number][]) => {
+    for (const [x, y, z] of points) position.push(x, y, z)
   }
+  const w = width / 2
+  outline.forEach(([z, y], i) => {
+    const [z2, y2] = outline[(i + 1) % outline.length]
+    tri([-w, y, z], [w, y, z], [w, y2, z2])
+    tri([-w, y, z], [w, y2, z2], [-w, y2, z2])
+    if (i === 0 || i === outline.length - 1) return
+    const [z0, y0] = outline[0]
+    tri([w, y0, z0], [w, y2, z2], [w, y, z])
+    tri([-w, y0, z0], [-w, y, z], [-w, y2, z2])
+  })
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new BufferAttribute(new Float32Array(position), 3))
+  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(position.length / 3 * 2), 2))
+  geometry.computeVertexNormals()
+  return geometry
+}
+
+// The cover slopes on both sides so that nothing can be left on it.
+const cover = (width: number) => once('doors/cover/' + width, () => profile(
+  [[front, 1.158], [front, 1.226], [.122, 1.3], [-.122, 1.3], [-front, 1.226], [-front, 1.158]], width))
+
+// Joint between two units, standing a millimetre proud all the way around
+const rib = () => once('doors/rib', () => profile(
+  [[front + .001, .054], [front + .001, 1.2265], [.1226, 1.3012], [-.1226, 1.3012],
+    [-front - .001, 1.2265], [-front - .001, .054]], .005))
+
+// Steel sheet with one rounded window
+const windowed = () => once('doors/window', () => {
+  const sheet = new Shape()
+  sheet.moveTo(-.49, -.525)
+  sheet.lineTo(.49, -.525)
+  sheet.lineTo(.49, .525)
+  sheet.lineTo(-.49, .525)
+  sheet.closePath()
+  const x = .345, low = -.31, high = .27, r = .12
+  const hole = new Path()
+  hole.moveTo(-x + r, low)
+  hole.lineTo(x - r, low)
+  hole.absarc(x - r, low + r, r, -Math.PI / 2, 0)
+  hole.lineTo(x, high - r)
+  hole.absarc(x - r, high - r, r, 0, Math.PI / 2)
+  hole.lineTo(-x + r, high)
+  hole.absarc(-x + r, high - r, r, Math.PI / 2, Math.PI)
+  hole.lineTo(-x, low + r)
+  hole.absarc(-x + r, low + r, r, Math.PI, Math.PI * 1.5)
+  sheet.holes.push(hole)
+  return new ShapeGeometry(sheet, 5)
+})
+
+// The leaves run in a slot in the middle of the casings.
+const track = -.035
+function leaf(g: Group, dir: number, art: Graphics) {
+  const x = dir * .502
+  if (!art.frame) {
+    for (const s of [-1, 1]) {
+      const sheet = new Mesh(windowed(), white)
+      sheet.position.set(x, .675, track + s * .021)
+      if (s < 0) sheet.rotation.y = Math.PI
+      g.add(sheet)
+    }
+    box(g, white, x, 1.194, track, .98, .012, .042)
+    box(g, plinth, x, .156, track, .98, .012, .042)
+    face(g, art.glass, x, .655, track, .72, .61)
+  } else {
+    const {frame, kick} = art
+    const low = .15 + kick, high = 1.126
+    box(g, frame, x, 1.163, track, .984, .074, .046)
+    box(g, frame, x, .15 + kick / 2, track, .984, kick, .046)
+    for (const s of [-1, 1]) {
+      box(g, frame, x + s * .469, (low + high) / 2, track, .046, high - low, .046)
+      box(g, black, x + s * .439, (low + high) / 2, track, .014, high - low, .034)
+    }
+    for (const y of [low + .006, high - .006]) box(g, black, x, y, track, .892, .013, .034)
+    face(g, art.glass, x, (low + high) / 2, track, .87, high - low - .02)
+  }
+  box(g, rubber, dir * .006, .675, track, .01, 1.044, .036)
+}
+
+// One closed unit of the casing, printed on the side of the platform.
+function unit(g: Group, x: number, width: number, art: Graphics, print: ReturnType<typeof paint>) {
+  box(g, plinth, x, .027, 0, width, .054, depth - .05)
+  box(g, art.shell, x, .606, 0, width, 1.104, depth - .008)
+  g.add(new Mesh(cover(width), white).translateX(x))
+  face(g, print, x, .606, front - .002, width, 1.1)
+  for (const [y, h] of art.bands) box(g, art.stripe, x, y, front - .002, width, h, .005)
+}
+
+function lock(g: Group, x: number, y: number) {
+  rod(g, chrome, x, y, front - .004, x, y, front + .006, .017, 10)
+  box(g, black, x, y, front + .0065, .004, .015, .002)
+}
+
+function besideDoor(g: Group, dir: number, n: number, art: Graphics) {
+  const x = dir * (opening + seam) / 2
+  unit(g, x, seam - opening, art, art.panels[(n + dir + 2) % 2])
+  // Brush seal around the slot that swallows the leaf, raised from the casing
+  box(g, black, dir * 1.0005, .675, track, .009, 1.07, .078)
+  box(g, light, dir * 1.0005, .84, .096, .012, .034, .016)
+  lock(g, x + dir * .29, .915)
+  lock(g, x - dir * .3, .118)
+  if (dir < 0) {
+    face(g, art.boards, -1.166, .868, front + .001, .238, .306, n)
+    // Status lamp for the train crew
+    ball(g, white, -1.21, 1.3, .03, .062, .017, .034)
+    box(g, light, -1.21, 1.309, .057, .044, .007, .012)
+  } else {
+    face(g, art.notice, 1.36, 1.3015, .01, .31, .081).rotation.x = -Math.PI / 2
+  }
+  // Release for passengers on the track side
+  box(g, red, dir * 1.3, .86, -front, .13, .1, .008)
+  box(g, chrome, dir * 1.3, .86, -front - .008, .071, .021, .014)
+}
+
+function middle(g: Group, x: number, width: number, n: number, art: Graphics) {
+  unit(g, x, width, art, art.wide[n % 2])
+  for (const s of [-1, 1]) g.add(new Mesh(rib(), joint).translateX(x + s * width / 2))
+  lock(g, x - width * .43, .73)
+  if (art.route && n % 2 === 0) face(g, art.route, x + .06, .83, front + .001, .57, .4)
 }
 
 // 21 openings on each platform edge. Left-hand geometry is rotated, not mirrored,
-// so glass markings, cabinet lettering, and the order of cars stay readable.
+// so lettering and the order of cars stay readable.
 export function buildGates(scene: Group, island: Island) {
   for (const side of [1, -1] as Side[]) {
-    const {line} = island.tracks[side]
-    const art = {
-      ...once('doors', doorArt), ...once('doors/' + line, () => lineArt(line)),
-      stripe: paint(lines[line].color, .48),
+    const {line, number} = island.tracks[side]
+    const style = styles[number]
+    const art: Graphics = {
+      ...once('doors', doorArt), ...style,
+      ...once('doors/' + number, () => casingArt(style.body)),
+      shell: paint(style.body, .4, .12),
+      stripe: paint(lines[line].color, .42),
+      route: line === 'yamanote' ? once('doors/route', routeArt) : undefined,
     }
     for (let i = 0; i <= 20; i++) {
       const g = new Group()
       g.rotation.y = -side * Math.PI / 2
-      g.position.set(side * 3.9, 0, (i - 10) * 5 * side)
+      g.position.set(side * 3.9, 0, (i - 10) * pitch * side)
       scene.add(g)
       for (const dir of [-1, 1]) {
         leaf(g, dir, art)
-        cabinet(g, dir, i, art)
+        besideDoor(g, dir, i, art)
       }
-      if (i < 20) fixedPanel(g, i, art)
-      else endRail(g, 1)
-      if (i === 0) endRail(g, -1)
+      // Slotted plates let rain drain from the threshold.
+      face(g, art.sill, 0, .0045, 0, 2 * opening - .02, .31).rotation.x = -Math.PI / 2
+      if (i < 20) middle(g, pitch / 2, pitch - 2 * seam, i, art)
+      // The last casings close the gap to the fence at the end of the platform.
+      if (i === 0) middle(g, -2.71, 1.92, 1, art)
+      if (i === 20) middle(g, 2.71, 1.92, 1, art)
     }
   }
-}
-
-function endRail(g: Group, dir: number) {
-  for (let i = 0; i < 12; i++) {
-    const x = dir * (1.77 + i * .164)
-    rod(g, satin, x, .159, 0, x, 1.121, 0, .013)
-  }
-  for (const i of [2.68, 3.65]) {
-    box(g, satin, dir * i, .566, 0, .077, 1.132, .077)
-    box(g, black, dir * i, .022, 0, .161, .044, .193)
-  }
-  for (const y of [.159, 1.121]) rod(g, inox, dir * 1.68, y, 0, dir * 3.72, y, 0, .034)
 }

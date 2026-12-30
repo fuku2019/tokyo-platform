@@ -1,6 +1,7 @@
 import { CylinderGeometry, Group, Mesh, Vector3 } from 'three'
 import { bridge, trackX, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
+import { opening, seam } from './railsGates'
 import { group } from './stationArt'
 import { wreck } from './wreck'
 
@@ -20,15 +21,15 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
   for (const d of [-1, 1]) {
     const free = dice()
     const missing = collapse ? free < .61 : free < .27
-    const leaf = group(g, d * 1.087, .124, 0)
-    const post = group(g, d * 1.385, .041, 0)
+    const leaf = group(g, d * opening, .15, 0)
+    const post = group(g, d * (opening + seam) / 2, .041, 0)
     const loose = !collapse && free < .64
     const stripped = missing && dice() < .36
     const shattered = missing || loose || dice() < .74
     for (const o of original) {
       const x = d * o.position.x
-      if (o.parent !== g || x <= 0 || x > 1.69 || !(o instanceof Mesh)) continue
-      const door = x < 1.091
+      if (o.parent !== g || x <= 0 || x >= seam || !(o instanceof Mesh)) continue
+      const door = x < opening
       if (o.material.emissiveIntensity > 0) o.material = dead
       if (door && shattered && (o.material.transparent || o.geometry.type === 'PlaneGeometry')) {
         o.visible = false
@@ -40,19 +41,19 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
     }
     post.rotation.x = -lean
     // Support a toppled cabinet on its outer bottom edge.
-    const rise = .142 * Math.sin(lean)
+    const rise = .165 * Math.sin(lean)
     post.position.y += rise
     leaf.visible = !missing
     if (missing) {
-      box(g, oxide, d * 1.062, .159, 0, .155, .087, .063)
+      box(g, oxide, d * .96, .159, 0, .155, .087, .063)
       for (let i = 0; i < 3; i++) {
-        const x = d * (1.09 - .63 * dice())
-        rod(g, oxide, d * 1.1, .171, 0, x, .046 + .173 * dice(), -.157 * dice(), .013, 5)
+        const x = d * (.98 - .56 * dice())
+        rod(g, oxide, d * opening, .171, 0, x, .046 + .173 * dice(), -.157 * dice(), .013, 5)
       }
     } else {
       const fall = loose ? dice() * (besideCar ? .22 : 1.32) : 0
-      leaf.position.y += rise - .083 * (1 - Math.cos(lean))
-      leaf.position.z -= Math.sin(lean) * .083
+      leaf.position.y += rise - .109 * (1 - Math.cos(lean))
+      leaf.position.z -= Math.sin(lean) * .109
       leaf.rotation.set(-lean - fall, -d * (loose ? .12 * dice() : 0),
         d * (.007 + (loose ? .093 : .008) * dice()), 'YXZ')
     }
@@ -62,28 +63,24 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
         rod(g, oxide, x, .066, .054, x + .081 * dice(), .14 + .25 * dice(), -.095, .017, 6)
       }
     } else if (missing || loose) {
-      const a = new Vector3(d * 1.12, .041 + rise + .478 * Math.cos(lean), -.478 * Math.sin(lean))
-      const b = new Vector3(d * (1.1 - .23 * dice()), .16, -.113)
-      const c = new Vector3(d * (1 - .74 * dice()), .035, -.23)
+      const a = new Vector3(d * opening, .041 + rise + .478 * Math.cos(lean), -.478 * Math.sin(lean))
+      const b = new Vector3(d * (.98 - .21 * dice()), .16, -.113)
+      const c = new Vector3(d * (.9 - .66 * dice()), .035, -.23)
       rod(g, cable, a.x, a.y, a.z, b.x, b.y, b.z, .012)
       rod(g, cable, b.x, b.y, b.z, c.x, c.y, c.z, .012)
     }
   }
 
   if (end) return
-  const truss = group(g, 2.5, .085, 0)
+  const middle = group(g, 2.5, .041, 0)
   for (const o of original) {
-    if (o.position.x <= 1.69 || o.parent !== g) continue
-    o.position.sub(truss.position)
-    truss.add(o)
-    if (o.scale.y === .69 && o.scale.x < .05 && dice() < .32) {
-      o.visible = dice() > .52
-      o.rotation.z = (dice() - .5) * .58
-    }
+    if (o.position.x < seam || o.parent !== g) continue
+    o.position.sub(middle.position)
+    middle.add(o)
   }
-  truss.rotation.x = -Math.min(1.5, lean + dice() ** 3 * (besideCar ? .094 : .56))
-  if (collapse) truss.position.y += .06
-  if (failure > .91) truss.visible = false
+  middle.rotation.x = -Math.min(1.5, lean + dice() ** 3 * (besideCar ? .094 : .56))
+  if (collapse) middle.position.y += .06
+  if (failure > .91) middle.visible = false
 }
 
 // Replace selected spans, leaving the attachment points at each portal intact.
