@@ -1,35 +1,37 @@
 import { type Group, type Material } from 'three'
-import { box, rod, slab, paint, label, signFaceDepth } from './parts'
-import { group, sheet, txt, rect, ink, orange, white, type Page } from './stationArt'
+import type { Island, Side, Track } from './layout'
+import { box, rod, slab, once, paint, label, signFaceDepth } from './parts'
+import { badge, bound, group, lines, sheet, txt, rect, ink, white } from './stationArt'
 
 const silver = paint(0xa9aeab, .41, .65)
 const trim = paint(0x494d4e, .49, .46)
 const seal = paint(0x191e1e, .47)
 const frame = paint(0xe0ddd2, .44, .28)
 
-function number(c: Page, no: string, x: number, y: number, s: number) {
-  const a = s / 2
-  rect(c, orange, x - a, y - a, s, s, .15*s)
-  rect(c, white, x - .78*a, y - .78*a, s*.78, s*.78, .06*s)
-  txt(c, 'JC', x, y - .175*s, s*.26)
-  txt(c, no, x, y + .155*s, s*.405)
-}
+const neighbours = {
+  1: {ja: 'おかちまち', en: 'Okachimachi', offset: 1},
+  [-1]: {ja: 'かんだ', en: 'Kanda', offset: -1},
+} as Record<Side, {ja: string, en: string, offset: number}>
 
-function stationName(west: boolean) {
+// The name board as seen from one side of the platform. North lies to the
+// left for a viewer facing east and to the right for one facing west.
+function stationName(track: Track, side: Side) {
   const enamel = label(1840, 572, c => {
+    const {line, toward} = track
+    const {color, deep, no} = lines[line]
     rect(c, '#f0f4ef', 0, 0, 1840, 572)
-    const green = '#208238'
-    number(c, '07', 466, 149, 173)
-    txt(c, '高 円 寺', 913, 129, 174)
-    txt(c, 'こうえんじ', 915, 252, 61)
-    txt(c, '高圆寺', 1326, 119, 44, ink, 400)
-    txt(c, '고엔지', 1325, 179, 40, ink, 400, '"Malgun Gothic",sans-serif')
+    badge(c, line, no, 474, 167, 152, 'AKB')
+    txt(c, '秋 葉 原', 913, 129, 174)
+    txt(c, 'あきはばら', 915, 252, 61)
+    txt(c, '秋叶原', 1326, 119, 44, ink, 400)
+    txt(c, '아키하바라', 1335, 179, 40, ink, 400, '"Apple SD Gothic Neo","Malgun Gothic",sans-serif')
+    const right = -side as Side
     c.save()
-    if (!west) {
+    if (right !== toward) {
       c.translate(1840, 0)
       c.scale(-1, 1)
     }
-    c.fillStyle = green
+    c.fillStyle = color
     c.beginPath()
     c.moveTo(0, 310)
     c.lineTo(1717, 310)
@@ -38,14 +40,14 @@ function stationName(west: boolean) {
     c.lineTo(0, 398)
     c.fill()
     c.restore()
-    rect(c, orange, 874, 310, 92, 88)
-    txt(c, 'Kōenji', 920, 476, 102)
-    for (const right of [false, true]) {
-      const next = west === right
-      const x = right ? 1477 : 363
-      number(c, next ? '08' : '06', right ? 1712 : 128, 477, 113)
-      txt(c, next ? 'あさがや' : 'なかの', x, 447, 63)
-      txt(c, next ? 'Asagaya' : 'Nakano', x, 521, 52)
+    rect(c, deep, 874, 310, 92, 88)
+    txt(c, 'Akihabara', 920, 476, 96)
+    for (const end of [-1, 1] as Side[]) {
+      const next = neighbours[end * right as Side]
+      const x = end > 0 ? 1469 : 371
+      badge(c, line, no + next.offset, end > 0 ? 1712 : 128, 477, 113)
+      txt(c, next.ja, x, 447, 63)
+      txt(c, next.en, x, 521, 50)
     }
     const shade = c.createLinearGradient(0, 0, 0, 572)
     shade.addColorStop(0, '#4c534f58')
@@ -59,37 +61,42 @@ function stationName(west: boolean) {
   return enamel
 }
 
-function destination(out: boolean) {
+function destination({number, line}: Track) {
   return label(1536, 430, c => {
+    const {color, ja, en, no} = lines[line]
+    const {loop, ja: towards, en: along} = bound[number]
     rect(c, white, 0, 0, 1536, 430)
     rect(c, ink, 0, 0, 354, 430)
-    rect(c, orange, 354, 0, 57, 430)
-    txt(c, out ? '4' : '3', 176, 238, 396, white)
-    txt(c, '中央線（快速）', 795, 97, 85)
-    txt(c, 'Chūō Line (Rapid)', 796, 177, 46)
-    number(c, '07', 1376, 110, 152)
+    rect(c, color, 354, 0, 57, 430)
+    txt(c, String(number), 176, 238, 396, white)
+    txt(c, ja + loop, 835, 97, 85)
+    txt(c, en, 835, 177, 46)
+    badge(c, line, no, 1398, 110, 152)
     rect(c, '#acb0b2', 452, 216, 1036, 3)
-    txt(c, out ? '立川・八王子・高尾 方面' : '中野・新宿・東京 方面', 964, 293, 82)
-    txt(c, out ? 'for Tachikawa, Hachiōji & Takao' : 'for Nakano, Shinjuku & Tōkyō', 968, 383, 49)
+    txt(c, towards + ' 方面', 964, 293, 82)
+    txt(c, along, 968, 383, 49)
   }, .65)
 }
 
-function departure(out: boolean) {
+function departure({number, line}: Track) {
   return label(1536, 428, c => {
+    const {color, ja, cars} = lines[line]
+    const {last, ja: towards} = bound[number]
+    const loop = line === 'yamanote'
     rect(c, '#12171a', 0, 0, 1536, 428)
-    rect(c, orange, 4, 4, 1528, 10)
-    txt(c, out ? '４   中央線   立川・高尾方面' : '３   中央線   新宿・東京方面', 412, 61, 47, white)
-    txt(c, '次の電車  NEXT TRAINS', 1211, 63, 38, white)
+    rect(c, color, 4, 4, 1528, 10)
+    txt(c, '１２３４'[number - 1] + '   ' + ja + '   ' + towards.split('・').slice(0, 2).join('・') + '方面', 470, 61, 47, white)
+    txt(c, '次の電車  NEXT TRAINS', 1231, 63, 36, white)
     for (const i of [0, 1]) {
       const y = 178 + 152 * i
       const green = '#87ff80'
       const amber = '#ff8c24'
       rect(c, '#050807', 12, y - 64, 1512, 141)
-      rect(c, '#ff661e', 36, y - 50, 254, 111)
-      txt(c, '快 速', 163, y + 7, 88, ink)
-      txt(c, out ? ['17:26','17:32'][i] : ['17:25','17:30'][i], 485, y + 12, 115, amber)
-      txt(c, out ? ['高　尾','青　梅'][i] : '東　京', 925, y + 8, 108, amber)
-      txt(c, '12 両', 1343, y + 9, 89, green)
+      rect(c, loop ? '#8fd94a' : '#3ac4f4', 36, y - 50, 254, 111)
+      txt(c, loop ? '山手線' : '各 停', 163, y + 7, loop ? 78 : 88, ink)
+      txt(c, (loop ? ['17:25', '17:29'] : ['17:26', '17:31'])[i], 485, y + 12, 115, amber)
+      txt(c, last[i], 925, y + 8, loop ? 92 : 108, amber)
+      txt(c, cars + ' 両', 1343, y + 9, 89, green)
     }
     for (let x = 0; x < 1536; x += 6) rect(c, '#00000077', x, 103, 1.8, 325)
     for (let y = 104; y < 428; y += 6) rect(c, '#00000088', 0, y, 1536, 2)
@@ -104,9 +111,10 @@ function exitSign() {
     txt(c, '出口', 563, 116, 134)
     txt(c, 'Exit', 562, 253, 83)
     rect(c, ink, 786, 38, 5, 277)
-    txt(c, '北口 ・ 南口', 1028, 124, 61)
-    txt(c, 'North / South', 1028, 226, 52)
-    txt(c, '改札・のりかえ', 1028, 291, 38)
+    txt(c, '電気街口', 1028, 91, 73)
+    txt(c, '昭和通り口', 1028, 179, 62)
+    txt(c, 'Electric Town / Showa-dori', 1028, 252, 35)
+    txt(c, '改札・のりかえ', 1028, 301, 33)
   }, .81)
 }
 
@@ -139,9 +147,9 @@ function suspend(parent: Group, x: number, z: number, w: number, h: number,
   rod(g, seal, w * .35 - .032, h / 2, 0, w * .35 - .032, top, 0, .008)
 }
 
-// Both islands have a local centre line at x = 0. Hang the two faces along
-// the tracks, with Asagaya always toward -Z, regardless of the viewing side.
-export function suspendName(g: Group, z: number, beam: number, west: Material, east = west) {
+// Both platforms have a local centre line at x = 0. Hang the two faces along
+// the tracks, with Kanda always toward -Z, regardless of the viewing side.
+function suspendName(g: Group, z: number, beam: number, west: Material, east: Material) {
   suspend(g, 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2, roof: beam })
 }
 
@@ -161,30 +169,31 @@ function clock(g: Group, z: number, dial: Material) {
   }
 }
 
-function columns(g: Group) {
-  const plate = label(192, 1024, c => {
+function columns(g: Group, island: Island) {
+  const plate = ({line}: Track) => once('column/' + line, () => label(192, 1024, c => {
+    const {color, deep, no} = lines[line]
     rect(c, white, 0, 0, 192, 1024)
-    rect(c, orange, 0, 0, 192, 84)
-    number(c, '07', 96, 189, 153)
-    ;[...'こうえんじ'].forEach((char,i) => txt(c, char, 96, 358+118*i, 112))
-    rect(c, '#43972c', 0, 901, 192, 123)
-    txt(c, '高円寺', 96, 941, 47, white)
-    txt(c, 'Kōenji', 96, 992, 35, white)
-  }, .08)
-  const warning = label(400, 257, c => {
+    rect(c, color, 0, 0, 192, 84)
+    badge(c, line, no, 96, 189, 153)
+    ;[...'あきはばら'].forEach((char,i) => txt(c, char, 96, 358+118*i, 112))
+    rect(c, deep, 0, 901, 192, 123)
+    txt(c, '秋葉原', 96, 941, 47, white)
+    txt(c, 'Akihabara', 96, 992, 34, white)
+  }, .08))
+  const warning = once('emergency', () => label(400, 257, c => {
     rect(c, white, 0, 0, 400, 257)
     rect(c, '#d4060b', 8, 8, 384, 156)
     txt(c, 'ＳＴＯＰ', 200, 86, 85, white)
     txt(c, '非常停止ボタン', 200, 197, 45)
     txt(c, 'EMERGENCY STOP BUTTON', 200, 237, 23)
-  })
+  }))
   for (let i = -6; i <= 6; i++) {
     if (i === -2) continue
-    for (const sign of [-1, 1]) {
+    for (const sign of [-1, 1] as Side[]) {
       const side = group(g, .201 * sign, 0, i * 8, Math.PI*.5*sign)
       if (i % 3 !== 0 || sign < 0) {
         box(side, trim, 0, 1.745, 0, .218, 1.141, .032)
-        sheet(side, plate, 0, 1.745, .017, .211, 1.127)
+        sheet(side, plate(island.tracks[sign]), 0, 1.745, .017, .211, 1.127)
       } else {
         box(side, silver, 0, 2.12, .025, .027, 1.94, .039)
         slab(side, paint(0xd35013), 0, 1.29, .09, .247, .377, .21, .015)
@@ -198,10 +207,10 @@ function columns(g: Group) {
   }
 }
 
-export function installSigns(g: Group) {
-  const east = stationName(false), west = stationName(true)
-  const exit = exitSign()
-  const dial = label(512, 512, c => {
+export function installSigns(g: Group, island: Island) {
+  const {tracks} = island
+  const exit = once('exit', exitSign)
+  const dial = once('dial', () => label(512, 512, c => {
     c.beginPath()
     c.arc(256, 256, 255, 0, Math.PI * 2)
     c.fillStyle = '#ade8b3'
@@ -215,18 +224,19 @@ export function installSigns(g: Group) {
       txt(c,String(i), 175*Math.sin(i*Math.PI/6), -175*Math.cos(i*Math.PI/6), 54)
     }
     txt(c, 'TOKYO', 0, -100, 20)
-  }, .47)
+  }, .47))
   dial.alphaTest = .5
+  const west = stationName(tracks[1], 1), east = stationName(tracks[-1], -1)
   for (const z of [-37.7, -21.7, -5.7, 5.7, 21.7, 37.7]) {
     suspendName(g, z, 3.96, west, east)
   }
-  for (const sign of [-1,1]) {
-    const destinationBoard = destination(sign > 0)
-    const led = departure(sign > 0)
+  for (const sign of [-1, 1] as Side[]) {
+    const destinationBoard = destination(tracks[sign])
+    const led = departure(tracks[sign])
     for (const z of [-26.4, 13.7, 45.7]) suspend(g, sign*1.83, z, 2.19, .655, destinationBoard)
     for (const z of [-9.3, 25.9]) suspend(g, sign*1.66, z, 2.34, .70, led)
   }
   suspend(g,0,-19.82,1.78,.54,exit)
   for (const z of [-9.3, 25.9]) clock(g, z, dial)
-  columns(g)
+  columns(g, island)
 }

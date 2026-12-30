@@ -1,7 +1,9 @@
 import * as T from 'three'
 import { cos, positionLocal, sin, uv, vec3 } from 'three/tsl'
+import { islands, trackX } from './layout'
 import { random } from './parts'
 import { yieldPage } from './startup'
+import { addCoarse } from './visibility'
 import { breeze } from './patina'
 
 // Flexible leaves of pondweed growing between the sleepers. Bend the tips
@@ -17,6 +19,8 @@ export async function riverGrass(root:T.Group){
   const range=(a:number,b:number)=>a+rng()*(b-a)
   const {sin,cos,PI}=Math
   const p:number[]=[],rgb:number[]=[],uv:number[]=[],ix:number[]=[]
+  // The same blades in two or three segments, for the far end of the tracks.
+  const coarse:number[]=[]
   const colors=[0x718f24,0xb7c951,0x6f9221,0x99b630,0x458b34,0x98bc42].map(c=>new T.Color(c))
   function clump(x:number,z:number,height:number){
     const base=colors[Math.floor(rng()*colors.length)]
@@ -49,29 +53,33 @@ export async function riverGrass(root:T.Group){
           uv.push(edge,t)
         }
         if(k)ix.push(start-2,start,start-1,start-1,start,start+1)
+        if(k && k%2===0){
+          const from=start-4
+          coarse.push(from,start,from+1,from+1,start,start+1)
+        }
       }
     }
   }
 
-  for(const side of [-1,1]){
-    if(side===1)await yieldPage()
+  for(const {x:centre,wreck} of islands)for(const side of [-1,1]){
+    if(side===1||!wreck)await yieldPage()
     for(let j=0;j<196;j++){
       const z=range(-57,57)
-      if(side<0 && z< -2.5)continue
+      if(wreck && side<0 && z< -2.5)continue
       const outer=rng()<.49
       const x=outer?range(6.96,7.89):range(4.44,5.06)
       const h=range(.22,.71)
       for(let i=0;i<8;i++){
-        clump(side*(x+range(-.15,.15)),z+range(-.42,.42),h*range(.56,1))
+        clump(centre+side*(x+range(-.15,.15)),z+range(-.42,.42),h*range(.56,1))
       }
     }
     for(let j=-86;j<87;j++){
-      if(side<0&&j< -4)continue
+      if(wreck&&side<0&&j< -4)continue
       // The centres of the sleepers lie half a pitch away from each joint.
       if(rng()<.49)continue
-      const x=5.99+range(-.35,.35),z=j*.625
+      const x=trackX+range(-.35,.35),z=j*.625
       const h=range(.13,.38)
-      for(let i=0;i<4;i++)clump(side*(x+range(-.105,.105)),z+range(-.087,.087),h*range(.58,1))
+      for(let i=0;i<4;i++)clump(centre+side*(x+range(-.105,.105)),z+range(-.087,.087),h*range(.58,1))
     }
   }
   await yieldPage()
@@ -81,6 +89,7 @@ export async function riverGrass(root:T.Group){
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   g.setIndex(ix)
   g.computeVertexNormals()
+  addCoarse(g,ix,coarse)
   const mat=new T.MeshStandardMaterial({side:T.DoubleSide,roughness:.8,vertexColors:true})
   mat.userData={organic:true,finish:'riverGrass'}
   const plants=new T.Mesh(g,mat)

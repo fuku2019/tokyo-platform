@@ -7,7 +7,8 @@ import {
   normalWorldGeometry, normalize, pmremTexture, positionViewDirection, positionWorld,
   pow4, roughness, select, sign, sin, smoothstep, step, texture, texture3D, uv, vec2, vec3, vec4
 } from 'three/tsl'
-import { cells, origin, pitch, trainLength, nose, sunDir, summerSun } from './daylight'
+import { cells, origin, pitch, trains, sunDir, summerSun } from './daylight'
+import { localXTSL, stairs, subway, type Line } from './layout'
 import { reflectionFloor } from './waterline'
 import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
@@ -32,13 +33,15 @@ export async function loadProbes(future=false) {
 // Skip PMREM irradiance sampling because StationLightingModel replaces
 // iblIrradiance with the 3D station probe field on every surface.
 class RadianceOnlyEnvironmentNode extends EnvironmentNode {
+  constructor(private subway:boolean){super()}
   setup(builder:any):any{
     const envTex=builder.scene?.environment
     if(!envTex)return null
     const refDir:any=positionViewDirection.negate().reflect(normalView)
     const mixed:any=mix(refDir,normalView,pow4(roughness)).normalize()
     const worldDir=mixed.transformDirection(cameraWorldMatrix)
-    const radiance=pmremTexture(envTex,worldDir,roughness).mul(materialEnvIntensity)
+    let radiance:any=pmremTexture(envTex,worldDir,roughness).mul(materialEnvIntensity)
+    if(this.subway)radiance=mix(radiance,vec3(.2,.21,.2),subwayTSL(positionWorld))
     builder.context.radiance.addAssign(radiance)
     return null
   }
@@ -47,8 +50,32 @@ class RadianceOnlyEnvironmentNode extends EnvironmentNode {
 const lod0=float(0)
 const matRef=(name:string,type:string):any=>materialReference(name,type)
 
-function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean){
-  const outdoors=smoothstep(6.4,8,abs(p.x)).add(smoothstep(51,56,abs(p.z)))
+// The passage lies below the probe field and only has its own tubes. Fade to
+// their light on the way down the stairs.
+const subwayTSL=Fn(([p]:[any])=>{
+  const out=float(0).toVar()
+  If(p.y.lessThan(-.6).and(p.y.greaterThan(stairs.floor-.3)).and(p.z.greaterThan(subway.south-.2)).and(p.z.lessThan(stairs.top)),()=>{
+    const passage=p.z.lessThan(subway.north+.06).and(p.y.lessThan(stairs.floor+subway.height+.05))
+      .and(p.x.greaterThan(subway.east-.1)).and(p.x.lessThan(subway.west+.1))
+    const flight=abs(localXTSL(p.x)).lessThan(1.01).and(p.z.greaterThan(subway.north))
+    out.assign(select(passage,float(1),select(flight,smoothstep(.6,3.4,p.y.negate()),float(0))))
+  })
+  return out
+})
+
+function subwayLightTSL(p:any,n:any){
+  // Soften the corners and let the light pool under each fixture.
+  const across=min(p.z.sub(subway.south),float(subway.north).sub(p.z).abs())
+  const corner=smoothstep(-.02,.55,min(across,p.y.sub(stairs.floor))).mul(.34).add(.66)
+  const bay=(subway.west-subway.east)/6
+  const pool=abs(fract(p.x.sub(subway.east).div(bay)).sub(.5)).mul(-.34).add(1.09)
+  const facing=mix(float(.36),float(.74),n.y.mul(.5).add(.5))
+  return vec3(.97,1,.93).mul(facing).mul(corner).mul(pool)
+}
+
+function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean, below:boolean){
+  const outdoors=smoothstep(origin.x-.25,origin.x+1.35,p.x).oneMinus()
+    .add(smoothstep(6.4,8,p.x)).add(smoothstep(51,56,abs(p.z)))
     .add(smoothstep(3.9,5,p.y)).add(smoothstep(.3,1.8,p.y.negate())).toVar()
   const ny=n.y.mul(.5).add(.5)
   const extFront=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny)
@@ -75,6 +102,10 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
       back!.assign(mix(radB,extBack!,outdoors))
     }
   })
+  if(below){
+    const indoors=subwayTSL(p).toVar()
+    If(indoors.greaterThan(0),()=>{front.assign(mix(front,subwayLightTSL(p,n),indoors))})
+  }
   return {front:front.mul(Math.PI), back:needBack?back!.mul(Math.PI):null}
 }
 
@@ -99,7 +130,7 @@ type StationMaterialOptions={
   abrasions:T.Texture
   aggregate:T.Texture
   sunVec:T.Vector3
-  moving:boolean
+  moving?:Line
   weather?:AgeMaps
   finish:string
   organic:boolean
@@ -151,23 +182,26 @@ class StationLightingModel extends PhysicalLightingModel {
     reflectedLight.directDiffuse.mulAssign(avatarLight)
     reflectedLight.directSpecular.mulAssign(avatarLight)
     if(!this.opts.moving && !this.opts.weather){
-      // The fixed shadow map excludes the moving train. Intersect the key light
-      // against the occupied span to shade the track and far platform as it passes.
+      // The fixed shadow map excludes the moving trains. Intersect the key light
+      // against each occupied span to shade the tracks and platforms as they pass.
       const sun=vec3(this.opts.sunVec.x,this.opts.sunVec.y,this.opts.sunVec.z)
-      const a=vec3(-7.42,-.37,nose.sub(trainLength)).sub(positionWorld).div(sun)
-      const b=vec3(-4.56,2.72,nose).sub(positionWorld).div(sun)
-      const lo=min(a,b),hi=max(a,b)
-      const enter=max(0,max(lo.x,max(lo.y,lo.z)))
-      const leave=min(hi.x,min(hi.y,hi.z))
-      const shadeTrain=smoothstep(0,.138,leave.sub(enter)).oneMinus()
-      reflectedLight.directDiffuse.mulAssign(shadeTrain)
-      reflectedLight.directSpecular.mulAssign(shadeTrain)
+      for(const train of Object.values(trains)){
+        const middle=vec3(train.x,1.175,train.y),size=vec3(1.43,1.545,train.z)
+        const a=middle.sub(size).sub(positionWorld).div(sun)
+        const b=middle.add(size).sub(positionWorld).div(sun)
+        const lo=min(a,b),hi=max(a,b)
+        const enter=max(0,max(lo.x,max(lo.y,lo.z)))
+        const leave=min(hi.x,min(hi.y,hi.z))
+        const shadeTrain=smoothstep(0,.138,leave.sub(enter)).oneMinus()
+        reflectedLight.directDiffuse.mulAssign(shadeTrain)
+        reflectedLight.directSpecular.mulAssign(shadeTrain)
+      }
     }
   }
 
   indirectSpecular(builder:any){
     const {field,weather}=this.opts
-    const {front:ibl,back:backside}=stationLightPairTSL(field,positionWorld,normalWorld,!!this.leafOpt)
+    const {front:ibl,back:backside}=stationLightPairTSL(field,positionWorld,normalWorld,!!this.leafOpt,!weather)
     builder.context.iblIrradiance.assign(weather?ibl.mul(1.28):ibl)
     super.indirectSpecular(builder)
     if(this.leafOpt && backside){
@@ -196,7 +230,8 @@ class StationLightingModel extends PhysicalLightingModel {
       shade.addAssign(key.mul(vec3(.26,.088,.028).mul(corona).mul(float(1).add(phase.mul(.071))).add(vec3(.012,.035,.058))))
       // A few emergency tubes retain power. Cool pools under the lights
       // contrast with the low amber light raking the platform.
-      const lamp=vec3(sign(atStation.x).mul(2.97),3.2,floor(atStation.z.sub(4).div(12)).mul(12).add(10))
+      const across=localXTSL(atStation.x)
+      const lamp=vec3(atStation.x.sub(across).add(sign(across).mul(2.97)),3.2,floor(atStation.z.sub(4).div(12)).mul(12).add(10))
       const rawOffset=lamp.sub(atStation)
       const offset=vec3(rawOffset.x,rawOffset.y,sign(rawOffset.z).mul(max(0,abs(rawOffset.z).sub(1.28))))
       const lambert=max(0,dot(normalize(offset.add(.0001)),normalWorld))
@@ -284,7 +319,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
 
   setupObserver(builder:any){
     const observer=super.setupObserver(builder)
-    // Dynamic uniforms (breeze, nose, transit.field) live in renderGroup, so
+    // Dynamic uniforms (breeze, trains, transit.field) live in renderGroup, so
     // static meshes only need shared-group refreshes instead of full per-object updates.
     observer.hasNode=false
     return observer
@@ -292,7 +327,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
 
   setupEnvironment(builder:any){
     if(this.opts.reflection && (this.opts.finish==='groundcover' || this.opts.finish==='crown')) return null
-    return builder.scene?.environment ? new RadianceOnlyEnvironmentNode() : null
+    return builder.scene?.environment ? new RadianceOnlyEnvironmentNode(!this.opts.weather) : null
   }
 
   setupLightingModel(){
@@ -329,7 +364,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.agedRelief=null
 
     if(isFloor){
-      const st=positionWorld.xz
+      const st=vec2(localXTSL(positionWorld.x),positionWorld.z).toVar()
       const tiles=st.div(finish==='edge'?vec2(.32,.45):vec2(.295,.59))
       const square=floor(tiles)
       const g=fract(tiles).sub(.5)
@@ -357,7 +392,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       this.pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).toVar()
     }else if(aged){
       const absN=abs(normalWorldGeometry)
-      const az=moving?positionWorld.z.sub(nose):positionWorld.z
+      const az=moving?positionWorld.z.sub(trains[moving].y).mul(trains[moving].w):positionWorld.z
       const sideUV=select(absN.x.greaterThan(.7),vec2(az,positionWorld.y),vec2(positionWorld.x,positionWorld.y))
       const uvPaint=select(absN.y.greaterThan(.62),vec2(positionWorld.x,az),sideUV).toVar()
       const fine=texture(aggregate,uvPaint.mul(.78)).g
@@ -404,7 +439,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
   }
 }
 
-export function lightMaterials(model:T.Group, field:T.Data3DTexture,moving=false,weather?:AgeMaps) {
+export function lightMaterials(model:T.Group, field:T.Data3DTexture,moving?:Line,weather?:AgeMaps) {
   const abrasions=scuffMap()
   const aggregate=surface('asphalt_02')
   const sunVec=weather?summerSun:sunDir

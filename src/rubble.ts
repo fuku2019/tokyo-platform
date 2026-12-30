@@ -1,8 +1,8 @@
 import * as T from 'three'
 import { box, paint, random, rod } from './parts'
 
-export function detritus(root:T.Group) {
-  const rand=random(2416)
+export function detritus(root:T.Group,seed:number) {
+  const rand=random(2416+seed)
   const sample=(a:number,b:number)=>a+rand()*(b-a)
   const cement=[0x56534a,0x857b6d,0x585749,0x928675].map(c=>paint(c,.96,.01))
   const rust=paint(0x5d3d26,.94,.43)

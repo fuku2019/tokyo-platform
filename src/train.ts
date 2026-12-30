@@ -1,36 +1,62 @@
 import * as T from 'three'
-import { box, label, paint, rod, slab } from './parts'
-import { group, rect, sheet, txt } from './stationArt'
+import { islands, trackX, type Line, type Side } from './layout'
+import { box, label, paint, random, rod, slab } from './parts'
+import { group, lines, rect, sheet, txt, type Page } from './stationArt'
 import { batchScene } from './batch'
 import { compressCanvases } from './compress'
 import { lightMaterials } from './materials'
-import { nose, trainLength, trainSpeed } from './daylight'
+import { trains, trainSpeed } from './daylight'
 
 const silver=paint(0xc1c4c1,.39,.57)
 const shade=paint(0x7e8584,.42,.7)
 const edge=paint(0xced3cf,.29,.76)
 const rubber=paint(0x1b2122,.49,.2)
 const enamel=paint(0xe3e1d4,.38,.24)
-const seats=paint(0x815448,.76,0)
-const orange=paint(0xdf5412,.44,.24)
+const lamp=paint(0xd47345,.26,.32)
 const dark=paint(0x343536,.59,.54)
 const warm=paint(0xfff6df,.46,.07,1.67)
 const windscreen=paint(0x233238,.16,.55)
 const glass=new T.MeshStandardMaterial({
   color:0x1a373b,roughness:.12,metalness:.33,transparent:true,opacity:.56,depthWrite:false
 })
-const count=trainLength/20
 
-function screens() {
+// The ring line has eleven cars with green doors and no waistband. The
+// Keihin-Tōhoku cars keep the traditional sky-blue bands.
+const liveries={
+  yamanote:{tint:paint(0x76b83a,.4,.2),seats:paint(0x4f7146,.76,0),number:'1721 G',screen:'#3f8a1c'},
+  keihin:{tint:paint(0x0f9ed6,.4,.2),seats:paint(0x35587d,.76,0),number:'1653 A',screen:'#0a78b8'},
+}
+
+// Halftone dots fading away from a solid edge. amount(x,y) returns the
+// coverage of a cell from 0 to 1.
+function halftone(c:Page,color:string,w:number,h:number,cell:number,amount:(x:number,y:number)=>number) {
+  c.fillStyle=color
+  for(let j=0;j<=h/cell;j++)for(let i=0;i<=w/cell;i++) {
+    const x=(i+(j%2)*.5)*cell,y=j*cell
+    const r=Math.sqrt(Math.max(0,Math.min(1,amount(x,y))))*cell*.72
+    if(r<.7)continue
+    c.beginPath()
+    c.arc(x,y,r,0,Math.PI*2)
+    c.fill()
+  }
+}
+
+function steelwork(c:Page,w:number,h:number,seed:number) {
+  rect(c,'#c6cac7',0,0,w,h)
+  const rand=random(seed)
+  for(let i=0;i<w*h/90;i++)rect(c,i%2?'#ffffff16':'#20262612',rand()*w,rand()*h,20+rand()*60,.8)
+}
+
+function screens(line:Line) {
+  const {color,ja,en}=lines[line]
+  const {number:service,screen}=liveries[line]
   const destination=label(800,140,c=>{
     rect(c,'#0b1010',0,0,800,140)
-    rect(c,'#ce4611',11,10,284,120)
-    txt(c,'快 速',152,62,75,'white')
-    txt(c,'Rapid',151,112,30,'white')
-    txt(c,'東　京',550,58,85,'#fff2c9')
-    txt(c,'Tokyo',544,114,38,'#ffedcc')
-    for(let j=0;j<800;j+=4)rect(c,'#0403028c',j,0,1,140)
-    for(let j=0;j<140;j+=4)rect(c,'#04030277',0,j,800,1)
+    rect(c,screen,11,10,778,120)
+    txt(c,ja,400,56,81,'white')
+    txt(c,en,400,113,35,'white')
+    for(let j=0;j<800;j+=4)rect(c,'#0403025c',j,0,1,140)
+    for(let j=0;j<140;j+=4)rect(c,'#04030247',0,j,800,1)
   },1.65)
   const notice=label(256,160,c=>{
     rect(c,'#fffaf2',0,0,256,160)
@@ -44,9 +70,23 @@ function screens() {
   })
   const number=label(256,88,c=>{
     rect(c,'#111517',0,0,256,88)
-    txt(c,'1718 T',128,45,62,'#fc7d32')
+    txt(c,service,128,45,62,'#fc7d32')
   },1.65)
-  return {destination,notice,number}
+  // The door bay, with the colour dissolving across the pockets either side.
+  const bay=label(528,604,c=>{
+    steelwork(c,528,604,731)
+    rect(c,color,84,0,360,604)
+    halftone(c,color,528,604,13,x=>1.12-(x<264?84-x:x-444)/84)
+    rect(c,color,0,0,528,74)
+  })
+  // The cab front below and beside the glass. Dots thin out towards the roof.
+  const front=label(576,552,c=>{
+    rect(c,'#dfe2dd',0,0,576,552)
+    halftone(c,color,576,552,14,(_,y)=>(y-60)/330)
+    rect(c,color,0,392,576,160)
+  })
+  for(const m of [bay,front])m.setValues({roughness:.4,metalness:.3})
+  return {destination,notice,number,bay,front}
 }
 
 function chassis(g:T.Group,power:boolean) {
@@ -77,34 +117,40 @@ function chassis(g:T.Group,power:boolean) {
 }
 
 // Geometry inside the cars continues behind the tinted sliding windows.
-function carriage(g:T.Group,i:number,art:ReturnType<typeof screens>) {
+function carriage(g:T.Group,i:number,count:number,line:Line,art:ReturnType<typeof screens>) {
+  const {tint,seats}=liveries[line]
+  const banded=line==='keihin'
   chassis(g,i%3===2)
   const cab=i===0||i===count-1
   for(const s of [-1,1]) {
     const side=group(g,s*1.426,0,0,s*Math.PI/2)
     box(side,silver,0,.332,0,19.511,.802,.044)
     box(side,silver,0,2.141,0,19.501,.531,.054)
-    box(side,orange,0,.462,.025,19.52,.216,.011)
-    box(side,orange,0,2.348,.031,19.52,.044,.008)
+    if(banded){
+      box(side,tint,0,.522,.025,19.52,.216,.011)
+      box(side,tint,0,2.318,.031,19.52,.104,.008)
+    }
     box(side,edge,0,.032,.047,19.53,.049,.054)
     rod(side,warm,-9.653,2.196,-.754,9.653,2.196,-.754,.037)
     for(const t of [-1,1])box(side,silver,9.132*t,1.288,0,1.244,1.31,.057)
     for(const x of [-7.5,-2.5,2.5,7.5]) {
       box(side,silver,x,1.323,0,2.061,1.22,.058)
+      if(!banded)sheet(side,art.bay,x,1.146,.0335,2.05,2.345)
       box(side,rubber,x,1.065,.036,1.397,2.075,.038)
       for(const d of [-1,1]) {
         const px=x+.34*d
         box(side,shade,px,1.067,.063,.656,2.034,.029)
-        box(side,edge,px,1.062,.08,.638,1.997,.01)
+        box(side,banded?edge:tint,px,1.062,.08,.638,1.997,.01)
+        if(banded)box(side,tint,px,.522,.086,.636,.214,.003)
         slab(side,rubber,px,1.362,.095,.463,1.058,.039,.019)
         box(side,windscreen,px,1.36,.119,.402,.976,.015)
         box(side,enamel,px,1.255,.129,.391,.093,.004)
-        box(side,orange,px,1.257,.132,.381,.026,.003)
+        box(side,tint,px,1.257,.132,.381,.026,.003)
         box(side,shade,px+d*.307,1.057,.087,.024,2,.025)
         box(side,rubber,px+d*.374,.89,.079,.026,.26,.012)
       }
       box(side,dark,x,2.18,.041,.056,.122,.042)
-      box(side,paint(0xd47345,.26,.32),x,2.188,.066,.04,.064,.021)
+      box(side,lamp,x,2.188,.066,.04,.064,.021)
     }
     for(const x of [-5,0,5]) {
       box(side,seats,x,.445,-2.383,3.289,.173,.516)
@@ -145,46 +191,80 @@ function carriage(g:T.Group,i:number,art:ReturnType<typeof screens>) {
     box(g,rubber,0,1.028,d*9.862,1.876,2.269,.274)
     for(let j=0;j<3;j++)box(g,dark,0,1.056,d*(9.775+j*.092),1.972,2.367,.045)
   }
-  if(cab) noseEnd(g,i===0,art)
+  if(cab) noseEnd(g,i===0,line,art)
 }
 
-function noseEnd(g:T.Group,lead:boolean,art:ReturnType<typeof screens>) {
+function noseEnd(g:T.Group,lead:boolean,line:Line,art:ReturnType<typeof screens>) {
+  const {tint}=liveries[line]
   const n=group(g,0,0,lead?9.75:-9.75,lead?0:Math.PI)
+  const head=lead?paint(0xffefc5,.2,.2,6.3):paint(0xcb2208,.2,.2,3)
   slab(n,enamel,0,1.273,0,2.88,2.758,.449,.204)
-  slab(n,rubber,0,1.564,.175,2.694,2.035,.195,.095)
-  slab(n,windscreen,0,1.532,.25,2.543,1.325,.085,.038)
-  box(n,shade,0,1.532,.302,.042,1.336,.025)
-  box(n,orange,0,.425,.231,2.727,.38,.033)
+  if(line==='yamanote') {
+    // A single flat screen of black glass set into the dotted front.
+    sheet(n,art.front,0,1.284,.2262,2.47,2.36)
+    slab(n,rubber,0,1.66,.175,2.31,1.69,.195,.095)
+    slab(n,windscreen,0,1.55,.25,2.19,1.13,.085,.038)
+    for(const s of [-1,1])box(n,head,s*.86,.884,.279,.38,.075,.021)
+    sheet(n,art.destination,0,2.29,.287,1.66,.25)
+    sheet(n,art.number,-.74,1.06,.295,.4,.121)
+  } else {
+    slab(n,rubber,0,1.664,.175,2.694,1.835,.195,.095)
+    slab(n,windscreen,0,1.582,.25,2.543,1.225,.085,.038)
+    box(n,shade,0,1.582,.302,.042,1.236,.025)
+    box(n,tint,0,.585,.227,2.5,.27,.012)
+    sheet(n,art.destination,0,2.401,.287,1.428,.23)
+    sheet(n,art.number,-.898,1.09,.297,.471,.143)
+    for(const s of [-1,1])box(n,head,s*1.022,2.383,.279,.29,.142,.021)
+  }
   box(n,shade,0,-.187,.01,2.564,.388,.272)
   box(n,dark,0,-.184,.198,.698,.457,.262)
-  sheet(n,art.destination,.089,2.371,.287,1.428,.246)
-  sheet(n,art.number,-.898,.739,.289,.571,.173)
   for(const s of [-1,1]) {
-    box(n,lead?paint(0xffefc5,.2,.2,6.3):paint(0xcb2208,.2,.2,3),s*1.012,2.363,.279,.29,.142,.021)
-    rod(n,rubber,s*.713,.939,.316,s*.366,1.296,.316,.019)
-    box(n,dark,s*.488,1.171,.339,.734,.032,.026,0,0,s*.211)
+    rod(n,rubber,s*.713,1.049,.316,s*.366,1.396,.316,.019)
+    box(n,dark,s*.488,1.281,.339,.734,.032,.026,0,0,s*.211)
     box(n,edge,s*.835,-.485,.026,.689,.352,.257,.34)
   }
 }
 
+// Seconds between departures on the same track, and each line's place in
+// the cycle. The first Yamanote train enters track 2 as the walk begins.
+export const cycle=88
+export const offsets={yamanote:7,keihin:73}
+
 export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
-  const root=new T.Group()
-  const art=screens()
-  for(let i=0;i<count;i++)carriage(group(root,0,0,-10-i*20),i,art)
-  const cars=await batchScene(root)
-  scene.add(cars)
-  cars.traverse(o=>{
-    if(o instanceof T.Mesh) {
-      o.castShadow=false
-      o.material=o.material.clone()
-    }
+  const formations=await Promise.all((['yamanote','keihin'] as const).map(async line=>{
+    const {cars:count}=lines[line]
+    const root=new T.Group()
+    const art=screens(line)
+    for(let i=0;i<count;i++)carriage(group(root,0,0,-10-i*20),i,count,line,art)
+    const cars=await batchScene(root)
+    cars.traverse(o=>{
+      if(o instanceof T.Mesh) {
+        o.castShadow=false
+        o.material=o.material.clone()
+      }
+    })
+    return {line,cars,length:count*20}
+  }))
+  await compressCanvases(formations.map(f=>f.cars))
+  // Northbound on tracks 1 and 2, then southbound on tracks 3 and 4.
+  const routes=formations.map(formation=>{
+    lightMaterials(formation.cars,probes,formation.line)
+    scene.add(formation.cars)
+    return {...formation,tracks:islands.map(({x,tracks})=>{
+      const side=([-1,1] as Side[]).find(s=>tracks[s].line===formation.line)!
+      return {x:x+trackX*side,toward:tracks[side].toward}
+    })}
   })
-  await compressCanvases([cars])
-  lightMaterials(cars,probes,true)
   return (t:number)=>{
-    const front=((t+7)%58)*trainSpeed-180
-    cars.position.set(-5.99,0,front)
-    nose.value=front
-    cars.visible=front<trainLength+180
+    for(const {line,cars,length,tracks} of routes){
+      const clock=(t+offsets[line])%cycle
+      const {x,toward}=tracks[Math.floor(clock/(cycle/2))]
+      const travelled=clock%(cycle/2)*trainSpeed-180
+      cars.position.set(x,0,travelled*toward)
+      cars.rotation.y=toward>0?0:Math.PI
+      cars.visible=travelled<length+180
+      if(cars.visible)trains[line].value.set(x,(travelled-length/2)*toward,length/2,toward)
+      else trains[line].value.set(0,1e4,0,1)
+    }
   }
 }

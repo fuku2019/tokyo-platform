@@ -1,6 +1,6 @@
 import { ImageLoader } from 'three'
-import { label, random } from './parts'
-import { rect, txt, ink, mincho, white, orange, type Page } from './stationArt'
+import { label, once, random } from './parts'
+import { lines, rect, txt, ink, mincho, white, orange, type Page } from './stationArt'
 
 function paper(c: Page) {
   const rand = random(207)
@@ -24,7 +24,7 @@ function fareMap() {
     rect(c, blue, 0, 0, 800, 94)
     txt(c,'首都圏  鉄道路線図',238,49,44,white)
     txt(c,'Tokyo Railway Network',615,48,26,white)
-    const lines = [
+    const routes = [
       [orange, 0, 380, 420,380, 492,452, 642,452, 687,407, 687,256],
       ['#f8bf04', 0, 394, 412,394, 484,466, 760,466, 800,426],
       ['#569ecb', 555,100,555,194, 662,301,662,716,780,834,780,931],
@@ -40,7 +40,7 @@ function fareMap() {
       ['#ddba83',56,925,220,761,493,761,619,887,800,887],
       ['#2486a5',0,199,268,199,382,313,610,313,800,123],
     ] as const
-    for (const [color, ...points] of lines) {
+    for (const [color, ...points] of routes) {
       c.beginPath()
       c.moveTo(points[0],points[1])
       for (let i=2;i<points.length;i+=2) c.lineTo(points[i],points[i+1])
@@ -58,21 +58,24 @@ function fareMap() {
       }
     }
     const names: [string,number,number][] = [
-      ['新宿',368,393],['渋谷',395,642],['中野',268,379],['吉祥寺',84,378],['秋葉原',665,451],
+      ['新宿',368,393],['渋谷',395,642],['中野',268,379],['吉祥寺',84,378],
       ['東京',662,576],['池袋',404,236],['上野',650,288],['品川',611,697],['原宿',367,569],
-      ['横浜',292,826],['大崎',497,696],['飯田橋',541,397],['大塚',474,195],['阿佐ケ谷',144,381],
+      ['横浜',292,826],['大崎',497,696],['飯田橋',541,397],['大塚',474,195],['三鷹',32,381],
     ]
     for (const [name,x,y] of names) {
       rect(c,white,x-37,y-16,74,30,3)
       txt(c,name,x,y,18)
     }
-    rect(c,'#d1212c',158,302,118,49,9)
-    txt(c,'高円寺',217,326,31,white)
-    rect(c,'#d1212c',211,339,12,45)
+    rect(c,'#d1212c',640,366,118,49,9)
+    txt(c,'秋葉原',699,390,31,white)
+    rect(c,'#d1212c',664,404,12,45)
     rect(c, blue, 0, 935, 800, 165)
-    txt(c,'中央線  快速',173,991,36,white)
-    txt(c,'のりかえ案内    Transfer Guide',536,989,28,white)
-    txt(c,'中央・総武線（各駅停車）は１・２番線です',387,1052,24,white)
+    txt(c,'のりかえ案内    Transfer Guide',400,968,30,white)
+    for (const [line,x,platforms] of [['yamanote',206,'２・３'],['keihin',594,'１・４']] as const) {
+      rect(c,lines[line].color,x-178,1000,16,72)
+      txt(c,lines[line].ja,x,1018,36,white)
+      txt(c,platforms+'番線',x,1058,26,white)
+    }
     paper(c)
   },.16)
 }
@@ -87,19 +90,21 @@ function festival() {
       rect(c,ink,x-48,y-137,96,279)
       rect(c,red,x-61,y-116,122,234,53)
       for(let i=-8;i<=8;i++) rect(c,'#712a224c',x-51,y+i*13,102,3)
-      vertical(c,'高円寺',x,y-52,45,'#ffebc5')
+      vertical(c,'電気街',x,y-52,45,'#ffebc5')
     }
-    txt(c,'TOKYO  KOENJI  AWA-ODORI',400,442,38,blue)
-    txt(c,'東京 高円寺',400,565,121,blue,700,mincho)
-    txt(c,'阿波おどり',400,731,141,red,700,mincho)
+    txt(c,'AKIHABARA  ELECTRIC  NIGHTS',400,442,38,blue)
+    txt(c,'東京 秋葉原',400,565,121,blue,700,mincho)
+    txt(c,'電気まつり',400,731,141,red,700,mincho)
     rect(c,blue,0,843,800,257)
     txt(c,'8.29 土  ‒  30 日',400,931,85,white)
-    txt(c,'午後５時から８時　高円寺駅周辺',400,1028,34,white)
+    txt(c,'午後５時から８時　電気街口広場',400,1028,34,white)
     paper(c)
   },.11)
 }
 
-export async function posters() {
+export const posters = () => once('posters', printPosters)
+
+async function printPosters() {
   const loader = new ImageLoader().setPath(import.meta.env.BASE_URL + 'station/')
   const [fuji, ramen] = await Promise.all([loader.loadAsync('train.webp'), loader.loadAsync('ramen.webp')])
   const journey = label(800,1100,c => {
@@ -129,7 +134,7 @@ export async function posters() {
     rect(c,'#c32815',639,323,98,435)
     vertical(c,'旨辛味噌',687,425,64,white)
     txt(c,'麺処　杉の家',329,924,78,white,700,mincho)
-    txt(c,'高円寺駅南口より徒歩１分',311,1028,34,white)
+    txt(c,'秋葉原駅電気街口 徒歩３分',311,1028,34,white)
     txt(c,'年中無休',670,1028,30,'#ffc756')
     paper(c)
   },.13)

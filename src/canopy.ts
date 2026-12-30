@@ -1,7 +1,7 @@
 import * as T from 'three'
-import { block, box, label, paint, random, rod, slab } from './parts'
-import { concrete, paving } from './surface'
-import { suspendName } from './stationSigns'
+import { block, box, label, once, paint, random, rod, slab } from './parts'
+import { concrete } from './surface'
+import type { Island } from './layout'
 
 const iron=paint(0x77766b,.63,.42)
 const galvanized=paint(0x8c9190,.37,.69)
@@ -100,8 +100,8 @@ function frame(root:T.Group,z:number,detail:boolean) {
   }
 }
 
-function cables(root:T.Group) {
-  const rnd=random(46863)
+function cables(root:T.Group,seed:number) {
+  const rnd=random(46863+seed)
   for(const side of [-1,1]) {
     // Paired cable trays, cross straps, insulated feeder bundles.
     const x=side*1.307
@@ -135,24 +135,27 @@ function cables(root:T.Group) {
   }
 }
 
-export function buildCanopy(root:T.Group) {
-  const band=label(512,256,c=>{
+export function buildCanopy(root:T.Group,{seed,tracks}:Island) {
+  const band=once('post/band',()=>label(512,256,c=>{
     c.fillStyle='#e0e3dc'
     c.fillRect(0,0,512,256)
     c.fillStyle='#b9382a'
     c.transform(1,0,-.84,1,0,0)
     for(let x=0;x<740;x+=155)c.fillRect(x,0,73,256)
+  }))
+  const roofing=once('roofing',()=>{
+    const m=concrete('corrugated_iron',0x929589,1,.72)
+    m.metalness=.24
+    return m
   })
-  const roofing=concrete('corrugated_iron',0x929589,1,.72)
-  roofing.metalness=.24
   const plate=label(128,168,c=>{
     c.fillStyle='#36444a'
     c.fillRect(0,0,128,168)
     c.fillStyle='#fff'
     c.font='bold 31px sans-serif'
-    c.fillText('杉  並',20,43)
+    c.fillText('秋葉原',17,43)
     c.font='bold 72px sans-serif'
-    c.fillText('07',23,130)
+    c.fillText(tracks[1].number+''+tracks[-1].number,23,130)
   })
   for(let z=-48;z<=48;z+=8){
     frame(root,z,true)
@@ -182,82 +185,5 @@ export function buildCanopy(root:T.Group) {
       for(const t of [-1,1]) rod(root,iron,s*(t===1?.38:3.95),3.876,z,s*(t===1?3.95:.38),3.892,z+8,.017)
     }
   }
-  cables(root)
+  cables(root,seed)
 }
-
-export function opposite(root:T.Group) {
-  const local=new T.Group()
-  local.position.set(-12.075,0,0)
-  root.add(local)
-  const granite=concrete('concrete_floor_worn_001',0xe4e2d4,.98,.74,'edge')
-  paving(local,granite,0,0,7.45,112,2.94)
-  box(local,iron,0,-.902,0,7.45,1.791,112)
-  for(let i=-28;i<28;i++) {
-    const z=i*2+.99
-    box(local,i%4===0?web:iron,3.708,-.119,z,.066,.229,1.99)
-    box(local,oxide,3.718,-.416,z,.091,.042,1.99)
-    box(local,paint(0xbf6228),3.648,.003,z,.075,.007,1.995)
-    for(let j=0;j<6;j++) {
-      box(local,rubber,3.271,.003,z-.84+j*.329,.009,.005,.286)
-      box(local,cream,3.548,.006,z-.842+j*.329,.137,.008,.048)
-    }
-    if(i%2===0) box(local,web,3.667,-.804,z,.185,1.33,.326)
-  }
-  for(const y of [-.33,-.405,-.504])rod(local,rubber,3.812,y,-56,3.812,y,56,.033)
-  box(local,iron,0,3.895,0,7.38,.169,99)
-  const name=label(768,260,c=>{
-    c.fillStyle='#eff4ed'
-    c.fillRect(0,0,768,260)
-    c.fillStyle='#242729'
-    c.font='bold 92px sans-serif'
-    c.fillText('高 円 寺',208,94)
-    c.fillStyle='#3c9339'
-    c.fillRect(0,115,768,46)
-    c.fillStyle='#ffcc24'
-    c.fillRect(349,115,72,46)
-    c.fillStyle='#292b28'
-    c.font='bold 60px Arial'
-    c.fillText('Kōenji',286,226)
-  },.52)
-  for(const side of [-1,1]) {
-    box(local,cautionPaint,side*3.04,0,0,.354,.018,112)
-    for(const x of [.634,1.9,3.2]) box(local,web,side*x,3.755,0,.126,.193,99)
-    box(local,teal,side*3.65,3.734,0,.134,.418,99)
-  }
-  const localLine=label(1088,350,c=>{
-    c.fillStyle='#eee8dc'
-    c.fillRect(0,0,1088,350)
-    c.fillStyle='#323939'
-    c.fillRect(0,0,268,350)
-    c.fillStyle='#f9ca13'
-    c.fillRect(268,0,55,350)
-    c.fillStyle='white'
-    c.font='bold 324px Arial'
-    c.fillText('2',46,291)
-    c.fillStyle='#262823'
-    c.font='bold 98px "Yu Gothic",sans-serif'
-    c.fillText('中央・総武線',374,139)
-    c.font='bold 65px "Yu Gothic",sans-serif'
-    c.fillText('中野・新宿・千葉方面',371,268)
-  },.29)
-  // The central columns are on an 8 m grid. Keep the signs between them.
-  for (const z of [-44,-28,-12,4,12,28,44]) suspendName(local,z,3.83,name)
-  for(let z=-48;z<=48;z+=8) {
-    box(local,cream,0,1.814,z,.411,3.625,.411)
-    box(local,teal,0,1.563,z,.426,1.182,.426)
-    box(local,web,0,3.46,z,7.156,.317,.2)
-    box(local,iron,0,.193,z,.521,.386,.524)
-    for(const s of [-1,1])box(local,web,s*.664,3.155,z,1.339,.114,.163,0,0,s*.449)
-    for(const s of [-1,1]) {
-      box(local,iron,2.61,3.42,z+s*2,.162,.215,3.4)
-      box(local,light,2.61,3.309,z+s*2,.106,.042,3.4)
-    }
-    if(z%16!==0) {
-      box(local,iron,1.7,2.74,z,.23,.739,2.24)
-      box(local,localLine,1.823,2.74,z,2.17,.678,.014,0,Math.PI/2)
-      for(const t of [-1,1])rod(local,iron,1.7,2.98,z+t*.908,1.7,3.906,z+t*.908,.024)
-    }
-  }
-  return local
-}
-const cautionPaint=paint(0xce9e2f)

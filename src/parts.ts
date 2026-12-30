@@ -78,6 +78,14 @@ export function label(width: number, height: number, draw: (ctx: CanvasRendering
   })
 }
 
+// Both platforms are assembled by the same code. Share their printed
+// textures and scanned surfaces so they also share draw calls and memory.
+const shared = new Map<string, unknown>()
+export function once<A>(key: string, make: () => A): A {
+  if (!shared.has(key)) shared.set(key, make())
+  return shared.get(key) as A
+}
+
 export const obstacles: {x: number,z: number,w: number,d: number,height:number}[] = []
 
 export function block(x: number, z: number, width: number, depth: number,height=4) {

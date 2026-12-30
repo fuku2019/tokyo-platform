@@ -6,7 +6,7 @@ import {
   screenCoordinate, select, sin, smoothstep, step, texture, textureLoad, uniform,
   uv, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
-import { sunDir, summerSun, nose, trainLength } from './daylight'
+import { sunDir, summerSun, trains } from './daylight'
 import { transit, reveal, collapse } from './transit'
 import { createTimeFrontTSL } from './chronology'
 import { createShallowsTSL, reflectionView } from './water'
@@ -274,13 +274,14 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   // Use the same object motion for history lookup and shutter blur.
   const previousClip=Fn(([world]:[any])=>{
     const prior=(avatar?avatar.previousPosition(world):world).toVar()
-    const onCar=abandoned.lessThan(.5)
-      .and(abs(world.x.add(5.99)).lessThan(1.55))
-      .and(world.z.lessThan(nose))
-      .and(world.z.greaterThan(nose.sub(trainLength)))
-      .and(world.y.greaterThan(-.9))
-      .and(world.y.lessThan(3.99))
-    If(onCar,()=>{prior.z.subAssign(transit.velocity.mul(deltaU))})
+    for(const train of Object.values(trains)){
+      const onCar=abandoned.lessThan(.5)
+        .and(abs(world.x.sub(train.x)).lessThan(1.55))
+        .and(abs(world.z.sub(train.y)).lessThan(train.z))
+        .and(world.y.greaterThan(-.9))
+        .and(world.y.lessThan(3.99))
+      If(onCar,()=>{prior.z.subAssign(transit.velocity.mul(deltaU).mul(train.w))})
+    }
     return previousView.mul(vec4(prior,1))
   })
 

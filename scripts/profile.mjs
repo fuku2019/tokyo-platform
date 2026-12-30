@@ -31,7 +31,9 @@ const views=[
   ['water',1,-3.433,8.8,.39,-.274],['crossing',.5,-3.433,6.1,.38,-.14],
   ['train',0,-3.433,6.1,.38,-.14],['track',1,3.1,6.4,-1.3,-.64],
   ['canopy',1,1.45,23.8,2.47,.29],['sign',0,1.14,7.16,.56,.54],
-  ['planar',1,-3.433,8.8,.39,-.274]
+  ['planar',1,-3.433,8.8,.39,-.274],
+  ['platformB',0,-13.4,12,.3,-.04],['gardenB',1,-13.4,12,.3,-.1],
+  ['subway',0,-2,-23.2,1.57,-.05,-3.46],['bridge',1,-7.8,27.5,.4,-.2]
 ]
 let browser
 try{
@@ -105,7 +107,7 @@ try{
   const results={}
   for(const shot of views){
     if(mobile && shot[0].startsWith('avatar'))continue
-    await page.evaluate(async([name,age,x,z,yaw,pitch])=>{
+    await page.evaluate(async([name,age,x,z,yaw,pitch,y=1.564])=>{
       const {camera,film,renderer,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR}=window.bench
       waterSSR.value=name!=='planar'
       const {avatar}=window.bench
@@ -117,7 +119,7 @@ try{
       transit.age.value=age
       window.bench.draw=i=>{
         const t=9.55+i/60
-        camera.position.set(x,1.564,z-i*.022)
+        camera.position.set(x,y,z-i*.022)
         camera.rotation.set(pitch,yaw+i*.0017,0,'YXZ')
         camera.updateMatrixWorld()
         train((name==='train'?6.6:1)+i/60)

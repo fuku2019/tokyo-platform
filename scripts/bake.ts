@@ -2,6 +2,7 @@ import * as T from 'three'
 import { BVHShaderGLSL as glsl, MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, SAH } from 'three-mesh-bvh'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { buildModel, futureModel } from '../src/model'
+import { channelEdge, deckEdge, localXGLSL } from '../src/layout'
 import { trackLevel, waterExtinction } from '../src/waterline'
 import { batchScene } from '../src/batch'
 import { sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
@@ -66,6 +67,7 @@ const pathTrace=/*glsl*/`
   ${glsl.bvh_struct_definitions}
   ${glsl.bvh_ray_functions}
   ${skyGLSL}
+  ${localXGLSL}
   uniform BVH sceneBVH;
   uniform sampler2D swatches;
   uniform vec3 solarPower, origin, cells;
@@ -102,7 +104,8 @@ const pathTrace=/*glsl*/`
       #ifdef SUMMER
       // Transport through the flooded track bed. Narrow moving caustics
       // are resolved at display time, only the average tint belongs here.
-      if(pos.y<${trackLevel} && (abs(pos.x)>4.25 || abs(pos.z)>54.) && abs(pos.x)<8.36)
+      float across=abs(localX(pos.x));
+      if(pos.y<${trackLevel} && (across>${deckEdge} || abs(pos.z)>54.) && across<${channelEdge+.01})
         weight*=exp(vec3(${waterExtinction.toArray().join(',')})*(pos.y-(${trackLevel})));
       #endif
       vec3 surf=n;

@@ -1,12 +1,16 @@
-# Kōenji Station
+# Akihabara Station
 
-Walk through Tokyo’s Kōenji Station at sunset in 2026 or in the summer of 2126.
+Walk through the Yamanote and Keihin-Tōhoku Line platforms of Tokyo’s Akihabara Station at sunset in 2026 or in the summer of 2126.
 
 [Play the demo](https://norio.github.io/tokyo-platform/) · [Start in 2126](https://norio.github.io/tokyo-platform/?year=2126)
 
 Mobile devices run in first person without loading VRM avatars to reduce memory usage. Move with the left stick and drag to look around.
 
 On desktop, click to start in first person. Press **V** or click the view button to cycle through **FPS → TPS → Stream → FPS**. Look around with the **mouse** and use the **wheel** to zoom in third-person or stream mode. Use **WASD** to move relative to the camera, hold **Shift** to run or **C** to crouch, and press **T** to switch years.
+
+Both island platforms are open. In 2026, take the stairs and the subway below the tracks to reach the other one. By 2126 the subway has flooded, so cross on the steel plates between the platforms near the Okachimachi end. You can’t switch years on the way across.
+
+Tracks 1–4, their directions, line colors and station numbers follow the real station. The platforms are shortened, the subway is simplified, the Chūō-Sōbu Line viaduct is scenery only, and all shops and advertisements are fictional.
 
 The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the mouse, then drop a self-contained `.vrm` file anywhere on the page to replace it. Dropped models stay in the browser. **R** restarts the walk with the current avatar. Reload the page to restore the default.
 

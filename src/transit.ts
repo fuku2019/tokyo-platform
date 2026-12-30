@@ -1,6 +1,7 @@
 import { MathUtils, Vector4 } from 'three'
 import { renderGroup, uniform } from 'three/tsl'
-import { nose, trainSpeed } from './daylight'
+import { trains, trainSpeed } from './daylight'
+import { islandAt } from './layout'
 
 // One crossing per playthrough. The clock for the train can stop while the
 // camera, player's footfalls, and objects caught in the tide keep moving.
@@ -29,6 +30,12 @@ export const transit={
   // x: seconds from crossing, y: loss of daylight, z: disk size, w: crossing Z.
   field:uniform(new Vector4(-1,0,0,0)).setGroup(renderGroup),
   velocity:uniform(trainSpeed),
+  // The cab of the Yamanote train is 6 m past the viewer's side of the tracks.
+  beside(x:number,z:number){
+    const {x:track,y:middle,z:half,w:heading}=trains.yamanote.value
+    const past=(middle-z)*heading+half
+    return islandAt(track)===islandAt(x) && past>=6 && past<2*half
+  },
   restart(){
     this.future=false
     this.manual=false
@@ -38,8 +45,10 @@ export const transit={
     this.seconds=-1
     this.running=true
   },
-  advance(dt:number,z:number,streaming:boolean) {
-    if(!streaming && !this.triggered && this.running && nose.value>=z+6 && this.railSeconds>0) {
+  // Both eras need solid ground under the viewer: hold the event while they
+  // are in the subway or on the wreckage between the platforms.
+  advance(dt:number,x:number,z:number,ready:boolean) {
+    if(ready && !this.triggered && this.running && this.railSeconds>0 && this.beside(x,z)) {
       this.seconds=0
       this.impactZ=z
       this.triggered=true

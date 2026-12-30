@@ -1,5 +1,7 @@
 import * as T from 'three'
-import { ball, block, box, label, paint, random, rod } from './parts'
+import { stairs, type Island } from './layout'
+import { ball, block, box, label, once, paint, random, rod } from './parts'
+import { badge, lines } from './stationArt'
 import { concrete, paving } from './surface'
 
 const steel=paint(0x999997,.3,.78)
@@ -9,8 +11,8 @@ const oxide=paint(0x4e463c,.84,.21)
 const caution=paint(0xe9b229,.61,.08)
 const tau=Math.PI*2
 
-function tactile(root:T.Group) {
-  const rnd=random(121)
+function tactile(root:T.Group,seed:number) {
+  const rnd=random(121+seed)
   const tileMats=[0xe0ab26,0xd19a1b,0xdaa418,0xe6af25,0xeab334].map(c=>paint(c,.5,.08))
   const stud=new T.CylinderGeometry(.0105,.013,.0055,10)
   const surface=paint(0xf7be36,.41,.12)
@@ -50,7 +52,7 @@ function tactile(root:T.Group) {
   }
 }
 
-function markings(root:T.Group) {
+function boarding() {
   const rand=random(3978)
   function stamp(text:string) {
     return label(768,224,c=>{
@@ -91,6 +93,11 @@ function markings(root:T.Group) {
     m.opacity=.8
     m.roughness=.82
   }
+  return {mark,arrow}
+}
+
+function markings(root:T.Group) {
+  const {mark,arrow}=once('boarding',boarding)
   for(const s of [-1,1]) {
     for(let z=-50;z<=50;z+=5) {
       for(const [mat,d,w,h] of [[mark,0,.62,.18],[arrow,-.54,.17,.17],[arrow,.54,.17,.17]] as const) {
@@ -107,31 +114,83 @@ function markings(root:T.Group) {
   }
 }
 
-function stairwell(root:T.Group) {
+// The way down, shared by the exits and the other platform.
+function wayfinding({tracks,inner}:Island) {
+  const other=tracks[inner].number===2?[3,4]:[1,2]
+  return once('stairs/'+other[0],()=>label(1024,256,c=>{
+    c.fillStyle='#fbbd00'
+    c.fillRect(0,0,470,256)
+    c.fillStyle='#181815'
+    c.font='bold 118px "Yu Gothic",sans-serif'
+    c.fillText('↓ 出口',28,122)
+    c.font='bold 38px "Yu Gothic",sans-serif'
+    c.fillText('電気街口・昭和通り口',36,182)
+    c.font='bold 32px Arial'
+    c.fillText('Exit / Electric Town',36,228)
+    c.fillStyle='#f6f6ee'
+    c.fillRect(470,0,554,256)
+    const order=other[0]===3?['yamanote','keihin'] as const:['keihin','yamanote'] as const
+    order.forEach((line,i)=>{
+      const y=66+i*124
+      c.fillStyle='#181815'
+      c.fillRect(490,y-52,82,104)
+      c.fillStyle=lines[line].color
+      c.fillRect(572,y-52,14,104)
+      c.fillStyle='#f6f6ee'
+      c.font='bold 98px Arial'
+      c.textAlign='center'
+      c.textBaseline='alphabetic'
+      c.fillText(String(other[i]),531,y+35)
+      badge(c,line,lines[line].no,646,y,84)
+      c.textAlign='left'
+      c.textBaseline='alphabetic'
+      c.fillStyle='#181815'
+      c.font='bold 53px "Yu Gothic",sans-serif'
+      c.fillText(lines[line].ja,704,y+5)
+      c.font='bold 25px Arial'
+      c.fillText(lines[line].en,706,y+39)
+    })
+  },.38))
+}
+
+function stairwell(root:T.Group,island:Island) {
   const ledge=paint(0x9fa4a3,.45,.38)
-  for(let i=0;i<24;i++) {
-    const y=-.157*(i+1), z=-12-.304*(i+.5)
-    box(root,paint(0x79766c),0,y-.097,z,2,.194,.304)
-    box(root,steel,0,y,z-.125,1.994,.009,.048)
-    box(root,caution,0,y+.004,z-.08,1.994,.008,.033)
-    box(root,black,0,y+.003,z-.044,1.994,.006,.031)
+  // The water of 2126 stands just below the platform. The wall only seals
+  // the flooded stairs, everything below the slab belongs to the subway.
+  const sealed=new T.Group()
+  sealed.name='sealed'
+  sealed.visible=false
+  const below=new T.Group()
+  below.name='subway'
+  root.add(sealed,below)
+  for(let i=0;i<stairs.steps;i++) {
+    const g=i<24?root:below
+    const y=-stairs.rise*(i+1), z=-12-stairs.tread*(i+.5)
+    box(g,paint(0x79766c),0,y-.097,z,2,.194,.304)
+    box(g,steel,0,y,z-.125,1.994,.009,.048)
+    box(g,caution,0,y+.004,z-.08,1.994,.008,.033)
+    box(g,black,0,y+.003,z-.044,1.994,.006,.031)
   }
-  const wall=label(512,1024,c=>{
+  const wall=once('stairs/tiles',()=>label(512,1024,c=>{
     c.fillStyle='#827c71'
     c.fillRect(0,0,512,1024)
     for(let y=0;y<16;y++)for(let x=0;x<4;x++){
-      c.fillStyle=[6,7].includes(y)?'#ae5421':'#d3cfc1'
+      c.fillStyle=[6,7].includes(y)?'#58803a':'#d3cfc1'
       c.fillRect(x*128+1,y*64+1,126,62)
     }
-  },.25)
-  box(root,wall,0,-1.94,-19.5,2,3.8,.25)
-  box(root,oxide,0,-.676,-19.274,1.99,.148,.245)
-  box(root,paint(0xf3edc6,.5,0,3),0,-.761,-19.224,1.8,.075,.125)
+  },.25))
+  box(sealed,wall,0,-1.94,-19.5,2,3.8,.25)
+  box(sealed,oxide,0,-.676,-19.274,1.99,.148,.245)
   for(let i=0;i<5;i++) {
-    box(root,steel,0,-3.448+i*.068,-19.299,1.91,.027,.16)
+    box(sealed,steel,0,-3.448+i*.068,-19.299,1.91,.027,.16)
   }
+  // Lintel where the stairs pass below the slab.
+  box(root,oxide,0,-1.7,-19.59,1.9,.148,.2)
+  box(root,paint(0xf3edc6,.5,0,3),0,-1.79,-19.56,1.7,.05,.115)
+  const depth=stairs.floor-.08
   for(const s of [-1,1]) {
-    box(root,ledge,s*1,-1.31,-15.82,.1,4.38,7.72)
+    box(root,ledge,s*1,(.88+depth)/2,-15.82,.1,.88-depth,7.72)
+    box(below,ledge,s*1,(-1.7+depth)/2,(stairs.foot-19.68)/2,.1,-1.7-depth,-19.68-stairs.foot)
     for(let i=0;i<13;i++) {
       const z=-12.25-.596*i
       box(root,offwhite,s*1.052,.501,z,.026,.815,.586)
@@ -139,39 +198,30 @@ function stairwell(root:T.Group) {
     }
     for(const y of [.87,1.04]) rod(root,steel,s*1.02,y,-11.97,s*1.02,y,-19.69,.044,12)
     rod(root,steel,s*.852,.91,-11.8,s*.852,-2.95,-19.3,.035,14)
+    rod(below,steel,s*.852,-2.95,-19.3,s*.852,.91+(stairs.foot+11.8)*.5147,stairs.foot,.035,14)
     rod(root,steel,s*.852,.91,-11.8,s*1.022,.91,-11.996,.035,14)
-    for(let i=0;i<6;i++) {
+    for(let i=0;i<7;i++) {
       const z=-12.03-i*1.52
-      rod(root,steel,s*1.02,.04,z,s*1.02,1.04,z,.031)
+      if(i<6)rod(root,steel,s*1.02,.04,z,s*1.02,1.04,z,.031)
       const y=.91+(z+11.8)*.5147
-      rod(root,steel,s*.852,y,z,s*.852,y-.104,z,.018)
-      rod(root,steel,s*.852,y-.104,z,s*.977,y-.104,z,.018)
+      rod(i<5?root:below,steel,s*.852,y,z,s*.852,y-.104,z,.018)
+      rod(i<5?root:below,steel,s*.852,y-.104,z,s*.977,y-.104,z,.018)
     }
+    // Leave the head of the stairs open between the two parapets.
+    block(s*1.03,-15.85,.12,7.95,1.1)
   }
+  block(0,-19.72,2.12,.16,1.1)
   box(root,ledge,0,.49,-19.72,2.12,1,.12)
   box(root,steel,0,1,-19.72,2.19,.068,.157)
-  block(0,-15.85,2.12,7.95,1.1)
-  const exit=label(1024,256,c=>{
-    c.fillStyle='#fbbd00'
-    c.fillRect(0,0,1024,256)
-    c.fillStyle='#181815'
-    c.font='bold 145px "Yu Gothic",sans-serif'
-    c.fillText('↓  出口',35,155)
-    c.font='bold 45px Arial'
-    c.fillText('Exit',280,215)
-    c.font='bold 62px "Yu Gothic",sans-serif'
-    c.fillText('北口 ・ 南口',545,122)
-    c.font='bold 36px Arial'
-    c.fillText('North & South Gates',559,190)
-  },.38)
+  const exit=wayfinding(island)
   box(root,black,0,2.68,-11.79,2.1,.55,.16)
   box(root,exit,0,2.68,-11.701,2.05,.515,.012)
-  box(root,exit,0,-1.456,-19.315,1.821,.466,.067)
+  box(root,exit,0,-.95,-19.64,1.821,.466,.067)
   for(const s of [-1,1]) rod(root,steel,.72*s,2.9,-11.79,.72*s,4,-11.79,.021)
 }
 
 function ends(root:T.Group) {
-  const stop=label(512,256,c=>{
+  const stop=once('no entry',()=>label(512,256,c=>{
     c.fillStyle='#e8e6d9'
     c.fillRect(0,0,512,256)
     c.fillStyle='#b42e17'
@@ -182,7 +232,7 @@ function ends(root:T.Group) {
     c.fillStyle='#252525'
     c.font='bold 49px Arial'
     c.fillText('NO ENTRY',123,225)
-  })
+  }))
   for(const s of [-1,1]) {
     const z=s*53.72
     for(let i=-4;i<=4;i++) {
@@ -196,8 +246,8 @@ function ends(root:T.Group) {
 }
 
 // Debris collects at posts and drainage channels, more rarely on the footway.
-function traces(root:T.Group) {
-  const rnd=random(7530)
+function traces(root:T.Group,seed:number) {
+  const rnd=random(7530+seed)
   const colors=[0x946336,0xad7e35,0x6d5832,0x978448].map(c=>paint(c,.78,0))
   const leaf=new T.Shape()
   leaf.moveTo(-.03,0)
@@ -215,26 +265,29 @@ function traces(root:T.Group) {
     m.scale.setScalar(.32+rnd()*.95)
     root.add(m)
   }
-  const ticket=label(320,170,c=>{
+  const ticket=once('ticket',()=>label(320,170,c=>{
     c.fillStyle='#e2c3a7'
     c.fillRect(0,0,320,170)
     c.fillStyle='#484039'
     c.font='bold 34px sans-serif'
-    c.fillText('高円寺 → 180円',26,71)
+    c.fillText('秋葉原 → 180円',26,71)
     c.font='20px sans-serif'
     c.fillText('当日限り有効   下車前途無効',17,119)
-  })
-  for(const [x,z] of [[.51,6.78],[-1.196,-14.6],[2.81,25.6]]) {
+  }))
+  for(const [x,z] of seed?[[-.62,9.34],[1.31,-23.2]]:[[.51,6.78],[-1.196,-14.6],[2.81,25.6]]) {
     box(root,ticket,x,.002,z,.086,.046,.001,-Math.PI/2,0,-.57)
     ball(root,black,x+.019,.003,z+.002,.0016,.0007,.0016)
   }
 }
 
-export function buildDeck(root:T.Group) {
-  const base=concrete('concrete_floor',0x747b84,.92,.8)
-  const deck=concrete('concrete_floor',0xbcd8ff,.68,.6,'floor')
-  const edge=concrete('concrete_floor_worn_001',0xffffff,1.18,.74,'edge')
-  edge.color.multiplyScalar(2.35)
+export function buildDeck(root:T.Group,island:Island) {
+  const base=once('deck/base',()=>concrete('concrete_floor',0x747b84,.92,.8))
+  const deck=once('deck/floor',()=>concrete('concrete_floor',0xbcd8ff,.68,.6,'floor'))
+  const edge=once('deck/edge',()=>{
+    const m=concrete('concrete_floor_worn_001',0xffffff,1.18,.74,'edge')
+    m.color.multiplyScalar(2.35)
+    return m
+  })
   for(const [x,w,z,d] of [[0,8.5,21,66],[0,8.5,-36.84,34.32],[2.625,3.25,-15.84,7.68],[-2.625,3.25,-15.84,7.68]]) {
     box(root,base,x,-.892,z,w,1.754,d)
     const side=Math.sign(x)
@@ -253,9 +306,9 @@ export function buildDeck(root:T.Group) {
       for(let j=0;j<16;j++) box(root,oxide,s*3.58,.004,i+j/16,.046,.006,.01)
     }
   }
-  tactile(root)
+  tactile(root,island.seed)
   markings(root)
-  stairwell(root)
+  stairwell(root,island)
   ends(root)
-  traces(root)
+  traces(root,island.seed)
 }

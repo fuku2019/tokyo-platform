@@ -1,5 +1,6 @@
 import { Group } from 'three'
-import { box, label, paint, rod, slab } from './parts'
+import { islandSpan, midline, trackX, type Island, type Side } from './layout'
+import { box, label, once, paint, rod, slab } from './parts'
 import { face } from './railsArt'
 import { buildGates } from './railsGates'
 import { buildTrack } from './railsTrack'
@@ -14,29 +15,35 @@ const enamel = paint(0xcac8ae, .29, .04)
 const rust = paint(0x7b4530, .88, .25)
 const dark = paint(0x1f201f, .72, .29)
 
+const mast = 8.03
+
+// Open truss joining the concrete poles outside tracks 1 and 4. A drop
+// post between tracks 2 and 3 carries the arms of both Yamanote wires.
 function portal(g: Group, z: number, near: boolean) {
-  // Open truss joining concrete poles above both tracks.
+  const width = islandSpan + 2 * mast + .06
   for (const y of [5.62, 6.21]) {
-    box(g, angleIron, 0, y, z, 16.12, .106, .292)
+    box(g, angleIron, midline, y, z, width, .106, .292)
     if (!near) continue
-    for (const sign of [-1, 1]) box(g, shell, 0, y, z + sign * .132, 16.12, .135, .034)
+    for (const sign of [-1, 1]) box(g, shell, midline, y, z + sign * .132, width, .135, .034)
   }
-  for (let i = 0; i < 26; i++) {
-    const x = (i - 12.5) * .61
+  for (let i = 0; i < 52; i++) {
+    const x = midline + (i - 25.5) * .61
     box(g, alloy, x, 5.916, z, .058, .847, .22, 0, 0, i % 2 ? .802 : -.802)
     if (i % 2 === 0) box(g, shell, x - .305, 5.916, z, .069, .602, .252)
   }
-  for (const side of [-1, 1]) {
-    const x = 8.03 * side
+  box(g, angleIron, midline, 5.58, z, .31, .06, .34)
+  rod(g, alloy, midline, 3.12, z, midline, 5.62, z, .062, 10)
+  for (const side of [-1, 1]) rod(g, angleIron, midline, 4.74, z, midline + side * .74, 5.6, z, .034)
+  for (const [side, x] of [[1, mast], [-1, -islandSpan - mast]]) {
     rod(g, pole, x, -1.55, z, x, 6.82, z, .147, 12)
     box(g, pole, x, -1.17, z, .438, .613, .484)
     box(g, angleIron, x, 5.924, z, .408, .723, .459)
-    rod(g, angleIron, x, 4.32, z, 6.87 * side, 5.62, z, .054)
+    rod(g, angleIron, x, 4.32, z, x - 1.16 * side, 5.62, z, .054)
     for (const h of [5.15, 6.52]) rod(g, alloy, x, h, z, x, h + .062, z, .17, 12)
-    box(g, shell, 7.341 * side, 6.562, z, 1.624, .108, .098)
-    rod(g, alloy, x, 5.914, z, 6.651 * side, 6.562, z, .021)
-    for (const lineX of [6.723, 7.58]) {
-      const lx = lineX * side
+    box(g, shell, x - .689 * side, 6.562, z, 1.624, .108, .098)
+    rod(g, alloy, x, 5.914, z, x - 1.379 * side, 6.562, z, .021)
+    for (const offset of [1.307, .45]) {
+      const lx = x - offset * side
       rod(g, enamel, lx, 6.6, z, lx, 6.843, z, .046)
       if (near) {
         for (const y of [6.664, 6.75, 6.8]) {
@@ -61,8 +68,8 @@ function portal(g: Group, z: number, near: boolean) {
   }
 }
 
-function suspension(g: Group, x: number, side: number, z: number, near: boolean) {
-  const mx = 8.03 * side
+function suspension(g: Group, x: number, side: number, z: number, near: boolean, inner: boolean) {
+  const mx = (inner ? -midline : mast) * side
   rod(g, alloy, x, 5.028, z, x, 5.631, z, .028)
   rod(g, enamel, x, 5.152, z, x, 5.484, z, .054)
   if (near) {
@@ -86,7 +93,7 @@ function suspension(g: Group, x: number, side: number, z: number, near: boolean)
 
 // The wire touching the pantograph stays level and alternates sideways at
 // successive portals. Hangers follow the sag of the upper messenger wire.
-function span(g: Group, x: number, to: number, side: number, z: number) {
+function span(g: Group, x: number, to: number, side: number, z: number, inner: boolean) {
   rod(g, conductor, x, 4, z, to, 4, z + 30, .012, 6)
   const sag = (s: number) => 4 * s * (1 - s)
   for (let i = 0; i < 6; i++) {
@@ -96,6 +103,7 @@ function span(g: Group, x: number, to: number, side: number, z: number) {
     const z1 = z + i * 5, z2 = z1 + 5
     rod(g, conductor, x1, y1, z1, x2, y2, z2, .018, 6)
     if (i) rod(g, conductor, x1, 4, z1, x1, y1, z1, .008, 4)
+    if (inner) continue
     for (const lx of [6.723, 7.58]) {
       rod(g, cable, side * lx, 6.85 - .417 * sag(s), z1, side * lx, 6.85 - .417 * sag(t), z2, .023, 6)
     }
@@ -104,13 +112,18 @@ function span(g: Group, x: number, to: number, side: number, z: number) {
   }
 }
 
-const signals = [
-  [4.086, -57, 1, 2, 4], [-4.086, 57, -1, 0, 3],
-  [7.901, 75, -1, 0, 12], [-7.901, -75, 1, 0, 10],
-  [4.086, -142, 1, 0, 9], [-4.086, 142, -1, 0, 7],
-]
+// Starting signals stand past the departure end of each track, facing the
+// trains. The Yamanote train has the road.
+const signalsFor = ({tracks}: Island) => ([1, -1] as Side[]).flatMap(side => {
+  const {line, toward, number} = tracks[side]
+  return [
+    [4.086 * side, 57 * toward, -toward, line === 'yamanote' ? 2 : 0, 2 * number],
+    [7.89 * side, 75 * toward, -toward, 0, 2 * number + 1],
+    [4.086 * side, 142 * toward, -toward, 0, 8 + number],
+  ]
+})
 
-function signal(group: Group, plates: ReturnType<typeof label>, index: number) {
+function signal(group: Group, plates: ReturnType<typeof label>, signals: number[][], index: number) {
   const [x, z, toward, on] = signals[index]
   const g = new Group()
   group.add(g)
@@ -155,27 +168,32 @@ function signal(group: Group, plates: ReturnType<typeof label>, index: number) {
   face(g, plates, 0, 1.416, .129, .303, .247, index, signals.length, 1)
 }
 
-export function buildRails(scene: Group) {
-  buildGates(scene)
-  buildTrack(scene)
+export function buildPortals(scene: Group) {
+  for (let i = -6; i <= 6; i++) portal(scene, 30 * i, Math.abs(30 * i) < 80)
+}
+
+export function buildRails(scene: Group, island: Island) {
+  buildGates(scene, island)
+  buildTrack(scene, island)
   for (let i = -6; i <= 6; i++) {
     const z = 30 * i
     const near = Math.abs(z) < 80
-    portal(scene, z, near)
     for (const side of [-1, 1]) {
       const offset = i % 2 ? .152 : -.152
-      const x = 5.99 * side + offset
-      suspension(scene, x, side, z, near)
-      if (i < 6) span(scene, x, x - 2 * offset, side, z)
+      const x = trackX * side + offset
+      const inner = side === island.inner
+      suspension(scene, x, side, z, near, inner)
+      if (i < 6) span(scene, x, x - 2 * offset, side, z, inner)
     }
   }
-  const plates = label(192 * signals.length, 156, ctx => {
+  const signals = signalsFor(island)
+  const plates = once('signals/' + island.x, () => label(192 * signals.length, 156, ctx => {
     ctx.fillStyle = '#21231f'
     ctx.fillRect(0, 0, 192 * signals.length, 156)
     ctx.fillStyle = '#e5e3d3'
     ctx.font = 'bold 112px Arial'
     ctx.textAlign = 'center'
     signals.forEach((s, i) => ctx.fillText(String(s[4]), 96 + 192 * i, 120))
-  })
-  signals.forEach((_, i) => signal(scene, plates, i))
+  }))
+  signals.forEach((_, i) => signal(scene, plates, signals, i))
 }

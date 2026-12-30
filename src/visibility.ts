@@ -1,16 +1,31 @@
 import * as T from 'three'
+import { smallPart } from './batch'
 import { reflectionFloor, trackLevel } from './waterline'
 import { yieldPage } from './startup'
 import { stationOccluders } from './occluders'
+import { deckEdge, eastEdge, islandSpan, midline, westEdge } from './layout'
+
+// Diameter of a stud on the tactile paving
+const studWidth=.026
 
 type Span={box:T.Box3, start:number, end:number, backFacing:boolean}
-type Stream={mesh:T.Mesh, box:T.Box3, spans:Span[]}
+// Detail is drawn up to a distance, or replaced by a coarse version beyond it.
+type Stream={mesh:T.Mesh, box:T.Box3, spans:Span[], range?:'near'|'far'}
 const frustum=new T.Frustum()
 const clip=new T.Matrix4()
 const crop=new T.Matrix4()
 
-// Include head motion and both reflected eyes, below the platform.
-const eyes=new T.Box3(new T.Vector3(-4,-3,-54),new T.Vector3(4,2,54))
+// Include head motion and both reflected eyes, below either platform. The
+// subway lies outside, where every face is drawn.
+const eyes=new T.Box3(new T.Vector3(-islandSpan-4,-3,-54),new T.Vector3(4,2,54))
+const columnEdges=[eastEdge,-islandSpan-deckEdge,-islandSpan,-islandSpan+deckEdge,midline,-deckEdge,0,deckEdge,westEdge]
+
+// Append a simplified version of all triangles over the same vertices. Call
+// this after computing normals, which should only follow the full version.
+export function addCoarse(g:T.BufferGeometry,full:number[],coarse:number[]){
+  g.userData.coarseFrom=full.length
+  g.setIndex(full.concat(coarse))
+}
 
 // Test the corner of the eye box furthest along the triangle normal.
 // A negative result means even that corner only sees the back of the face.
@@ -29,7 +44,10 @@ function facesAway(p:ArrayLike<number>,a:number,b:number,c:number){
 function strips(mesh:T.Mesh):Stream[]{
   const g=mesh.geometry, material=mesh.material as T.MeshStandardMaterial
   const ix=g.index!, p=g.attributes.position.array
-  const n=ix.count/3, rows=129, columns=10
+  // Small parts and coarse versions repeat the same cells in their own streams.
+  const n=ix.count/3, rows=129, sets=columnEdges.length+4, columns=sets*3
+  const smallFrom=(g.userData.smallFrom??Infinity)/3
+  const coarseFrom=(g.userData.coarseFrom??Infinity)/3
   const solid=material.side===T.FrontSide && material.userData.finish==='paint'
   const source=ix.array
   const counts=new Uint32Array(columns*rows)
@@ -45,10 +63,12 @@ function strips(mesh:T.Mesh):Stream[]{
     // Separate long beams and cables so they don't enlarge a 4 m cell.
     let col=0
     if(n>=50000){
-      col=x < -8.4 ? 1 : x < -4.25 ? 2 : x < 0 ? 3 : x < 4.25 ? 4 : x < 8.4 ? 5 : 6
-      if(below && material.userData.finish==='paint')col=x<0?7:8
-      if(z1-z0>9)col=9
+      while(col<columnEdges.length && x>=columnEdges[col])col++
+      if(below && material.userData.finish==='paint')col=columnEdges.length+(x<midline?1:2)
+      if(z1-z0>9)col=columnEdges.length+3
     }
+    if(i>=coarseFrom)col+=2*sets
+    else if(i>=smallFrom)col+=sets
     order[i]=col*rows+row
     counts[order[i]]+=3
   }
@@ -91,7 +111,8 @@ function strips(mesh:T.Mesh):Stream[]{
     part.castShadow=mesh.castShadow
     part.receiveShadow=mesh.receiveShadow
     part.matrixAutoUpdate=false
-    parts.push({mesh:part,box:bounds,spans})
+    const range=column>=2*sets?'far':column>=sets || coarseFrom<Infinity?'near':undefined
+    parts.push({mesh:part,box:bounds,spans,range})
   }
   return parts
 }
@@ -105,7 +126,7 @@ function intersects(box:T.Box3){
 export async function sectionStation(root:T.Group) {
   const occluders=stationOccluders(root)
   const streams:Stream[]=[]
-  const paving:T.InstancedMesh[]=[]
+  const paving:{mesh:T.InstancedMesh,box:T.Box3}[]=[]
   const caps=[10,6,4].map(sides=>{
     const g=new T.CylinderGeometry(.0105,.013,.0055,sides)
     // The bottom cap lies inside the tile.
@@ -116,8 +137,9 @@ export async function sectionStation(root:T.Group) {
     if(!(o instanceof T.Mesh))continue
     if(o instanceof T.InstancedMesh){
       if(o.userData.studs){
+        // The instances are placed relative to their own platform.
         o.computeBoundingBox()
-        paving.push(o)
+        paving.push({mesh:o,box:o.boundingBox!.clone().applyMatrix4(o.matrix)})
       }
       continue
     }
@@ -147,7 +169,7 @@ export async function sectionStation(root:T.Group) {
     // Put nearby occluders in the depth buffer before distant cutout trees
     // and the many layers of windows and equipment behind the platform.
     if(m.transparent)continue
-    if(box.min.x>8.3 || box.max.x< -8.3)mesh.renderOrder=3
+    if(box.min.x>westEdge-.2 || box.max.x<eastEdge+.2)mesh.renderOrder=3
     else if(m.userData.finish==='floor'||m.userData.finish==='edge')mesh.renderOrder=-3
     else if(m.userData.finish==='paint')mesh.renderOrder=box.max.y<-.5?1:-2
     else if(m.userData.organic)mesh.renderOrder=2
@@ -169,26 +191,34 @@ export async function sectionStation(root:T.Group) {
     }
     frustum.setFromProjectionMatrix(clip,T.WebGPUCoordinateSystem,camera.reversedDepth)
     const scale=camera.projectionMatrix.elements[5]*Math.max(1,(target?.height??1080)/1080)
+    const focal=camera.projectionMatrix.elements[5]*(target?.height??1080)/2
     // The mirror cameras need their own floor clipping. Leave those draws
     // to the reflection materials and prime depth only in the main view.
     const mainView=reflectionFloor.value<-500
     occluders.visible=mainView
-    for(const tile of paving){
-      const box=tile.boundingBox!
-      tile.visible=mainView && intersects(box)
+    for(const {mesh:tile,box} of paving){
+      const distance=box.distanceToPoint(camera.position)
+      // Less than a pixel across, a stud no longer changes the tile below it.
+      tile.visible=mainView && intersects(box) && distance<focal*studWidth
       if(!tile.visible)continue
-      const size=scale/box.distanceToPoint(camera.position)
+      const size=scale/distance
       tile.geometry=caps[size>.23?0:size>.077?1:2]
     }
     const onPlatform=eyes.containsPoint(camera.position)
-    for(const {mesh,box,spans} of streams){
-      mesh.visible=intersects(box)
+    // Leave out the small parts once they cover less than about three pixels,
+    // and sooner in the mirrors, where ripples blur them.
+    const reach=focal*smallPart/(mainView?3:9)
+    const shown=(box:T.Box3,range?:Stream['range'])=>intersects(box) &&
+      (!range || (box.distanceToPoint(camera.position)<reach)===(range==='near'))
+    for(const {mesh,box,spans,range} of streams){
+      // The bounds of a whole strip only tell that nothing in it is near.
+      mesh.visible=range==='far'?intersects(box):shown(box,range)
       if(!mesh.visible || !spans.length)continue
       let lo=0,hi=spans.length-1
       if(onPlatform && spans[hi].backFacing)hi--
-      while(lo<=hi&&!intersects(spans[lo].box))lo++
+      while(lo<=hi&&!shown(spans[lo].box,range))lo++
       if(lo>hi){mesh.visible=false;continue}
-      while(hi>lo&&!intersects(spans[hi].box))hi--
+      while(hi>lo&&!shown(spans[hi].box,range))hi--
       mesh.geometry.setDrawRange(spans[lo].start,spans[hi].end-spans[lo].start)
     }
   }

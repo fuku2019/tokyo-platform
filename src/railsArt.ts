@@ -1,6 +1,8 @@
 import { DoubleSide, Mesh, PlaneGeometry } from 'three'
 import type { Material, Object3D } from 'three'
+import type { Line } from './layout'
 import { label, random } from './parts'
+import { lines } from './stationArt'
 
 type Ink = CanvasRenderingContext2D
 
@@ -68,28 +70,6 @@ export function doorArt() {
   glass.roughness = .17
   glass.metalness = .24
 
-  const boards = label(1536, 1344, ctx => {
-    for (let i = 0; i < 21; i++) {
-      const x = i % 3 * 512, y = Math.floor(i / 3) * 192
-      ctx.save()
-      ctx.translate(x, y)
-      ctx.fillStyle = '#332e29'
-      ctx.fillRect(0, 0, 512, 192)
-      ctx.fillStyle = '#f6f5ed'
-      ctx.fillRect(4, 4, 504, 184)
-      ctx.fillStyle = '#e6580a'
-      ctx.fillRect(4, 4, 504, 12)
-      print(ctx, String(3 + Math.floor(i / 4)), 132, 78, 92)
-      print(ctx, '号車', 46, 191, 103)
-      print(ctx, String(i % 4 + 1), 124, 329, 96)
-      print(ctx, '番ドア', 39, 432, 106)
-      print(ctx, 'Car No.', 24, 184, 153)
-      print(ctx, 'Door', 24, 420, 153)
-      ctx.fillStyle = '#585955'
-      ctx.fillRect(255, 29, 2, 142)
-      ctx.restore()
-    }
-  })
   const notice = label(768, 200, ctx => {
     ctx.fillStyle = '#eee9db'
     ctx.fillRect(0, 0, 768, 200)
@@ -128,31 +108,6 @@ export function doorArt() {
     print(ctx, 'Keep hands clear', 24, 192, 409, '#fffcf5')
   })
 
-  const panels = [24, 573, 4612].map(seed => {
-    const art = label(320, 640, ctx => {
-      ctx.fillStyle = '#dbdcd5'
-      ctx.fillRect(0, 0, 320, 640)
-      ctx.fillStyle = '#ec600d'
-      ctx.fillRect(0, 62, 320, 52)
-      ctx.fillStyle = '#d34009'
-      ctx.fillRect(0, 119, 320, 9)
-      ctx.fillStyle = '#232426'
-      ctx.fillRect(19, 510, 65, 31)
-      print(ctx, '製造番号', 8, 52, 518, '#bdbdb1')
-      print(ctx, 'FD-21-' + (7000 + seed), 8, 52, 530, '#bdbdb1')
-      for (let i = 0; i < 10; i++) {
-        ctx.fillStyle = '#a3a29a'
-        ctx.fillRect(168, 481 + i * 9, 120, 5)
-        ctx.fillStyle = '#35342e'
-        ctx.fillRect(170, 482 + i * 9, 116, 2)
-      }
-      weather(ctx, 320, 640, seed)
-    })
-    art.roughness = .5
-    art.metalness = .18
-    return art
-  })
-
   const stop = label(320, 304, ctx => {
     ctx.fillStyle = '#b61a12'
     ctx.fillRect(0, 0, 320, 304)
@@ -189,7 +144,60 @@ export function doorArt() {
   brushed.roughness = .35
   brushed.bumpMap = brushed.map
   brushed.bumpScale = .00035
-  return { glass, boards, notice, red, panels, stop, brushed }
+  return { glass, notice, red, stop, brushed }
+}
+
+// Car numbers and cabinet fronts carry the colour of the line they serve.
+export function lineArt(line: Line) {
+  const { color, deep } = lines[line]
+  const boards = label(1536, 1344, ctx => {
+    for (let i = 0; i < 21; i++) {
+      const x = i % 3 * 512, y = Math.floor(i / 3) * 192
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.fillStyle = '#332e29'
+      ctx.fillRect(0, 0, 512, 192)
+      ctx.fillStyle = '#f6f5ed'
+      ctx.fillRect(4, 4, 504, 184)
+      ctx.fillStyle = color
+      ctx.fillRect(4, 4, 504, 12)
+      print(ctx, String(3 + Math.floor(i / 4)), 132, 78, 92)
+      print(ctx, '号車', 46, 191, 103)
+      print(ctx, String(i % 4 + 1), 124, 329, 96)
+      print(ctx, '番ドア', 39, 432, 106)
+      print(ctx, 'Car No.', 24, 184, 153)
+      print(ctx, 'Door', 24, 420, 153)
+      ctx.fillStyle = '#585955'
+      ctx.fillRect(255, 29, 2, 142)
+      ctx.restore()
+    }
+  })
+  const panels = [24, 573, 4612].map(seed => {
+    const art = label(320, 640, ctx => {
+      ctx.fillStyle = '#dbdcd5'
+      ctx.fillRect(0, 0, 320, 640)
+      ctx.fillStyle = color
+      ctx.fillRect(0, 62, 320, 52)
+      ctx.fillStyle = deep
+      ctx.fillRect(0, 119, 320, 9)
+      ctx.fillStyle = '#232426'
+      ctx.fillRect(19, 510, 65, 31)
+      print(ctx, '製造番号', 8, 52, 518, '#bdbdb1')
+      print(ctx, 'FD-21-' + (7000 + seed), 8, 52, 530, '#bdbdb1')
+      for (let i = 0; i < 10; i++) {
+        ctx.fillStyle = '#a3a29a'
+        ctx.fillRect(168, 481 + i * 9, 120, 5)
+        ctx.fillStyle = '#35342e'
+        ctx.fillRect(170, 482 + i * 9, 116, 2)
+      }
+      weather(ctx, 320, 640, seed)
+    })
+    art.roughness = .5
+    art.metalness = .18
+    return art
+  })
+
+  return { boards, panels }
 }
 
 // Each panel on the front of the equipment faces local +z.

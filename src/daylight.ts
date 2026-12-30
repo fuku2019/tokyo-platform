@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { asin, atan, clamp, float, renderGroup, smoothstep, texture, uniform, vec2 } from 'three/tsl'
+import { midline, type Line } from './layout'
 
 export const sunDir = new T.Vector3(.55,.245,-.8).normalize()
 export const solarPower = new T.Color(15.8,9.18,4.77)
@@ -7,12 +8,15 @@ export const solarPower = new T.Color(15.8,9.18,4.77)
 // direction identical in the HDR sky, probe bake, shadows and water.
 export const summerSun = new T.Vector3(.729,1,.534).normalize()
 export const summerPower = new T.Color(9.6,9.26,8.12)
-export const cells = new T.Vector3(32,12,224)
-export const origin = new T.Vector3(-7.75,-.75,-55.75)
+// The probe field spans both platforms and all four tracks.
+export const cells = new T.Vector3(64,12,224)
 export const pitch = .5
-export const trainLength = 240
+export const origin = new T.Vector3(midline-(cells.x-1)*pitch/2,-.75,-55.75)
 export const trainSpeed = 14.85
-export const nose = uniform(-180).setGroup(renderGroup)
+// One set of cars per line runs in both directions on alternate tracks.
+// x: track centre, y: middle of the train, z: half its length, w: heading.
+const parked = () => uniform(new T.Vector4(0,1e4,0,1)).setGroup(renderGroup)
+export const trains = {yamanote:parked(),keihin:parked()} satisfies Record<Line,unknown>
 
 // Align the solar disc with the key light, preserving the panorama's horizon.
 export const skyGLSL=/*glsl*/`

@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
+import { midline } from './layout'
 
 // Prime early Z in the existing scene pass with one position-only draw.
 // Copy actual triangles, never boxes: gaps in the roof, rails and gates matter.
@@ -18,7 +19,7 @@ export function stationOccluders(root:T.Group){
       const j=ix[i]*3, k=ix[i+1]*3, l=ix[i+2]*3
       a.fromArray(p,j)
       // Small details and distant buildings cost more to submit than they save.
-      if(Math.abs(a.x)>16 || Math.abs(a.z)>80)continue
+      if(Math.abs(a.x-midline)>17.5 || Math.abs(a.z)>80)continue
       b.fromArray(p,k).sub(a)
       c.fromArray(p,l).sub(a)
       if(b.cross(c).lengthSq()<.01)continue // area < 0.05 m²

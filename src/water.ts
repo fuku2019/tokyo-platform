@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { channelEdge, deckEdge, localXTSL } from './layout'
 import { avatarVisibility } from './avatarShadow'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import {
@@ -150,12 +151,12 @@ export function createShallowsTSL(inp:WaterPassInputs){
     const d=level.sub(eye.y).div(min(delta.y,-.0001))
     const hit:any=eye.add(delta.mul(d))
     const xz:any=hit.xz
-    const loc:any=abs(xz)
+    const loc:any=vec2(abs(localXTSL(xz.x)),abs(xz.y)).toVar()
     // Sample bank texture outside non-uniform branch for WGSL uniformity.
     const puddleMargin=waterMarginTSL(bank,xz)
     const stairs=loc.x.lessThan(.96).and(hit.z.lessThan(-12)).and(hit.z.greaterThan(-19.5))
-    const inChannel=loc.x.lessThan(8.35).and(loc.y.lessThan(177)).and(loc.x.greaterThan(4.25).or(loc.y.greaterThan(54)).or(stairs))
-    const inPuddle=bottom.y.lessThan(level).and(bottom.y.greaterThan(-.014)).and(loc.x.lessThan(4.25)).and(loc.y.lessThan(54))
+    const inChannel=loc.x.lessThan(channelEdge).and(loc.y.lessThan(177)).and(loc.x.greaterThan(deckEdge).or(loc.y.greaterThan(54)).or(stairs))
+    const inPuddle=bottom.y.lessThan(level).and(bottom.y.greaterThan(-.014)).and(loc.x.lessThan(deckEdge)).and(loc.y.lessThan(54))
     const wet=select(flooded,select(inChannel,float(1),float(0)),select(inPuddle,smoothstep(-.018,.026,puddleMargin),float(0))).toVar()
 
     // Compute refracted UV before contact AO so every pixel runs contact() once
@@ -181,7 +182,7 @@ export function createShallowsTSL(inp:WaterPassInputs){
         const candidate:any=point(bent)
         const candWorld:any=eye.add(vec3(camRot.mul(candidate)))
         const inside=min(bent.x,bent.y).greaterThan(.001).and(max(bent.x,bent.y).lessThan(.999))
-        If(inside.and(candWorld.y.lessThan(level)).and(abs(candWorld.x).lessThanEqual(8.36)),()=>{
+        If(inside.and(candWorld.y.lessThan(level)).and(abs(localXTSL(candWorld.x)).lessThanEqual(channelEdge+.01)),()=>{
           aoUV.assign(bent)
           aoP.assign(candidate)
           wetPoint.assign(candWorld)

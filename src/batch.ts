@@ -153,8 +153,20 @@ function hasClampedUVs(g:T.BufferGeometry){
 
 // Untextured paint carries its two surface parameters in the unused UV slot.
 // Consolidate materials without quantizing across the original BRDF buckets.
+// Bolts, clips and brackets up to this size make up a quarter of the painted
+// triangles. Keep them at the end of the indices so distant ones can be skipped.
+export const smallPart=.07
+const extent=new T.Box3()
+function isSmall({geometry:g,matrixWorld}:StaticMesh){
+  if(!g.boundingBox)g.computeBoundingBox()
+  const {min,max}=extent.copy(g.boundingBox!).applyMatrix4(matrixWorld)
+  return Math.max(max.x-min.x,max.y-min.y,max.z-min.z)<smallPart
+}
+
 async function combine(batch:Batch) {
-  const {meshes,material,tint,atlasSlots,emissiveAttr}=batch
+  const {material,tint,atlasSlots,emissiveAttr}=batch
+  const small=tint?batch.meshes.filter(isSmall):[]
+  const meshes=small.length?batch.meshes.filter(o=>!isSmall(o)).concat(small):batch.meshes
   let vertices=0,indices=0
   for(const {geometry:g} of meshes){
     vertices+=g.attributes.position.count
@@ -168,7 +180,10 @@ async function combine(batch:Batch) {
   const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices)
   const v=new T.Vector3(), nm=new T.Matrix3()
   let base=0,offset=0,nextPause=100000
-  for(const {geometry:g,matrixWorld:m,material:source} of meshes){
+  let smallFrom=Infinity
+  for(const mesh of meshes){
+    const {geometry:g,matrixWorld:m,material:source}=mesh
+    if(mesh===small[0])smallFrom=offset
     // The painted station alone contains over a million vertices. Split
     // CPU work between source meshes, keeping the same final draw call.
     if(base>=nextPause){
@@ -230,6 +245,7 @@ async function combine(batch:Batch) {
   }
   const geo=new T.BufferGeometry()
   geo.setIndex(new T.BufferAttribute(index,1))
+  geo.userData.smallFrom=smallFrom
   geo.setAttribute('position',new T.BufferAttribute(positions,3))
   geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
   geo.setAttribute('uv',new T.BufferAttribute(uv,2,tint))

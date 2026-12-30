@@ -2,7 +2,8 @@ import {
   Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, OctahedronGeometry, PlaneGeometry,
   Vector2,
 } from 'three'
-import { box, paint, random, rod } from './parts'
+import { channelEdge, midline, trackX, type Island } from './layout'
+import { box, once, paint, random, rod } from './parts'
 import { surface } from './surface'
 
 const aged = paint(0x605b52, .92, .015)
@@ -62,9 +63,9 @@ function rails(group: Group, x: number) {
   }
 }
 
-function sleepers(group: Group, x: number) {
+function sleepers(group: Group, x: number, seed: number) {
   const ties = [aged, paint(0x6d6657, .91, .04), paint(0x545047, .95, .02)]
-  const rand = random(43299)
+  const rand = random(43299 + seed)
   for (let i = -288; i < 288; i++) {
     const z = (i + .5) * .625
     box(group, ties[Math.floor(rand() * 3)], x, -1.365, z, 2.08, .16, .246, 0, (rand() - .5) * .019)
@@ -83,8 +84,8 @@ function sleepers(group: Group, x: number) {
 
 // Irregular loose ballast above the scanned surface. One geometry per tint
 // keeps the number of scene nodes bounded even at close-up density.
-function ballast(group: Group, x: number) {
-  const dice = random(52642)
+function ballast(group: Group, x: number, seed: number) {
+  const dice = random(52642 + seed)
   const palette = [0x6c6256, 0x494242, 0x88817a]
   const rock = new OctahedronGeometry()
   const index = rock.attributes.position
@@ -141,7 +142,7 @@ function equipment(group: Group, side: number) {
     }
   }
   for (let i = -3; i <= 3; i++) {
-    const cx = 5.99 * side, z = i * 15 + 2
+    const cx = trackX * side, z = i * 15 + 2
     box(group, oil, cx, -1.242, z, .51, .082, .451)
     box(group, yellow, cx, -1.189, z, .483, .049, .414)
     box(group, cab, cx, -1.161, z, .202, .012, .158)
@@ -151,14 +152,17 @@ function equipment(group: Group, side: number) {
   }
 }
 
-export function buildTrack(group: Group) {
-  const gravel = trackBed()
+export function buildTrack(group: Group, {seed, inner}: Island) {
+  const gravel = once('gravel', trackBed)
   for (const side of [-1, 1]) {
-    const x = 5.99 * side
-    box(group, aged, 6.285 * side, -1.965, 0, 4.13, .57, 360)
-    bed(group, gravel, 6.285 * side, 0, 4.13, 360, -1.351, side + 142)
+    const x = trackX * side
+    // The beds of tracks 2 and 3 meet halfway between the platforms.
+    const outer = side === inner ? -midline : channelEdge
+    const centre = (outer + 4.22) / 2 * side, width = outer - 4.22
+    box(group, aged, centre, -1.965, 0, width, .57, 360)
+    bed(group, gravel, centre, 0, width, 360, -1.351, side + 142 + seed)
     box(group, aged, 0, -1.965, side * 117, 8.44, .57, 126)
-    bed(group, gravel, 0, side * 117, 8.44, 126, -1.36, 839 + side)
+    bed(group, gravel, 0, side * 117, 8.44, 126, -1.36, 839 + side + seed)
     // Inspection path, expansion joints and conduit runs beyond the end fences.
     box(group,aged,0,-1.297,side*117.36,1.45,.34,125.23)
     for(const edge of [-1,1]){
@@ -182,8 +186,8 @@ export function buildTrack(group: Group) {
       }
     }
     rails(group, x)
-    sleepers(group, x)
-    ballast(group, x)
+    sleepers(group, x, seed)
+    ballast(group, x, seed)
     equipment(group, side)
   }
 }

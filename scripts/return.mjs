@@ -68,7 +68,8 @@ try{
   }))
   await page.evaluate(async({fps,seconds})=>{
     const {transit}=await import('/src/transit.ts')
-    const {trainSpeed,nose}=await import('/src/daylight.ts')
+    const {trains,trainSpeed}=await import('/src/daylight.ts')
+    const {cycle,offsets}=await import('/src/train.ts')
     await window.steps
     const canvas=document.querySelector('canvas')
     const config={codec:'avc1.640033',width:canvas.width,height:canvas.height,
@@ -107,9 +108,9 @@ try{
     window.requestAnimationFrame=fn=>pending.push(fn)
     const origin=await new Promise(raf)
     if(!pending.length||transit.age.value!==1)throw Error('2126 scene did not start')
-    // Start partway through the train's 58 s cycle. Its nose reaches the
+    // Start partway through the timetable. The Yamanote train reaches the
     // position of the overgrown cab just as the track becomes visible.
-    transit.railSeconds=58-7+(180-2.1)/trainSpeed-14.89
+    transit.railSeconds=cycle-offsets.yamanote+(180-2.1)/trainSpeed-14.89
     window.filming=true
     let held='',lastX=0,lastY=0
     const count=Math.round(seconds*fps)
@@ -137,7 +138,7 @@ try{
       encoder.encode(image,{keyFrame:frame%(fps*2)===0})
       image.close()
       while(encoder.encodeQueueSize>6&&!failed)await new Promise(r=>setTimeout(r,2))
-      if(frame%(fps*5)===0)console.log(t+' s',document.querySelector('#year').textContent,'train',nose.value.toFixed(2))
+      if(frame%(fps*5)===0)console.log(t+' s',document.querySelector('#year').textContent,'train',(trains.yamanote.value.y+trains.yamanote.value.z).toFixed(2))
     }
     await encoder.flush()
     encoder.close()
@@ -166,5 +167,5 @@ execFileSync('ffmpeg',['-hide_banner','-loglevel','error','-y','-framerate',Stri
   '-vf',dates?picture+',fade=in:d=0.38,ass=scripts/years.ass':picture,
   '-af','highpass=f=32,volume=17.5dB,alimiter=limit=0.79:attack=6:release=90:level=0:latency=1,afade=in:d=0.21,afade=out:st=30.28:d=1.18',
   '-c:v','libx264','-preset','fast','-crf','17','-color_primaries','bt709','-color_trc','bt709','-colorspace','bt709',
-  '-c:a','aac','-b:a','224k','-movflags','+faststart','-metadata','title=高円寺　2126年から2026年へ',
-  dates?'previews/koenji-2126-2026.mp4':'previews/return.mp4'],{stdio:'inherit'})
+  '-c:a','aac','-b:a','224k','-movflags','+faststart','-metadata','title=秋葉原　2126年から2026年へ',
+  dates?'previews/akihabara-2126-2026.mp4':'previews/return.mp4'],{stdio:'inherit'})

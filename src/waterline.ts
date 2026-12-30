@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { abs as tslAbs, float, renderGroup, select, texture, uniform, vec2 } from 'three/tsl'
 import { yieldPage } from './startup'
+import { deckEdge, islands, localX, localXTSL, midline } from './layout'
 
 // The platform datum is the top of the paving. Surface runoff is separated
 // from the flooded right of way by the concrete curb.
@@ -9,7 +10,8 @@ export const puddleLevel=.008
 export const waterExtinction=new T.Vector3(.66,.28,.19)
 export const reflectionFloor=uniform(-1000).setGroup(renderGroup)
 export const waterSSR=uniform(true)
-const width=384,length=4096
+// Each platform fills half of the mask.
+const width=768,length=4096
 const {sin,cos,abs,max,min}=Math
 
 // Irregular depressions, with smaller satellite pools along the same cracks.
@@ -23,12 +25,13 @@ function pocket(x:number,z:number,r:number,long:number,lean:number){
     pockets.get(j)!.push([x,z,r,k,lean])
   }
 }
-for(const side of [-1,1]){
+for(const {x:centre,seed} of islands)for(const side of [-1,1]){
   for(let i=-8;i<=8;i++){
-    const phase=i*4.41+side*2.5
+    const phase=i*4.41+side*2.5+seed
     const z=i*6.32+sin(phase)*.87+(side<0?1.14:0)
-    const x=side*(2.13+.54*sin(phase*1.62))
-    if(i===1||i===0)continue
+    const x=centre+side*(2.13+.54*sin(phase*1.62))
+    // The pools around the starting point are placed by hand.
+    if(!seed&&(i===1||i===0))continue
     const r=.75+.26*cos(phase*1.41)
     pocket(x,z,r,1.63+.48*sin(phase),.2*cos(phase))
     pocket(x-.67*side,z+.82,.34,.83,-.31)
@@ -53,7 +56,16 @@ export function waterMargin(x:number,z:number){
   }
   if(abs(shore)<.56)shore+=.123*sin(z*4.34+x*3.2)+.081*cos(x*11.53-z*6.48)+
     .046*sin(z*13.7+sin(x*17.9)*2.6)+.033*cos(x*29.4+z*24.6)
-  return min(shore,3.98-abs(x),53.57-abs(z),max(abs(x)-1.19,z+11.81,-19.93-z))
+  const across=abs(localX(x))
+  return min(shore,3.98-across,53.57-abs(z),max(across-1.19,z+11.81,-19.93-z))
+}
+
+const span=2*deckEdge
+
+// World position of a column in the mask.
+export function bankX(texel:number){
+  const u=texel/width*2
+  return u<1?(u-.5)*span:islands[1].x+(u-1.5)*span
 }
 
 export async function bankTexture(){
@@ -62,7 +74,7 @@ export async function bankTexture(){
     if(j%512===0)await yieldPage()
     const z=((j+.5)/length-.5)*108
     for(let i=0;i<width;i++){
-      const x=((i+.5)/width-.5)*8.5
+      const x=bankX(i+.5)
       data[i+width*j]=T.MathUtils.clamp(127.5+waterMargin(x,z)*205,0,255)
     }
   }
@@ -73,8 +85,9 @@ export async function bankTexture(){
 }
 
 export function waterMarginTSL(bank:T.Texture, p:any) {
-  const outside=tslAbs(p.x).greaterThan(4.25).or(tslAbs(p.y).greaterThan(54))
-  const uv=p.div(vec2(8.5,108)).add(.5)
+  const across=localXTSL(p.x)
+  const outside=tslAbs(across).greaterThan(deckEdge).or(tslAbs(p.y).greaterThan(54))
+  const uv=vec2(across.div(2*span).add(select(p.x.lessThan(midline),float(.75),float(.25))),p.y.div(108).add(.5))
   return select(outside,float(-.62),texture(bank,uv).r.sub(.5).mul(1.244))
 }
 

@@ -12,7 +12,7 @@ export function perfMonitor(renderer: WebGPURenderer, initialVisible: boolean, r
   const root = document.getElementById('perf')!
   const toggle = document.getElementById('toggleStats')!
   const ratio = document.querySelector<HTMLSelectElement>('#pixelRatio')!
-  const ratioKey = 'koenji.pixelRatio'
+  const ratioKey = 'akihabara.pixelRatio'
   try { ratio.value = localStorage.getItem(ratioKey) ?? '' } catch { /* Storage may be blocked. */ }
   if (ratio.selectedIndex < 0) ratio.selectedIndex = 0
   ratio.onchange = () => {

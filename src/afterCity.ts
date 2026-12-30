@@ -2,6 +2,7 @@ import {
   BufferGeometry, ExtrudeGeometry, Float32BufferAttribute,
   Group, Mesh, MeshStandardMaterial, Shape, Vector3,
 } from 'three'
+import { eastEdge, islandSpan, midline, westEdge } from './layout'
 import { box, paint, random, rod } from './parts'
 import { woodland } from './wildTrees'
 
@@ -78,7 +79,7 @@ function reclaim(g: Group, grove: Grove, rand: Rng) {
   const rear = g.children[0]
   if (!(rear instanceof Mesh) || !rear.material.metalnessMap || Math.abs(rear.rotation.y - Math.PI) > .01) return
   const w = rear.scale.x, h = rear.scale.y, d = -rear.position.z
-  const near = Math.abs(g.position.x) < 38
+  const near = Math.abs(g.position.x - midline) < 38
   const old = [...g.children].filter((m): m is Mesh => m instanceof Mesh)
   const front = old.find(m => m.material === rear.material && Math.abs(m.position.z) < .001 && m !== rear)
   if (!front || d < 7) return
@@ -152,7 +153,7 @@ function reclaim(g: Group, grove: Grove, rand: Rng) {
 
 function concreteGarden(grove: Grove, rand: Rng) {
   for (const side of [1, -1]) {
-    const x = side > 0 ? 8.51 : -16
+    const x = side > 0 ? westEdge + .01 : eastEdge
     for (let j = 0; j < 2; j++) {
       for (let z = -86; z < 92; z += 4.3 + rand() * 6.7) {
         const offset = 1.57 + j * 3.95 + rand() * 1.93
@@ -179,6 +180,26 @@ function concreteGarden(grove: Grove, rand: Rng) {
   }
 }
 
+// Ivy along the crossing line, hanging over the platforms from its girders.
+function crossingLine(grove: Grove, rand: Rng) {
+  for (const side of [-1, 1]) {
+    for (let x = eastEdge - 26; x < westEdge + 26; x += 1.7 + rand() * 2.6) {
+      const p = new Vector3(x, 9.5, -47 + side * 5.2)
+      grove.cluster(p, .7 + rand() * 1.1, false, 6)
+      if (rand() < .45) continue
+      const tendril = [p.clone()]
+      const count = 3 + Math.floor(rand() * 6)
+      for (let j = 0; j < count; j++) {
+        p.y -= .55
+        p.x += rand() * .4 - .2
+        tendril.push(p.clone())
+        grove.cluster(p, 1.05 - .75 * j / count, false, 4, 1.6)
+      }
+      grove.vine(tendril)
+    }
+  }
+}
+
 export function afterCity(root: Group) {
   const forest = new Group()
   const grove = woodland(forest)
@@ -191,11 +212,15 @@ export function afterCity(root: Group) {
     }
   }
   concreteGarden(grove, rand)
+  crossingLine(grove, rand)
   for (const [x, z, height] of [
     [7.5, -47.25, 8.56], [7.72, -28.08, 5.6], [7.89, 24.63, 8.92],
     [7.14, 41.45, 6.45], [-7.47, 11.52, 7.82], [-7.11, 34.05, 8.04],
     [2.6, -60.3, 12.04], [-3.27, -62.6, 9.34], [.35, -73, 15.5],
     [3.87, 58, 9.58], [-4.63, 63.2, 11.32], [.08, 70.1, 14.5],
+    [-islandSpan - 7.4, -38.6, 7.1], [-islandSpan - 7.6, -9.2, 6.3], [-islandSpan - 7.5, 21.4, 8.2],
+    [-islandSpan + 2.1, -61.4, 10.6], [-islandSpan - 3.3, -70.2, 12.8],
+    [-islandSpan + 1.2, 59.3, 9.2], [-islandSpan - 2.8, 67.5, 13.1],
   ]) grove.tree(x, -1.47, z, height)
   root.add(forest)
 }

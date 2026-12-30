@@ -5,16 +5,17 @@ import {
   cos, dot, float, instanceIndex, length, max, normalize, positionGeometry, pow,
   sin, smoothstep, texture, uniform, uv, varyingProperty, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
+import { islands } from './layout'
 import { random } from './parts'
 
 // Only a few of the airborne specks between the viewer and the sun
 // catch the light. The same occluders shadow surfaces and particles.
 export function dust(scene:T.Scene,sun:T.DirectionalLight){
   const rand=random(4338)
-  const count=2300
+  const count=3600
   const points=new Float32Array(count*3)
   for(let i=0;i<count;i++) {
-    points.set([rand()*9-4.5,rand()*3.4+.13,rand()*108-54],i*3)
+    points.set([rand()*9-4.5+islands[i%2].x,rand()*3.4+.13,rand()*108-54],i*3)
   }
   const plane=new T.PlaneGeometry(1,1)
   const geometry=new T.InstancedBufferGeometry()
@@ -24,7 +25,7 @@ export function dust(scene:T.Scene,sun:T.DirectionalLight){
   geometry.instanceCount=count
 
   const seconds=uniform(0)
-  const sunDir=uniform(sun.position.clone().normalize())
+  const sunDir=uniform(sun.position.clone().sub(sun.target.position).normalize())
   const worldToSun=uniform(sun.shadow.matrix)
   const sunDepth=sun.shadow.map!.depthTexture!
   const vShadowUV=varyingProperty('vec3','vDustShadowUV')

@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { random } from './parts'
+import { islands, localX } from './layout'
+import { addCoarse } from './visibility'
 import { trackLevel, waterMargin } from './waterline'
 
 const {sin,cos,abs,PI}=Math
@@ -11,6 +13,7 @@ export function pondPlants(root:T.Group){
   const rng=random(91147)
   const range=(a:number,b:number)=>a+(b-a)*rng()
   const p:number[]=[],rgb:number[]=[],ix:number[]=[],uv:number[]=[]
+  const coarse:number[]=[]
   const color=new T.Color()
   function vertex(x:number,y:number,z:number,c:number,v=1,sway=0,thickness=.95){
     color.setHex(c)
@@ -49,6 +52,7 @@ export function pondPlants(root:T.Group){
       const j=vertex(x+.62*u,y+r*(i%3?.004:-.021),z+.62*v,hue,i%3?.64:1.06)
       vertex(x+u,edge,z+v,torn?0x986b23:hue,range(.83,1.4),0,.56)
       if(i>0)ix.push(core,j,j-2,j-2,j,j-1,j-1,j,j+1)
+      if(i>0 && i%3===0)coarse.push(core,j,j-6,j-6,j,j-5,j-5,j,j+1)
     }
     return r
   }
@@ -72,6 +76,7 @@ export function pondPlants(root:T.Group){
       vertex(x+dx*b*.67,y+height*.26,z+dz*b*.67,tint,.62,wave)
       vertex(x+dx*b,y+height,z+dz*b,tint,1.48,wave,.36)
       ix.push(c,c+1,c+3,c,c+3,c+2,c+1,c+4,c+3,c+3,c+4,c+2)
+      if(lily)coarse.push(c,c+1,c+4,c,c+4,c+2)
     }
     const h=y+r*(lily?.66:.29)
     const id=vertex(x,h,z,0xffdf21,1.46,wave)
@@ -89,25 +94,28 @@ export function pondPlants(root:T.Group){
       const t=Math.sqrt(k),a=phase+k*2.399+range(-.3,.3)
       const u=x+.153*cos(a)*t*(wide?1:.61),v=z+.219*sin(a)*t
       const r=range(.052,.159)*(1-k/count*.57)
-      if(abs(u)>8.16 || abs(u)<4.29+r)continue
+      const across=abs(localX(u))
+      if(across>8.16 || across<4.29+r)continue
       const size=pad(u,v,r)
       if(size>.052&&k>4&&rng()>.927)bloom(u,trackLevel+.016,v,size*.65,true,14)
     }
   }
 
-  for(const s of [-1,1]){
+  for(const {x,wreck} of islands)for(const s of [-1,1]){
     for(let z=-53;z<53;z+=range(1.8,4.5)){
-      if(s<0&&z< -1.5)continue
-      colony(s*range(7.08,7.74),z,21,true)
-      if(rng()<.53)colony(s*range(4.49,4.95),z+1.36,13,false)
+      if(wreck&&s<0&&z< -1.5)continue
+      colony(x+s*range(7.08,7.74),z,21,true)
+      if(rng()<.53)colony(x+s*range(4.49,4.95),z+1.36,13,false)
     }
   }
   for(const [x,z] of [[-5.16,.2],[-6.96,1.06],[4.75,6.85],[6.94,3.33],[7.27,9.75]]){
     colony(x,z,18,false)
   }
-  // Tangles of small summer flowers trace the wet limit of the grass.
-  for(let i=0;i<1430;i++){
-    const x=range(-4.17,4.17),z=range(-53,53)
+  // Tangles of small summer flowers trace the wet limit of the grass. They
+  // come last, so distant ones can be left out.
+  const smallFrom=ix.length
+  for(let i=0;i<2600;i++){
+    const x=range(-4.17,4.17)+islands[i%2].x,z=range(-53,53)
     const margin=waterMargin(x,z)
     if(margin>.014 || margin<-.41)continue
     const scale=range(.47,1.32)
@@ -130,6 +138,8 @@ export function pondPlants(root:T.Group){
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   g.computeVertexNormals()
+  addCoarse(g,ix,coarse)
+  g.userData.smallFrom=smallFrom
   const mat=new T.MeshStandardMaterial({roughness:.56,vertexColors:true,side:T.DoubleSide})
   mat.userData={organic:true,sway:true,finish:'pond'}
   const mesh=new T.Mesh(g,mat)

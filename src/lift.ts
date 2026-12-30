@@ -6,6 +6,7 @@ import {
   max, mix, normalize, positionGeometry, pow, select, sin, smoothstep, texture, uv,
   varyingProperty, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
+import { islands, islandSpan, localXTSL, midline } from './layout'
 import { random } from './parts'
 import { collapse, transit } from './transit'
 
@@ -31,10 +32,10 @@ function print() {
   c.font='bold 41px "Yu Gothic", sans-serif'
   c.fillText('乗 車 券',30,80)
   c.font='bold 55px "Yu Gothic", sans-serif'
-  c.fillText('高円寺　→　高円寺',30,164)
+  c.fillText('秋葉原　→　秋葉原',30,164)
   c.font='28px monospace'
   c.fillText('当日限り有効　　下車前途無効',30,226)
-  c.fillText('17:24:46     0427－00　 高円寺駅発行',30,286)
+  c.fillText('17:24:46     0427－00　 秋葉原駅発行',30,286)
   c.beginPath()
   c.arc(544,79,32,0,Math.PI*2)
   c.lineWidth=5
@@ -53,11 +54,11 @@ function tickets() {
   geometry.index=plane.index
   geometry.attributes=plane.attributes
   const rng=random(172446)
-  const count=216
+  const count=368
   const a=new Float32Array(count*4)
   for(let i=0;i<count;i++){
-    const x=(i%2?1:-1)*(1.39+1.83*rng())
-    const z=i*.5-52.5+rng()
+    const x=islands[i%4<2?0:1].x+(i%2?1:-1)*(1.39+1.83*rng())
+    const z=i*105/count-52.5+rng()
     a.set([x,z,rng(),rng()],i*4)
   }
   a.set([2.38,9.46,.78,.95],0)
@@ -142,10 +143,10 @@ function tickets() {
 }
 
 function embers() {
-  const count=12000
+  const count=19000
   const rng=random(516)
   const dots=new Float32Array(count*3)
-  for(let i=0;i<count;i++) dots.set([rng()*21-10.5,rng(),rng()*122-59],i*3)
+  for(let i=0;i<count;i++) dots.set([midline+(rng()-.5)*(islandSpan+21),rng(),rng()*122-59],i*3)
   const plane=new T.PlaneGeometry(1,1)
   const geo=new T.InstancedBufferGeometry()
   geo.index=plane.index
@@ -166,7 +167,7 @@ function embers() {
     const sec=tr.x
     const id=float(instanceIndex)
     const phase=id.mul(2.413)
-    const air=smoothstep(3.9,4.6,abs(origin.x))
+    const air=smoothstep(3.9,4.6,abs(localXTSL(origin.x)))
     const age=sec.sub(.78).sub(origin.y.mul(3.42))
     const v=clamp(age.mul(.19),0,1)
     const rush=smoothstep(10.93,12.93,sec)

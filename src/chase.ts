@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { footing } from './footing'
+import { islandAt, islands, localX } from './layout'
 import { obstacles } from './parts'
 
 const {clamp,damp,lerp,smoothstep}=T.MathUtils
@@ -8,11 +10,11 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
     new T.Vector3(x-w-.09,0,z-d-.09),new T.Vector3(x+w+.09,height+.09,z+d+.09)
   ))
   const rails:T.Box3[]=[]
-  for(const side of [-1,1]){
-    rails.push(new T.Box3().setFromCenterAndSize(new T.Vector3(3.9*side,.68,0),new T.Vector3(.56,1.36,108)))
-    rails.push(new T.Box3().setFromCenterAndSize(new T.Vector3(0,.68,53.72*side),new T.Vector3(8,1.36,.26)))
+  for(const {x} of islands)for(const side of [-1,1]){
+    rails.push(new T.Box3().setFromCenterAndSize(new T.Vector3(x+3.9*side,.68,0),new T.Vector3(.56,1.36,108)))
+    rails.push(new T.Box3().setFromCenterAndSize(new T.Vector3(x,.68,53.72*side),new T.Vector3(8,1.36,.26)))
   }
-  const ray=new T.Ray(),hit=new T.Vector3()
+  const ray=new T.Ray(),hit=new T.Vector3(),probe=new T.Vector3()
   const initial=2.75
   let target=initial,zoom=target,clearance=1
   let framing=.81,view=framing
@@ -33,17 +35,26 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
   function availableDistance(radius:number){
     const {origin:pivot,direction:dir}=ray
     let limit=Infinity
+    if(footing.area==='below'){
+      // The flights and the passage form one bent tunnel: feel along it.
+      for(limit=0;limit<radius;limit+=.04)
+        if(!footing.contains(probe.copy(pivot).addScaledVector(dir,limit+.04)))break
+      if(limit>=radius)limit=Infinity
+    }
     if(dir.y>0)limit=Math.min(limit,(2.96-pivot.y)/dir.y)
-    if(dir.y<0)limit=Math.min(limit,(.18-pivot.y)/dir.y)
-    if(dir.x)limit=Math.min(limit,(Math.sign(dir.x)*4.22-pivot.x)/dir.x)
+    if(dir.y<0 && footing.area!=='below')limit=Math.min(limit,(.18-pivot.y)/dir.y)
+    if(dir.x && footing.solid){
+      const edge=(islandAt(pivot.x).x+Math.sign(dir.x)*4.22-pivot.x)/dir.x
+      if(!footing.overBridge(pivot.x+dir.x*edge,pivot.z+dir.z*edge))limit=Math.min(limit,edge)
+    }
     for(const wall of walls){
       if(ray.intersectBox(wall,hit))limit=Math.min(limit,hit.distanceTo(pivot))
     }
     // A lens above the platform gates can see the face over them even
     // when the ray from a lower, full-body pivot crosses the railing.
-    if(pivot.y+dir.y*radius<1.45){
+    if(footing.area!=='below' && pivot.y+dir.y*radius<1.45){
       for(const rail of rails){
-        if(ray.intersectBox(rail,hit))limit=Math.min(limit,hit.distanceTo(pivot))
+        if(ray.intersectBox(rail,hit) && !footing.overBridge(hit.x,hit.z))limit=Math.min(limit,hit.distanceTo(pivot))
       }
     }
     return limit
@@ -109,7 +120,8 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       const portraitPitch=orbitPitch-Math.atan2(rise,depth)
       const pivot=ray.origin.copy(root.position)
       // Follow the change in stance, not each individual footfall.
-      const portraitHeight=1.69-.059*Math.min(1,walk)
+      const ground=root.position.y
+      const portraitHeight=ground+1.69-.059*Math.min(1,walk)
       const portraitYaw=root.rotation.y+orbitYaw
       const portraitRadius=Math.hypot(depth,rise)
       pivot.y=portraitHeight-view*.37
@@ -131,8 +143,8 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       progress=clamp(progress+(streaming?dt:-dt)/.9,0,1)
       blend=smoothstep(progress,0,1)
       const fps=smoothstep(eye,0,1)*(1-blend)
-      const pivotHeight=lerp(1.045+focusLift,portraitHeight-view*.37,blend)-.32*crouch
-      pivot.y=lerp(pivotHeight,height,fps)
+      const pivotHeight=lerp(ground+1.045+focusLift,portraitHeight-view*.37,blend)-.32*crouch
+      pivot.y=lerp(pivotHeight,ground+height,fps)
       const eyePitch=pitch+.134+walk*(bob*.005+.0037*beat)+breath*.41
       camera.rotation.set(lerp(lerp(pitch,portraitPitch,blend),eyePitch,fps),
         viewYaw+fps*(.007*shift*walk+.0014*Math.sin(t*1.22)),fps*(roll+.0018*Math.cos(t*.84)),'YXZ')
@@ -154,7 +166,8 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       }
       camera.position.copy(pivot).addScaledVector(ray.direction,radius*clearance)
       // A shortened arm at the platform edge must still clear the gate.
-      if(Math.abs(camera.position.x)>3.62 || Math.abs(camera.position.z)>53.59){
+      if(footing.solid && !footing.overBridge(camera.position.x,camera.position.z) &&
+         (Math.abs(localX(camera.position.x))>3.62 || Math.abs(camera.position.z)>53.59)){
         camera.position.y=Math.max(camera.position.y,Math.min(1.45,pivot.y+ray.direction.y*radius))
       }
       // Let the lens clear the head before the avatar starts to appear.

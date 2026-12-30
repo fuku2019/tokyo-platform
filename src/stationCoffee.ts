@@ -43,7 +43,7 @@ export function coffee() {
     c.restore()
     Array.from('一息、つこう。').forEach((s,i)=>txt(c,s,108,78+i*88,83,white,700,mincho))
     rect(c,'#110e11',0,698,680,118)
-    txt(c,'KŌENJI  COFFEE',340,763,62,'#e9d8ba',700,'Georgia')
+    txt(c,'AKIHABARA  COFFEE',340,763,50,'#e9d8ba',700,'Georgia')
   },.063)
 }
 

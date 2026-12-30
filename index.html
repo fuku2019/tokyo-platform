@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-  <title>Kōenji Station, Tokyo</title>
+  <title>Akihabara Station, Tokyo</title>
   <script>
     // Localize the loading sign and controls before the renderer bundle arrives.
     {
@@ -23,14 +23,16 @@
     canvas:active{cursor:grabbing}
     #loading{inset:0;position:fixed;display:grid;place-items:center;pointer-events:none;background:#141717;transition:opacity .65s}
     .sign{width:min(340px,calc(100vw - 32px));display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:13px;text-align:center}
-    .badge{justify-self:end;border:3px solid #f68334;border-radius:6px;display:flex;flex-direction:column;width:40px;height:40px;font:800 13px/16px Arial;padding:1px}
+    .badges{justify-self:end;display:flex;gap:5px}
+    .badge{border:3px solid #80c241;border-radius:6px;display:flex;flex-direction:column;width:40px;height:40px;font:800 13px/16px Arial;padding:1px}
     .badge b{font-size:18px}
+    .badge.blue{border-color:#00a7e1}
     .sign strong{font-size:34px;letter-spacing:.17em}
     html:lang(ja) [lang=en],html:lang(en) [lang=ja]{display:none}
     .sign strong:lang(en){letter-spacing:.035em}
     .sign small{font:600 12px Arial;letter-spacing:.12em;text-align:left;color:#d0d1cf}
     .line{grid-column:1/-1;height:3px;background:#424443;overflow:hidden}
-    .line:after{content:'';display:block;height:100%;background:#f68334;transform-origin:left;transform:scaleX(var(--progress,0));transition:transform .24s ease-out}
+    .line:after{content:'';display:block;height:100%;background:linear-gradient(90deg,#80c241,#00a7e1);transform-origin:left;transform:scaleX(var(--progress,0));transition:transform .24s ease-out}
     #status{grid-column:1/-1;letter-spacing:.18em;font:500 12px Arial,sans-serif;color:#c8cbc8}
     #rotateHint{grid-column:1/-1;display:none;align-items:center;justify-content:center;gap:8px;margin-top:8px;padding:7px 12px;border-radius:6px;background:#ffffff10;border:1px solid #ffce9155;color:#ffce91;font-size:12px;letter-spacing:.04em}
     #rotateHint svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -64,7 +66,8 @@
     .methods button:hover{background:#ffffff21}
     .methods button[aria-pressed=true]{color:#22170e;background:#ffce91;font-weight:600}
     .ready.help #mode,.ready.help #centerFace:enabled{pointer-events:auto}
-    #centerFace:disabled{color:#ffffff80}
+    #centerFace:disabled,.ready #cross:disabled,.ready #mobileCross:disabled{color:#ffffff80;cursor:default}
+    .held #returnHint{display:none}
     #mode{padding:6px 10px;background:#ffce91;color:#22170e;border-radius:4px;font-weight:600}
     #mode:hover{background:#ffe1bc}
     body:not(.fps) .fpsOnly,.fps .zoomHint,.fps .tpsOnly,.streaming .tpsOnly,
@@ -136,7 +139,7 @@
   <canvas tabindex="0"></canvas>
   <div id="loading">
     <div class="sign">
-      <span class="badge">JC<b>07</b></span><strong lang="ja">高円寺</strong><strong lang="en">Kōenji</strong><small>17:24</small>
+      <span class="badges"><span class="badge">JY<b>03</b></span><span class="badge blue">JK<b>28</b></span></span><strong lang="ja">秋葉原</strong><strong lang="en">Akihabara</strong><small>17:24</small>
       <div class="line" role="progressbar" aria-labelledby="status" aria-valuenow="0"></div>
       <div id="status" role="status"><span lang="ja">東京　/　読み込み中…</span><span lang="en">TOKYO　/　LOADING…</span></div>
       <div id="rotateHint">

@@ -105,7 +105,7 @@ async function boot() {
   )
   await yieldPage()
   lightMaterials(model,probes)
-  lightMaterials(ruins,afterlight,false,weather)
+  lightMaterials(ruins,afterlight,undefined,weather)
   scene.add(model)
   const later=new T.Scene()
   later.add(ruins)
@@ -177,7 +177,7 @@ async function boot() {
       return
     }
     elapsed+=dt
-    transit.advance(dt,walk.z,walk.streaming)
+    transit.advance(dt,walk.x,walk.z,walk.ready)
     breeze.value=elapsed
     ui.display(elapsed,transit.age.value,transit.future)
     dustTime+=dt*(transit.running?transit.velocity.value/trainSpeed:1)
@@ -192,6 +192,7 @@ async function boot() {
       fish(elapsed)
     }
     const speed=walk.update(dt,elapsed)
+    ui.hold(!walk.solid)
     perf.setFuture(transit.age.value>=.5)
     perf.begin(now)
     film.draw(elapsed,speed)

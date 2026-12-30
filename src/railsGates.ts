@@ -1,17 +1,20 @@
 import { Group } from 'three'
-import { box, rod, paint, slab } from './parts'
-import { face, doorArt } from './railsArt'
+import type { Island, Side } from './layout'
+import { box, once, rod, paint, slab } from './parts'
+import { face, doorArt, lineArt } from './railsArt'
+import { lines } from './stationArt'
 
 const inox = paint(0xc6cbc6, .32, .69)
 const polish = paint(0xd9dcd6, .21, .77)
 const satin = paint(0x898981, .56, .56)
 const black = paint(0x202322, .75)
 const rubber = paint(0x343836, .81)
-const orange = paint(0xe75e10, .48)
 const yellow = paint(0xfab620, .47)
 const ivory = paint(0xd6d8d1, .47, .18)
 const light = paint(0xa1fdb6, .18, .15, 1.4)
-type Graphics = ReturnType<typeof doorArt>
+type Graphics = ReturnType<typeof doorArt> & ReturnType<typeof lineArt> & {
+  stripe: ReturnType<typeof paint>
+}
 
 // Sliding glazing is mounted behind the fixed faces in a black gasket.
 function leaf(g: Group, dir: number, art: Graphics) {
@@ -27,8 +30,8 @@ function leaf(g: Group, dir: number, art: Graphics) {
   box(g, inox, dir * .041, .611, 0, .049, .819, .061)
   box(g, yellow, dir * .04, .611, .031, .036, .81, .003)
   box(g, black, dir * 1.079, .601, 0, .025, .8, .069)
-  box(g, orange, x, 1.038, .0356, 1.054, .049, .003)
-  box(g, orange, x, .154, .035, 1.048, .011, .003)
+  box(g, art.stripe, x, 1.038, .0356, 1.054, .049, .003)
+  box(g, art.stripe, x, .154, .035, 1.048, .011, .003)
   for (const i of [0, 1]) {
     for (const sign of [-1, 1]) {
       box(g, ivory, dir * (.124 + i * .033), 1.038 + sign * .01, .038, .01, .03, .002,
@@ -92,8 +95,8 @@ function fixedPanel(g: Group, n: number, art: Graphics) {
   box(g, black, 2.5, 1.186, 0, 1.646, .045, .242)
   slab(g, inox, 2.5, 1.213, 0, 1.636, .05, .258, .012)
   slab(g, ivory, 2.5, 1.061, 0, 1.637, .242, .217, .014)
-  box(g, orange, 2.5, 1.037, .109, 1.63, .086, .004)
-  box(g, orange, 2.5, .972, .109, 1.63, .015, .004)
+  box(g, art.stripe, 2.5, 1.037, .109, 1.63, .086, .004)
+  box(g, art.stripe, 2.5, .972, .109, 1.63, .015, .004)
   box(g, satin, 2.5, .925, 0, 1.64, .037, .151)
   box(g, satin, 2.5, .105, 0, 1.64, .133, .182)
   box(g, ivory, 2.5, .195, 0, 1.64, .083, .2)
@@ -118,9 +121,13 @@ function fixedPanel(g: Group, n: number, art: Graphics) {
 
 // 21 openings on each platform edge. Left-hand geometry is rotated, not mirrored,
 // so glass markings, cabinet lettering, and the order of cars stay readable.
-export function buildGates(scene: Group) {
-  const art = doorArt()
-  for (const side of [1, -1]) {
+export function buildGates(scene: Group, island: Island) {
+  for (const side of [1, -1] as Side[]) {
+    const {line} = island.tracks[side]
+    const art = {
+      ...once('doors', doorArt), ...once('doors/' + line, () => lineArt(line)),
+      stripe: paint(lines[line].color, .48),
+    }
     for (let i = 0; i <= 20; i++) {
       const g = new Group()
       g.rotation.y = -side * Math.PI / 2

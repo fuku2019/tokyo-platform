@@ -1,7 +1,10 @@
-import { Group, Mesh, MeshStandardMaterial, BoxGeometry, ExtrudeGeometry, Shape, ShapeGeometry } from 'three'
+import { Group, Mesh, MeshStandardMaterial, BoxGeometry, PlaneGeometry } from 'three'
 import { box, rod, paint, label, random } from './parts'
 import { cityAtlas, texture, walls } from './cityAtlas'
+import { storeSigns, visionScreen } from './cityScreens'
 import { streets } from './cityStreet'
+import { midline } from './layout'
+import { buildOverpass } from './overpass'
 import { yieldPage } from './startup'
 
 const ground = -7.5
@@ -155,20 +158,22 @@ export async function buildCity(scene: Group) {
   }
 
   let boardNumber = 0
-  function building(side: number, x: number, z: number, w: number, floors: number, detailed: boolean) {
+  function building(side: number, x: number, z: number, w: number, floors: number, detailed: boolean,
+    landmark?: {style: number, story: number, depth: number}) {
     const g = new Group()
     scene.add(g)
     g.position.set(side * x, ground, z)
     g.rotation.y = -side * halfTurn
-    const style = sample(walls.length)
+    const style = landmark?.style ?? sample(walls.length)
     const office = [1, 3, 6].includes(style)
-    const story = office ? range(3.2, 3.48) : range(2.84, 3.14)
+    const story = landmark?.story ?? (office ? range(3.2, 3.48) : range(2.84, 3.14))
     const h = floors * story
-    const d = range(8, 13)
+    const d = landmark?.depth ?? range(8, 13)
     const bays = Math.max(2, Math.round(w / range(2.45, 3.46)))
     const across = Math.round(d / 3.43)
-    const terrace = !office && rand() < .72
-    const shop = !terrace && rand() < .8
+    // Flats are rare in the blocks facing the station.
+    const terrace = !landmark && !office && rand() < (detailed ? .16 : .72)
+    const shop = !landmark && !terrace && rand() < .94
     // The atlas already contains the wall around each window. Use those
     // panels as the building envelope, with a blind panel closing the rear.
     // A second wall behind the glazing consumes the same depth values at range.
@@ -237,7 +242,18 @@ export async function buildCity(scene: Group) {
       for (const face of [1, -1]) {
         projectingSign(g, index, tip + face * .149, anchor, .82, 1.08, 4.52, face * halfTurn)
       }
+      // One tenant per storey, each with its own board over the windows.
+      const main = Math.min((3 + index % 2) * story, h - 1.04)
+      for (let floor = 1; floor < floors; floor++) {
+        const y = floor * story + .13
+        if (rand() < .42 || (!roofBoard && Math.abs(y - main) < 1.5)) continue
+        const width = Math.min(w - 1.5, range(2.6, 4.2))
+        const cx = -direction * (w - width - .5) / 2
+        box(g, metal, cx, y, .37, width + .08, width * .25 + .08, .2)
+        sign(g, sample(12), cx, y, .478, width, width * .25)
+      }
     }
+    return {g, h}
   }
 
   for (const side of [1, -1]) {
@@ -247,13 +263,15 @@ export async function buildCity(scene: Group) {
     for (let row = 0; row < 2; row++) {
       let z = -139
       while (z < 129) {
-        const w = row ? range(10, 18) : range(6.84, 13.92)
-        const plaza = side > 0 && !row && z < 3 && z + w > -11
-        if (!plaza) {
-          const x = (side > 0 ? 19 : 26.3) + range(.2, 3.6) + row * 23
+        const w = row ? range(10, 18) : side > 0 ? range(5.2, 10.6) : range(8, 15)
+        // Leave room for the plaza, the big store and the line overhead.
+        const plaza = !row && (side > 0 ? z < 6 && z + w > -14 : z < 28.5 && z + w > -20.5)
+        const crossing = z < -40 && z + w > -54
+        if (!plaza && !crossing) {
+          const x = (side > 0 ? 19 : 34.6) + range(.2, 3.6) + row * 23
           const northRise = side > 0 && z < 6 && z > -122
-          const floors = northRise ? (row ? 4 + sample(3) : 3 + sample(2))
-            : (row ? 4 + sample(6) : 3 + sample(side > 0 ? 4 : 5))
+          const floors = northRise ? (row ? 5 + sample(3) : 4 + sample(2))
+            : (row ? 7 + sample(6) : 5 + sample(4))
           building(side, x, z + w / 2, w, floors, !row && Math.abs(z) < 85)
         }
         z += w + (rand() < .31 ? range(5.35, 9.62) : range(.36, 1.65))
@@ -261,7 +279,8 @@ export async function buildCity(scene: Group) {
     }
     for (let row = 0; row < 3; row++) {
       for (let z = -196; z < 196; z += range(18, 27)) {
-        const x = (side > 0 ? 76 : 85) + row * 38 + range(0, 9)
+        const x = (side > 0 ? 76 : 93) + row * 38 + range(0, 9)
+        if (Math.abs(z + 47) < 15) continue
         const h = side > 0 ? range(12, .397 * x) : range(17, 46 + 13 * row)
         const tower = new Mesh(prism, towers[sample(towers.length)])
         tower.position.set(side * x, ground + h / 2, z)
@@ -275,84 +294,42 @@ export async function buildCity(scene: Group) {
     for (let i = -3; i <= 3; i++) {
       const h = range(18, 46)
       const tower = new Mesh(prism, towers[sample(towers.length)])
-      tower.position.set(i * 18, ground + h / 2, end * range(201, 246))
+      tower.position.set(midline + i * 18, ground + h / 2, end * range(201, 246))
       tower.scale.set(range(12, 16), h, range(11, 19))
       scene.add(tower)
     }
   }
-  // Slender buildings enclosing the pedestrian street behind the arch.
-  for (const side of [-1, 1]) {
-    const wing = new Group()
-    scene.add(wing)
-    wing.position.set(side === -1 ? 30.1 : 31.7, ground, -2.88 + side * 6.03)
-    wing.rotation.y = -halfTurn
-    const style = side === -1 ? 3 : 4
-    const stories = side === -1 ? 5 : 4
-    const h = stories * 3.1
-    facade(wing, style * 8 + 7, 0, h / 2, -9, 5.24, h, Math.PI)
-    facade(wing, style * 8 + 7, side * 2.62, h / 2, -4.5, 9, h, side * halfTurn)
-    box(wing, roof, 0, h, -4.51, 5.52, .25, 9.34)
-    box(wing, wall[style], 1, h + 1.14, -5.2, 2.41, 2.28, 3.1)
-    box(wing, metal, -2.45, h / 2, .06, .12, h + .1, .24)
-    for (let floor = 0; floor < stories; floor++) {
-      const y = floor * 3.1 + 1.55
-      for (const bay of [-1, 1]) {
-        facade(wing, style * 8 + sample(5), 1.31 * bay, y, 0, 2.62, 3.1)
-      }
-      for (let col = 0; col < 3; col++) {
-        facade(wing, style * 8 + sample(5), -side * 2.62, y, -1.5 - 3 * col,
-          3, 3.1, -side * halfTurn)
-      }
-      box(wing, wall[style], 0, y - 1.37, .16, 5.28, .28, .54)
-    }
-    box(wing, metal, 0, 6.8, .42, 5.13, 1.31, .14)
-    sign(wing, side === -1 ? 3 : 10, 0, 6.8, .5, 5.01, 1.23)
-    box(wing, metal, -side * 2.36, 9, .64, 1.02, 4.12, .37)
-    projectingSign(wing, side === -1 ? 3 : 10, -side * 2.36, 9, .848, .94, 4.02)
+  // The square outside the Electric Town exit, with a screen above the
+  // crossing and a glass tower behind. Heights stay below the evening sun.
+  const face = (g: Group, mat: MeshStandardMaterial, x: number, y: number, w: number, h: number, z = .62) => {
+    box(g, metal, x, y, z - .19, w + .3, h + .3, .34)
+    const m = new Mesh(new PlaneGeometry(w, h), mat)
+    m.position.set(x, y, z)
+    g.add(m)
   }
-
-  // Two late-Showa houses with a deep eave and standing-seam roofs.
-  const slate = paint(0x475055, .54, .43)
-  const gable = new ShapeGeometry(new Shape().moveTo(-3.25, 0).lineTo(3.25, 0).lineTo(0, 1.14))
-  // A single folded roof avoids overlapping end caps along the ridge.
-  const section = new Shape().moveTo(-3.88, 6.38).lineTo(0, 7.74).lineTo(3.88, 6.38)
-    .lineTo(3.88, 6.58).lineTo(0, 7.94).lineTo(-3.88, 6.58)
-  const pitchedRoof = new ExtrudeGeometry(section, {depth: 6.03, bevelEnabled: false})
-  for (const z of [-65.58, 16.37]) {
-    const house = new Group()
-    scene.add(house)
-    house.position.set(23.7, ground, z)
-    house.rotation.y = -halfTurn
-    const style = z < 0 ? 2 : 7
-    facade(house, style * 8 + 7, 0, 3.32, -6.5, 5.56, 6.64, Math.PI)
-    const folded = new Mesh(pitchedRoof, slate)
-    folded.position.set(3.015, 0, -3.25)
-    folded.rotation.y = -halfTurn
-    house.add(folded)
-    for (const side of [-1, 1]) {
-      for (let i = -5; i <= 5; i++) {
-        box(house, metal, .54 * i, 7.26, -3.25 + side * 1.94, .047, .11, 4.02, side * .337)
-      }
-      const panel = new Mesh(gable, wall[style])
-      panel.position.set(side * 2.78, 6.64, -3.25)
-      panel.rotation.y = side * halfTurn
-      house.add(panel)
-      for (let i = 0; i < 2; i++) {
-        const y = 1.66 + i * 3.32
-        facade(house, style * 8 + sample(5), 1.39 * side, y, 0, 2.78, 3.32)
-        facade(house, style * 8 + 7, side * 2.78, y, -1.27, 2.54, 3.32, side * halfTurn)
-        facade(house, style * 8 + 6, side * 2.78, y, -3.9, 2.72, 3.32, side * halfTurn)
-        facade(house, style * 8 + 7, side * 2.78, y, -5.88, 1.24, 3.32, side * halfTurn)
-      }
-    }
-    rod(house, metal, -3, 7.87, -3.25, 3, 7.87, -3.25, .11)
-    rod(house, metal, -2.9, 6.43, .68, 2.9, 6.43, .68, .082)
-    rod(house, metal, -1.5, 7.7, -3.25, -1.5, 10.07, -3.25, .037)
-    rod(house, metal, -2.45, 9.91, -3.25, -.65, 9.91, -3.25, .019)
-    for (let i = 0; i < 8; i++) {
-      rod(house, metal, -2.43 + i * .24, 9.91, -3.74, -2.43 + i * .24, 9.91, -2.76, .017, 5)
-    }
+  const hall = building(1, 33, -4, 17.5, 5, true, {style: 6, story: 3.5, depth: 12})
+  face(hall.g, visionScreen(), -1.6, hall.h - 5.2, 11.2, 6.3)
+  for (const [i, index] of [0, 9, 10, 11].entries()) {
+    box(hall.g, metal, 6.6, 5.2 + i * 1.9, .42, 3.7, 1.5, .24)
+    sign(hall.g, index, 6.6, 5.2 + i * 1.9, .56, 3.6, .9)
+  }
+  const store = building(-1, 37, 4, 46, 8, true, {style: 3, story: 4, depth: 22})
+  const [banner, column] = storeSigns()
+  face(store.g, banner, -4, store.h - 4.6, 27, 6.75, .7)
+  face(store.g, column, 18.6, store.h * .53, 4.4, 17.6, .7)
+  for (const [i, index] of [4, 10, 0, 2, 9].entries()) {
+    box(store.g, metal, -18 + i * 7.1, 8.3, .42, 6.2, 1.7, .26)
+    sign(store.g, index, -18 + i * 7.1, 8.3, .57, 6, 1.5)
+  }
+  for (const [x, z, w, d, h] of [[69, 41, 27, 24, 78], [66, 74, 22, 25, 61]]) {
+    const tower = new Mesh(prism, towers[3])
+    tower.position.set(x, ground + h / 2, z)
+    tower.scale.set(w, h, d)
+    scene.add(tower)
+    box(scene, silver, x, ground + h + .8, z, w + .4, 1.6, d + .4)
+    box(scene, roof, x + 2, ground + h + 3, z, w * .6, 4, d * .5)
   }
   await yieldPage()
   streets(scene, random(2966))
+  buildOverpass(scene)
 }

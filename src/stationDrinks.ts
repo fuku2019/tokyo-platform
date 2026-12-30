@@ -1,5 +1,5 @@
 import { type Group, Mesh, MeshStandardMaterial, CylinderGeometry } from 'three'
-import { block, box, label, paint, rod, slab, random } from './parts'
+import { block, box, label, paint, rod, slab, random, once } from './parts'
 import { group, rect, txt, sheet, ink, mincho, white } from './stationArt'
 import { coffee, recyclingMark } from './stationCoffee'
 
@@ -232,7 +232,7 @@ function recycle(g: Group, z: number, sign: number) {
   box(body,trim,0,.376,.298,.567,.512,.018)
   box(body,dark,0,.041,0,.629,.082,.486)
   box(body,silver,0,.651,.313,.58,.015,.012)
-  const print=label(620,107,c=>{
+  const print=once('recycle',()=>label(620,107,c=>{
     rect(c,white,0,0,620,107)
     rect(c,'#0684b2',0,0,310,34)
     rect(c,'#19824c',310,0,310,34)
@@ -240,9 +240,9 @@ function recycle(g: Group, z: number, sign: number) {
     txt(c,'PET BOTTLES',465,18,25,white)
     txt(c,'あきカン・びん',156,75,34)
     txt(c,'ペットボトル',465,75,34)
-  })
+  }))
   sheet(body,print,0,.744,.288,.57,.098)
-  sheet(body,recyclingMark(),-.326,.711,.03,.241,.248,-Math.PI*.5)
+  sheet(body,once('recycling mark',recyclingMark),-.326,.711,.03,.241,.248,-Math.PI*.5)
   for (const x of [-.326,.326]) {
     box(body,dark,x,.153,0,.004,.006,.496)
     box(body,dark,x,.99,0,.004,.007,.496)
@@ -255,10 +255,20 @@ function recycle(g: Group, z: number, sign: number) {
   }
 }
 
-export function installVending(g: Group) {
-  const art = machineGraphics()
+export function installVending(g: Group, second: boolean) {
+  const art = once('vending', machineGraphics)
+  const poster = once('coffee', coffee)
+  if(second) {
+    machine(g,art,20.55,-1,true)
+    sheet(g,poster,-.24,1.43,21.166,.568,.681)
+    machine(g,art,19.21,-1,false)
+    machine(g,art,-36.36,1,true)
+    recycle(g,21.57,-1)
+    recycle(g,-37.38,1)
+    return
+  }
   machine(g,art,4.55,1,false)
-  sheet(g,coffee(),.24,1.43,5.166,.568,.681)
+  sheet(g,poster,.24,1.43,5.166,.568,.681)
   machine(g,art,3.21,1,true)
   machine(g,art,-28.36,-1,false)
   recycle(g,5.57,1)

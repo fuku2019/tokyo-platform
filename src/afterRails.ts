@@ -1,4 +1,5 @@
 import { CylinderGeometry, Group, Mesh, Vector3 } from 'three'
+import { bridge, trackX, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
 import { group } from './stationArt'
 import { wreck } from './wreck'
@@ -9,8 +10,8 @@ const dead = paint(0x263031, .63, .36)
 
 // The unbatched gate modules have a local +Z axis facing the platform.
 // Pivot a whole subassembly so its screws, printed faces and seals stay put.
-function gates(g: Group, dice: () => number) {
-  const besideCar = g.position.x < 0 && g.position.z <= 0
+function gates(g: Group, dice: () => number, wreck: boolean) {
+  const besideCar = wreck && g.position.x < 0 && g.position.z <= 0
   const end = Math.abs(g.position.z) >= 50
   const failure = dice()
   const collapse = !end && failure < .22
@@ -87,10 +88,10 @@ function gates(g: Group, dice: () => number) {
 
 // Replace selected spans, leaving the attachment points at each portal intact.
 // On the occupied side, the messenger dips only as far as the wreck's roof.
-function droppedSpan(root: Group, side: number, start: number) {
-  const wreckBelow = side < 0 && start < 0
+function droppedSpan(root: Group, side: number, start: number, wreck: boolean) {
+  const wreckBelow = wreck && side < 0 && start < 0
   const offset = start % 60 ? .152 : -.152
-  const centre = 5.99 * side
+  const centre = trackX * side
   function point(t: number, upper: boolean) {
     const bow = 4 * t * (1 - t)
     const drift = Math.sin(start * .41 + side) * .51
@@ -131,18 +132,49 @@ function droppedSpan(root: Group, side: number, start: number) {
   }
 }
 
-export function afterRails(root: Group) {
-  const dice = random(49166)
+// Runs of platform doors swept into the water, listed as [west, east]. The
+// wreckage between the platforms crosses where both edges stand open.
+const gaps = [
+  [[-40, -35, -20, 0, 5, 10, 25, 30, 35], [-35, -15, 0, 5, 10, 25, 30, 45]],
+  [[-45, -30, -10, -5, 10, 25, 30, 40], [-40, -25, -20, 0, 15, 20, 35]],
+]
+
+// A lattice beam from the overhead line has come down across tracks 2 and 3.
+// Chequer plates from the walkway above it have settled into a crossing.
+function crossing(root: Group) {
+  const dice = random(7703)
+  const {z, west, east} = bridge
+  const length = west - east + 1.1, x = (west + east) / 2
+  for (const s of [-1, 1]) {
+    box(root, oxide, x, -.115, z + s * .57, length, .19, .11, 0, 0, .006 * s)
+    box(root, cable, x, -.42, z + s * .57, length, .07, .13, 0, 0, .006 * s)
+    for (let i = 0; i < 16; i++) {
+      const t = east - .3 + (i + .5) * length / 16.5
+      box(root, dead, t, -.27, z + s * .57, .045, .4, .06, 0, 0, i % 2 ? .82 : -.82)
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    const t = east - .28 + (i + .5) * length / 9
+    box(root, i % 3 === 1 ? dead : oxide, t, -.012 + (i % 2) * .012, z + (dice() - .5) * .09,
+      length / 9 + .07, .018, 1.52 + dice() * .16, (dice() - .5) * .012, (dice() - .5) * .05, (dice() - .5) * .01)
+    for (const s of [-1, 1]) rod(root, dead, t, -.005, z + s * .66, t, .019, z + s * .66, .017, 6)
+  }
+  // The bent end of the beam still leans on the far kerb.
+  for (const s of [-1, 1]) rod(root, oxide, east - .5, -.05, z + s * .57, east - 1.5, .34 + .1 * s, z + s * .73, .045, 6)
+}
+
+export function afterRails(root: Group, island: Island) {
+  const dice = random(49166 + island.seed)
+  const open = gaps[island.seed ? 1 : 0]
   const removed = new Set<string>()
   for (const o of root.children) {
     const { x, y, z } = o.position
     if (o instanceof Group && Math.abs(x) === 3.9 && y === 0 &&
         z % 5 === 0 && Math.abs(o.rotation.y) === Math.PI / 2) {
-      gates(o, dice)
+      gates(o, dice, island.wreck)
       // Entire runs have washed away. Bolt plates still mark the edge
       // of the island, leaving a long view down the submerged rails.
-      const washedOut=x>0 ? [-40,-35,-20,0,5,10,25,30,35] : [-35,-15,0,5,10,25,30,45]
-      if(washedOut.includes(z)){
+      if(open[x>0 ? 0 : 1].includes(z)){
         o.visible=false
         for(const d of [-1,1]){
           box(root,oxide,x,.027,z+d*1.39,.224,.053,.281)
@@ -153,7 +185,7 @@ export function afterRails(root: Group) {
     if (!(o instanceof Mesh) || !(o.geometry instanceof CylinderGeometry)) continue
     // The contact, messenger, and dropper wires are the three thin conductors
     // in this vertical strip. Exclude the mast fittings and urban power lines.
-    if (Math.abs(Math.abs(x) - 5.99) > .16 || y < 4 || y > 5.04) continue
+    if (Math.abs(Math.abs(x) - trackX) > .16 || y < 4 || y > 5.04) continue
     if (![.008, .012, .018].includes(o.scale.x)) continue
     const side = Math.sign(x), start = 30 * Math.floor(z / 30)
     if (start < -60 || start > 30 || (side < 0 && start === 30)) continue
@@ -162,7 +194,10 @@ export function afterRails(root: Group) {
   }
   for (const key of removed) {
     const [side, start] = key.split('/').map(Number)
-    droppedSpan(root, side, start)
+    droppedSpan(root, side, start, island.wreck)
   }
-  wreck(root)
+  if (island.wreck) {
+    wreck(root)
+    crossing(root)
+  }
 }

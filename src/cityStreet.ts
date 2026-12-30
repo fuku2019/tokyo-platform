@@ -1,4 +1,5 @@
-import { DoubleSide, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Shape } from 'three'
+import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
+import { edges, midline, type Side } from './layout'
 import { box, label, paint, rod } from './parts'
 import { concrete, paving } from './surface'
 import { texture } from './cityAtlas'
@@ -129,7 +130,7 @@ function distribution(scene: Group, x: number, rand: Random) {
   }
 }
 
-function viaduct(scene: Group, x: number) {
+function viaduct(scene: Group, x: number, edge: Side) {
   const cast = concrete('concrete_floor_worn_001', 0xa6a3a0, .84, .4)
   const iron = paint(0x63635e, .55, .32)
   const dark = paint(0x47433d, .88)
@@ -143,7 +144,6 @@ function viaduct(scene: Group, x: number) {
     c.fillRect(14, 22, 17, 81)
     c.fillRect(41, 22, 11, 81)
   })
-  const edge = Math.sign(x)
   const inner = x - edge * .18
   box(scene, dark, x, -1.14, 0, .24, 2.2, 360)
   box(scene, cast, x - edge * .28, -1.965, 0, .39, .57, 360)
@@ -160,71 +160,6 @@ function viaduct(scene: Group, x: number) {
   }
 }
 
-// The pointed orange entrance of the Junjo shopping street, beyond the
-// north exit. The lettering, backboard and the arch have separate depths.
-function shoppingStreet(scene: Group) {
-  const g = new Group()
-  scene.add(g)
-  g.position.set(29, .12, -3.18)
-  g.rotation.y = -Math.PI / 2
-  const rust = paint(0xb54b28, .63, .23)
-  const steel = paint(0x563a32, .61, .45)
-  const ivory = paint(0xe7daba, .73)
-  const glow = paint(0xffebc1, .46, .06, .88)
-  const ribbon = new Shape()
-  ribbon.moveTo(-3.46, .01)
-  ribbon.quadraticCurveTo(-2.84, 1.93, 0, 3.05)
-  ribbon.quadraticCurveTo(2.84, 1.93, 3.46, .01)
-  ribbon.lineTo(3, .01)
-  ribbon.quadraticCurveTo(2.26, 1.73, 0, 2.67)
-  ribbon.quadraticCurveTo(-2.26, 1.73, -3, .01)
-  ribbon.closePath()
-  const arch = new Mesh(new ExtrudeGeometry(ribbon, {
-    bevelSize: .033, bevelThickness: .03, bevelSegments: 1, depth: .75,
-  }), rust)
-  g.add(arch)
-  const panel = new Shape()
-  panel.moveTo(-3.1, .29)
-  panel.lineTo(-2.91, .6)
-  panel.quadraticCurveTo(-1.17, 2.24, 0, 2.58)
-  panel.quadraticCurveTo(1.17, 2.24, 2.91, .6)
-  panel.lineTo(3.1, .29)
-  panel.closePath()
-  const board = new Mesh(new ExtrudeGeometry(panel, { depth: .42, bevelEnabled: false }), ivory)
-  board.position.z = .15
-  g.add(board)
-  for (const side of [-1, 1]) {
-    rod(g, steel, side * 3.92, -7.62, .29, side * 3.92, .72, .29, .158, 12)
-    box(g, rust, side * 3.92, .71, .33, .72, 2.15, .82)
-    box(g, rust, side * 3.44, .82, .29, .64, .88, .57)
-    for (const x of [side * .57, side * 1.77]) {
-      box(g, steel, x, .252, .34, .42, .09, .39)
-      box(g, glow, x, .146, .34, .31, .22, .31)
-    }
-  }
-  rod(g, steel, -3.92, -.74, .28, 3.92, -.74, .28, .041)
-  function letters(text: string, color: string, width: number, height: number, y: number) {
-    const material = label(1024, 224, c => {
-      c.font = '900 200px "Yu Mincho", "Meiryo", serif'
-      c.textAlign = 'center'
-      c.textBaseline = 'middle'
-      const dx = 1024 / text.length
-      for (let i = 0; i < text.length; i++) {
-        c.fillStyle = '#564739'
-        c.fillText(text[i], dx * (i + .5) + 6, 135, dx * .9)
-        c.fillStyle = color
-        c.fillText(text[i], dx * (i + .5), 119, dx * .9)
-      }
-    }, .13)
-    material.alphaTest = .42
-    const mesh = new Mesh(new PlaneGeometry(width, height), material)
-    mesh.position.set(0, y, .62)
-    g.add(mesh)
-  }
-  letters('高円寺', '#cb501f', 2.14, .76, 1.67)
-  letters('純情商店街', '#0085a8', 4.57, .82, .82)
-}
-
 export function streets(scene: Group, rand: Random) {
   const asphalt = concrete('asphalt_02', 0x8b8884, .86, .4)
   const curb = paint(0xb7b4ae, .81)
@@ -232,11 +167,11 @@ export function streets(scene: Group, rand: Random) {
   const chrome = paint(0x9c9e9d, .45, .52)
   const lamp = paint(0xffecd5, .47, 0, 1.21)
   const tree = avenue(scene, rand)
-  paving(scene, asphalt, 0, 0, 516, 530, 5, -7.5)
-  for (const side of [1, -1]) {
-    const outer = side === 1 ? 8.5 : -16
+  paving(scene, asphalt, midline, 0, 516, 530, 5, -7.5)
+  for (const side of [1, -1] as Side[]) {
+    const outer = edges[side]
     const center = outer + side * 5.45
-    viaduct(scene, outer)
+    viaduct(scene, outer, side)
     distribution(scene, outer + side * 2, rand)
     for (const lane of [-1, 1]) {
       box(scene, curb, center + lane * 4.1, -7.443, 0, 1.44, .14, 278)
@@ -257,7 +192,6 @@ export function streets(scene: Group, rand: Random) {
       tree(px, -7.36, z + 5.4, 6.61 + rand() * 3.14)
     }
   }
-  shoppingStreet(scene)
   for (const [x, z] of [[21, 4.35], [22, -9.83], [25, -10.4], [26, 3.95]]) {
     tree(x, -7.5, z, 8.9 + rand() * 2.34)
   }

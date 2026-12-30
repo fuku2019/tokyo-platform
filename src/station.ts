@@ -1,6 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, Vector2, Vector3, ShapeUtils, TubeGeometry, CatmullRomCurve3,
   type Group, type Material } from 'three'
-import { box, block, rod, paint, slab, label, random } from './parts'
+import type { Island } from './layout'
+import { box, block, rod, once, paint, slab, label, random } from './parts'
 import { sheet, group, rect, txt, mincho, ink } from './stationArt'
 import { installSigns } from './stationSigns'
 import { installVending } from './stationDrinks'
@@ -16,7 +17,7 @@ const amber = paint(0xd38f43,.35,.05)
 const straw = paint(0xcead79,.4,.055)
 
 function display(parent: Group,z: number, papers: Material[], index: number) {
-  if(parent.position.x===0)block(0,z,.55,1.997,2.2)
+  block(0,z,.55,1.997,2.2)
   const g = group(parent,0,0,z,Math.PI/2)
   box(g,steel,0,1.434,0,1.978,1.462,.125)
   slab(g,metal,0,2.167,0,2.023,.063,.192,.011)
@@ -98,7 +99,7 @@ function shell() {
 
 function seating(parent: Group, z: number, count: number, seat: BufferGeometry, tint: Material) {
   const length=count*.53
-  if(parent.position.x===0)block(0,z,1.28,length+.11,1)
+  block(0,z,1.28,length+.11,1)
   const g=group(parent,0,0,z,Math.PI/2)
   for(const x of [length*.382,-length*.382]) {
     slab(g,steel,x,.052,0,.104,.098,.955,.024)
@@ -148,7 +149,7 @@ function newspaper(g: Group) {
       const n=rand()*80
       rect(c,i%2?'#323736':'#656560',33+i*6,289-n,8,n)
     }
-    Array.from('商店街に夏の足音').forEach((ch,i)=>txt(c,ch,398,234+i*53,51,ink,700,mincho))
+    Array.from('電気街に夏の足音').forEach((ch,i)=>txt(c,ch,398,234+i*53,51,ink,700,mincho))
     for(let x=24;x<338;x+=20) {
       for(let y=x<230?356:204;y<645;y+=15) {
         if(rand()>.1) rect(c,'#504a40',x,y,12,rand()*6+4)
@@ -180,22 +181,25 @@ function umbrella(g: Group,x: number,z: number, rotation: number) {
   u.add(new Mesh(new TubeGeometry(curve,16,.012,8,false),tip))
 }
 
-export async function buildStation(scene: Group,local: Group) {
+export async function buildStation(root: Group,island: Island) {
   const prints = await posters()
   await yieldPage()
-  const g = group(scene,0,0,0)
-  g.name = '高円寺・駅設備'
-  installSigns(g)
+  const second=island.x!==0
+  const g = group(root,0,0,0)
+  g.name = '駅設備'
+  installSigns(g,island)
   await yieldPage()
-  installVending(g)
+  installVending(g,second)
   await yieldPage()
-  const seat=shell()
-  for(const z of [-44,-20,-4,28,44]) seating(local,z,6,seat,straw)
-  for(const [i,z] of [-35,-28,-11,5,12,20,35].entries())display(local,z,prints,i%4)
-  for (const z of [-43.84,-34.8,-4,20.33,35.7,45.6]) seating(g,z,5,seat,z<0 ? straw:amber)
-  newspaper(g)
-  umbrella(g,.394,7.917,-.3)
-  umbrella(g,-.171,-2.483,-Math.PI/2)
-  const locations=[-38.12,-21.67,-6.56,1.52,12.68,27.4,42.41]
-  locations.forEach((z,i)=>display(g,z,prints,(i*3+2)%4))
+  const seat=once('seat',shell)
+  // Leave room between the 8 m columns, the stairs and the vending machines.
+  const benches=second ? [-44.2,-28.1,-4.2,12.1,28.3,44.1] : [-43.84,-34.8,-4,20.33,35.7,45.6]
+  for (const z of benches) seating(g,z,5,seat,z<0===second ? amber:straw)
+  if(!second) {
+    newspaper(g)
+    umbrella(g,.394,7.917,-.3)
+    umbrella(g,-.171,-2.483,-Math.PI/2)
+  }
+  const locations=second ? [-34.1,-21.5,-8.7,4.4,25.3,36.3] : [-38.12,-21.67,-6.56,1.52,12.68,27.4,42.41]
+  locations.forEach((z,i)=>display(g,z,prints,(i*3+(second?1:2))%4))
 }

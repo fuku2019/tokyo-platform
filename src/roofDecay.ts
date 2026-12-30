@@ -1,19 +1,24 @@
 import * as T from 'three'
+import type { Island } from './layout'
 import { box, paint, random, rod } from './parts'
 
-export const roofGaps = [
+const gaps = [
   [1,-44,-32], [1,-25,-15], [1,-12,10.8], [1,14,24], [1,29,45],
   [-1,-39,-33], [-1,-30,-21], [-1,-8,6], [-1,9,16], [-1,23,36], [-1,42,50],
 ]
 
-function missing(x:number,z:number) {
-  return roofGaps.some(([side,from,to])=>side*x>0 && z>from && z<to)
+// The second roof has lost the same bays, counted from its other end.
+export const roofGaps = ({seed}:Island) => seed ? gaps.map(([side,from,to])=>[side,-to,-from]) : gaps
+
+function missing(holes:number[][],x:number,z:number) {
+  return holes.some(([side,from,to])=>side*x>0 && z>from && z<to)
 }
 
 // Keep the portal frames. Sheets disappear in contiguous bays while the
 // surviving edge sheets tear away in strips and the fixtures below them sag.
-export function damageRoof(root:T.Group) {
-  const rng=random(823)
+export function damageRoof(root:T.Group,island:Island) {
+  const holes=roofGaps(island)
+  const rng=random(823+island.seed)
   const iron=paint(0x594433,.81,.41)
   const cable=paint(0x272420,.82,.07)
   const rust=paint(0x914626,.8,.32)
@@ -23,7 +28,7 @@ export function damageRoof(root:T.Group) {
     if(y<3.12||y>4.36||Math.abs(x)>4.24) continue
     const s=mesh.scale
     if(y>4.1 && mesh.geometry.type==='BoxGeometry' && s.x>4.19 && s.y<.06){
-      if(missing(x,z)||rng()<.19){
+      if(missing(holes,x,z)||rng()<.19){
         mesh.visible=false
       }else if(rng()<.31){
         mesh.rotation.x=(rng()-.5)*.36
@@ -36,18 +41,18 @@ export function damageRoof(root:T.Group) {
     if(broken&&s.z>90 && mesh.geometry.type==='BoxGeometry'){
       mesh.visible=false
       for(let k=-49;k<50;k+=2){
-        if(missing(x,k))continue
+        if(missing(holes,x,k))continue
         box(root,mesh.material,x,y,k,s.x,s.y,1.998)
       }
     }
     // Fixture rods, sockets and tubes are individual pieces in the source.
     if(Math.abs(x)>2.77&&Math.abs(x)<3.15&&y<3.76 && s.z<5 && s.y<3){
       const span=Math.floor(z/4)*4+2
-      if(missing(x,span)||Math.sin(span*19+side*63)>.35)mesh.visible=false
+      if(missing(holes,x,span)||Math.sin(span*19+side*63)>.35)mesh.visible=false
     }
-    if(y>3.94 && s.x>4 && s.z<.06 && missing(x,z) && rng()<.89)mesh.visible=false
+    if(y>3.94 && s.x>4 && s.z<.06 && missing(holes,x,z) && rng()<.89)mesh.visible=false
   }
-  for(const [side,from,to] of roofGaps){
+  for(const [side,from,to] of holes){
     const start=side*3.27
     const span=to-from
     for(let j=0;j<5;j++){

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Island } from './layout'
 import { box, paint, random, rod } from './parts'
 import { group } from './stationArt'
 import { black, rust, iron, wire, torn, derelictVendor, derelictBin, type Rand } from './relics'
@@ -55,16 +56,16 @@ function fracture(panel:T.Group,face:T.Mesh<T.PlaneGeometry>,rand:Rand,hero:bool
   if(!hero && rand()<.4) torn(face,1,.34+rand()*.34,rand,.004)
 }
 
-function suspended(sign:T.Group,rand:Rand,opposite:boolean){
+function suspended(sign:T.Group,rand:Rand,heroZ:number){
   const parts=sign.children.slice()
   const face=parts.find(o=>o instanceof T.Mesh && o.geometry instanceof T.PlaneGeometry)
   if(!(face instanceof T.Mesh))return
   const w=face.geometry.parameters.width+.063
   const h=face.geometry.parameters.height+.062
-  const hero=!opposite && sign.position.z===5.7
+  const hero=sign.position.z===heroZ
   const led=Math.abs(sign.position.x)===1.66
   const span=w*.35
-  const drop=hero ? .18 : .016+rand()*(opposite ? .101 : .13)
+  const drop=hero ? .18 : .016+rand()*.13
   const body=group(sign,0,0,0)
   let ceiling=0
   for(const m of parts) {
@@ -199,9 +200,9 @@ function seating(g:T.Group,rand:Rand) {
   }
 }
 
-function adverts(g:T.Group,rand:Rand,opposite:boolean) {
+function adverts(g:T.Group,rand:Rand,vacancy:number) {
   const frame=group(g,0,.684,0)
-  const empty=rand()<(opposite ? .43 : .18)
+  const empty=rand()<vacancy
   for(const item of g.children.slice()) {
     if(item===frame)continue
     if(item instanceof T.Mesh && (Math.abs(item.position.x)>.915 || item.position.y<.64))continue
@@ -254,33 +255,32 @@ function umbrella(g:T.Group,rand:Rand) {
   wire(g,rust,.012,[0,0,.745],[0,.002,.819],[.036,0,.849],[.067,0,.83],[.071,0,.795])
 }
 
-function island(g:T.Group,opposite:boolean) {
-  const rand=random(opposite?5793:5109)
+function furniture(g:T.Group,seed:number) {
+  const rand=random(seed?5793:5109)
   for(const part of g.children.slice()) {
     const {x,y,z}=part.position
     if(part instanceof T.Group) {
       if(y>2.3) {
         if(y===2.78) stoppedClock(part,rand)
-        else suspended(part,rand,opposite)
+        else suspended(part,rand,seed?21.7:5.7)
       } else if(Math.abs(x)===.28) derelictVendor(part,rand)
       else if(Math.abs(x)===.258) derelictBin(part,rand)
       else if(y===.016) umbrella(part,rand)
       else if(x===0 && y===0 && part.rotation.y===Math.PI/2) {
-        if(part.children.some(o=>o instanceof T.Group && o.position.y===1.436))adverts(part,rand,opposite)
+        if(part.children.some(o=>o instanceof T.Group && o.position.y===1.436))adverts(part,rand,seed?.43:.18)
         else seating(part,rand)
       }
-    } else if(!opposite && part instanceof T.Mesh) {
+    } else if(part instanceof T.Mesh) {
       if(z===-3.97 || y===.029) part.visible=false
-      if(z===5.166) torn(part,.083,.51,rand,.012)
+      if(y===1.43) torn(part,.083,.51,rand,.012)
     }
   }
 }
 
-export function afterStation(root:T.Group) {
-  const station=root.getObjectByName('高円寺・駅設備')
-  if(station instanceof T.Group) island(station,false)
+export function afterStation(root:T.Group,{seed}:Island) {
+  const station=root.getObjectByName('駅設備')
+  if(station instanceof T.Group) furniture(station,seed)
   for(const part of root.children) {
-    if(part instanceof T.Group && part.position.x===-12.075) island(part,true)
     if(!(part instanceof T.Mesh)) continue
     // Both pieces of each platform ticket are gone.
     if(part.position.y===.002 && part.scale.x===.086 && part.scale.z===.001)part.visible=false

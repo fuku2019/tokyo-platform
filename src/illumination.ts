@@ -9,6 +9,7 @@ import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
 import { gpuReady, uploadCanvases } from './startup'
 import { isMobile } from './device'
+import { midline } from './layout'
 
 // Directional shadows here are opaque depth-only (PCFShadowMap, no transmitted color),
 // so omit the unused 8192x4096 RGBA8 color attachment (128 MiB per scene).
@@ -104,15 +105,17 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
     fog.density=future?.0079:.0076+.003*fade
   }
   const sun=new T.DirectionalLight(future?summerPower:solarPower,1)
-  sun.position.copy(future?summerSun:sunDir).multiplyScalar(128)
+  // Centre the shadow map between the two platforms.
+  sun.target.position.set(midline,0,0)
+  sun.position.copy(future?summerSun:sunDir).multiplyScalar(128).add(sun.target.position)
   sun.castShadow=true
   const {shadow}=sun
   const backend=renderer.backend as unknown as {device?:{limits:{maxTextureDimension2D:number}}}
   const max=backend.device?.limits.maxTextureDimension2D??8192
   const w=Math.min(isMobile?4096:8192,max)
   shadow.mapSize.set(w,w/2)
-  Object.assign(shadow.camera,{left:-46,right:46,bottom:-22,top:24,near:2,far:223})
-  if(future)Object.assign(shadow.camera,{left:-54,right:54,bottom:-38,top:38})
+  Object.assign(shadow.camera,{left:-47,right:47,bottom:-22,top:25,near:2,far:223})
+  if(future)Object.assign(shadow.camera,{left:-55,right:55,bottom:-38,top:42})
   shadow.camera.updateProjectionMatrix()
   shadow.normalBias=.008
   shadow.bias=-.000013

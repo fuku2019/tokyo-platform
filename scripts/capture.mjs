@@ -40,7 +40,7 @@ try {
   await page.waitForFunction(()=>document.pointerLockElement===document.querySelector('canvas'),null,{timeout:5000})
   await page.locator('#loading').evaluate(e=>Promise.all(e.getAnimations().map(a=>a.finished)))
   console.log('Pointer lock acquired')
-  await page.screenshot({path:'previews/koenji.jpg',quality:96})
+  await page.screenshot({path:'previews/akihabara.jpg',quality:96})
   await page.keyboard.press('r')
   const saved=page.waitForEvent('download',{timeout:60000})
   const report=await page.evaluate(async(manual)=>{

@@ -1,7 +1,10 @@
 import { random } from './parts'
-import { nose, trainLength } from './daylight'
+import { trains } from './daylight'
+import { islands, type Line } from './layout'
 import { score } from './score'
 import { transit } from './transit'
+
+const vendors=[[.48,4],[-.48,-28.3],[islands[1].x-.48,20],[islands[1].x+.48,-36.4]]
 
 // Spatially quiet layers of traffic, overhead air and fluorescent ballast.
 // Sound only starts on user interaction.
@@ -22,7 +25,7 @@ export class Soundscape {
   private hum?:GainNode
   private train?:GainNode
   private direction?:StereoPannerNode
-  private previousFront=nose.value
+  private previousLead:Record<Line,number>={yamanote:0,keihin:0}
   private muted=false
 
   start(){
@@ -177,15 +180,17 @@ export class Soundscape {
       bird.stop(t+.15)
     })
   }
-  private joints(z:number){
+  private joints(line:Line,x:number,z:number){
     // Each 20 m car has two bogies. Only the closest few track joints carry.
-    const from=this.previousFront,to=nose.value
-    this.previousFront=to
+    // Measure along the heading, so that both directions share one rhythm.
+    const {x:track,y:middle,z:half,w:heading}=trains[line].value
+    const from=this.previousLead[line],to=middle*heading+half
+    this.previousLead[line]=to
     if(this.muted || to<=from || to-from>2)return
     for(let seam=-75;seam<=75;seam+=25) {
-      const d=Math.abs(z-seam)
+      const d=Math.hypot(z*heading-seam,Math.max(0,Math.abs(track-x)-6))
       const near=to-seam
-      if(d>31 || near<0 || near>=trainLength)continue
+      if(d>31 || near<0 || near>=2*half)continue
       const base=seam+20*Math.floor(near/20)
       for(const axle of [2.34,4.32,15.68,17.66]){
         if(from>=base+axle || to<base+axle)continue
@@ -218,19 +223,27 @@ export class Soundscape {
     this.passage!.gain.setTargetAtTime(Math.sin(a*Math.PI)**2,ctx.currentTime,.04)
     if(fade>.82 && ctx.currentTime>=this.nextCall && !this.muted)this.birdsong(ctx)
   }
-  position(x:number,z:number,yaw:number){
+  position(x:number,z:number,yaw:number,height:number){
     if(!this.hum || this.ctx?.state!=='running')return
     this.sequence(this.ctx)
-    const d=Math.min((z-4)**2+(x-.48)**2,(z+28.3)**2+(x+.48)**2)
-    this.hum.gain.setTargetAtTime(.0014+.023/(1+d),this.ctx!.currentTime,.16)
-    const along=nose.value-z
-    const away=Math.max(-along,along-trainLength,0)
-    const dx=-5.99-x,dz=Math.min(0,along)+Math.max(0,along-trainLength)
-    const pan=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.hypot(dx,dz)
+    const d=Math.min(...vendors.map(([vx,vz])=>(z-vz)**2+(x-vx)**2))
+    this.hum.gain.setTargetAtTime(.0014+.023/(1+d+height*height),this.ctx!.currentTime,.16)
+    // Follow whichever train is loudest from here.
+    let level=0,pan=0
+    for(const line of ['yamanote','keihin'] as Line[]){
+      this.joints(line,x,z)
+      const {x:track,y:middle,z:half}=trains[line].value
+      const along=z-middle
+      const away=Math.max(Math.abs(along)-half,0)
+      const dx=track-x,dz=-Math.sign(along)*away
+      const volume=12/(7+Math.hypot(dx,away))*Math.max(0,1-away/100)
+      if(volume<=level)continue
+      level=volume
+      pan=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.hypot(dx,dz)
+    }
     this.direction!.pan.setTargetAtTime(pan*.72,this.ctx.currentTime,.052)
-    this.joints(z)
-    const rumble=12/(7+Math.hypot(dx,away))
-    this.train!.gain.setTargetAtTime(rumble*Math.max(0,1-away/100),this.ctx.currentTime,.082)
+    // The slab muffles passing trains on the way down to the subway.
+    this.train!.gain.setTargetAtTime(level*(1+.12*height),this.ctx.currentTime,.082)
   }
   toggle(){
     this.muted=!this.muted

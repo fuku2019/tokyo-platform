@@ -4,6 +4,7 @@ import {
   normalWorldGeometry, normalize, positionLocal, positionView, pow, renderGroup, select, sign, sin,
   smoothstep, step, texture, uniform, uv, vec2, vec3
 } from 'three/tsl'
+import { bridge, channelEdge, deckEdge, localXTSL, midline, trackX } from './layout'
 import { random } from './parts'
 import { surface } from './surface'
 import { bankTexture, waterMarginTSL } from './waterline'
@@ -139,15 +140,18 @@ export function agedSurfaceTSL(
   const baseCol=mix(faded,scaleColor,paintLoss.mul(.94)).mul(
     clamp(float(.89).add(grainWear.mul(.22)).add(detail.r.mul(.26)).sub(worn.mul(.35)).sub(seam.mul(.25)),.14,1.05)
   )
-  const matGrowth=smoothstep(.92,1.21,shadeMap.add(atGround.mul(.348)).add(horizontal.mul(.141)))
+  // Footsteps and the summer sun keep the steel plates between the platforms bare.
+  const plates=step(abs(atStation.z.sub(bridge.z)),.95).mul(step(abs(atStation.y),.09))
+    .mul(step(abs(atStation.x.sub(midline)),(bridge.west-bridge.east)/2+.6))
+  const matGrowth=smoothstep(.92,1.21,shadeMap.add(atGround.mul(.348)).add(horizontal.mul(.141)).sub(plates.mul(.37)))
   const patina=mix(baseCol,mossColor,matGrowth.mul(.94)).toVar()
   // Retain the scanned gravel and the rust beneath the water. Wet streaks
   // spread along the ties, algae accumulate between clips and stones.
-  const xTrack=abs(atStation.x)
-  const bankDistance=min(xTrack.sub(4.25),float(8.35).sub(xTrack))
+  const xTrack=abs(localXTSL(atStation.x)).toVar()
+  const bankDistance=min(xTrack.sub(deckEdge),float(channelEdge).sub(xTrack))
   const trackWeight=smoothstep(.002,.03,bankDistance)
   If(trackWeight.greaterThan(0).and(atStation.y.lessThan(-1.07)),()=>{
-    const gauge=abs(xTrack.sub(5.99))
+    const gauge=abs(xTrack.sub(trackX))
     const isRail=abs(gauge.sub(.5675)).lessThan(.083).and(atStation.y.greaterThan(-1.27))
     const track=vec3(0).toVar()
     If(isRail,()=>{

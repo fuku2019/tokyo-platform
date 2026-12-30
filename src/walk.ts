@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { obstacles } from './parts'
+import { footing } from './footing'
+import { localX } from './layout'
 import { Soundscape } from './audio'
 import { waterMargin, splash } from './waterline'
 import { transit, tremor, reveal, collapse } from './transit'
@@ -12,21 +13,6 @@ const {damp,clamp}=T.MathUtils
 const start={x:2.36,z:10.26,yaw:.046,pitch:-.17}
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
 const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
-
-function constrain(p:T.Vector2) {
-  const r=.248
-  p.x=clamp(p.x,-3.433,3.433)
-  p.y=clamp(p.y,-53.34,53.34)
-  for(const {x,z,w,d} of obstacles){
-    const dx=p.x-clamp(p.x,x-w,x+w)
-    const dz=p.y-clamp(p.y,z-d,z+d)
-    const dist=dx*dx+dz*dz
-    if(dist>=r*r || dist===0) continue
-    const push=r/Math.sqrt(dist)-1
-    p.x+=dx*push
-    p.y+=dz*push
-  }
-}
 
 export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:ReturnType<typeof stationUI>,avatar?:ReturnType<typeof createAvatar>) {
   const chase=chaseCamera(canvas,camera)
@@ -102,6 +88,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   function restart(){
     pos.set(start.x,start.z)
+    footing.restart()
     aim=yaw=start.yaw
     tilt=pitch=start.pitch
     facing=yaw
@@ -219,6 +206,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(!chase.streaming && (locked()||dragging))move(e.movementX,e.movementY)
   })
   function cross(){
+    if(!footing.solid)return
     ui.acknowledgeTravel()
     if(!chase.streaming)begin()
     transit.travel()
@@ -314,7 +302,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     velocity.lerp(target,1-Math.exp(-dt*(target.lengthSq()?10+2*brake:14)))
     last.copy(pos)
     pos.addScaledVector(velocity,dt)
-    if(velocity.lengthSq()>0)constrain(pos)
+    if(velocity.lengthSq()>0)footing.constrain(pos,last)
     const traveled=pos.distanceTo(last)
     const speed=traveled/Math.max(.0001,dt)
     if(fixedFacing && traveled>.00001)steps.direction=Math.atan2(pos.x-last.x,pos.y-last.y)-(facing+Math.PI)
@@ -326,14 +314,14 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       const z=pos.y-side*Math.sin(heading)-.17*Math.cos(heading)
       const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(x,z),0,.21):0
       if(wet>0)splash(x,z,t)
-      audio.step(Math.max(speed,Math.abs(steps.turn)),Math.abs(pos.x)>2.95,wet,side)
+      audio.step(Math.max(speed,Math.abs(steps.turn)),footing.solid && Math.abs(localX(pos.x))>2.95,wet,side)
     }
     const {weight}=steps
-    player.position.set(pos.x,0,pos.y)
+    player.position.set(pos.x,footing.height,pos.y)
     player.rotation.y=facing+Math.PI
     const motion=weight+.39*steps.run
     const opacity=chase.update(dt,t,player,yaw,pitch,crouch,motion,steps.cycle,strafe,yaw-aim)
-    audio.position(pos.x,pos.y,chase.viewYaw)
+    audio.position(pos.x,pos.y,chase.viewYaw,footing.height)
     const blend=chase.blend
     if(avatar){
       avatar.opacity=opacity
@@ -353,8 +341,10 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   return {
     update,
+    get x(){return pos.x},
     get z(){return pos.y},
-    // Hold the automatic train event while leaving stream mode.
-    get streaming(){return chase.streaming || chase.blend>0}
+    get solid(){return footing.solid},
+    // Hold the automatic train event below the tracks and while leaving stream mode.
+    get ready(){return footing.solid && !chase.streaming && chase.blend===0}
   }
 }

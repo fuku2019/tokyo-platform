@@ -1,8 +1,8 @@
 import * as T from 'three'
-import { buildCanopy, opposite } from './canopy'
+import { buildCanopy } from './canopy'
 import { buildDeck } from './deck'
 import { buildStation } from './station'
-import { buildRails } from './rails'
+import { buildPortals, buildRails } from './rails'
 import { buildCity } from './city'
 import { batchScene } from './batch'
 import { afterCity } from './afterCity'
@@ -10,34 +10,62 @@ import { afterStation } from './afterStation'
 import { afterRails } from './afterRails'
 import { damageRoof } from './roofDecay'
 import { reclaim } from './overgrowth'
+import { ruinOverpass } from './overpass'
+import { islands } from './layout'
+import { obstacles } from './parts'
 import { yieldPage } from './startup'
+import { buildUnderpass } from './underpass'
 
 export async function buildModel() {
   const raw=new T.Group()
-  const local=opposite(raw)
-  await yieldPage()
-  buildDeck(raw)
-  buildCanopy(raw)
-  await yieldPage()
-  buildRails(raw)
+  for(const island of islands){
+    await yieldPage()
+    const root=new T.Group()
+    root.name='platform'
+    root.position.x=island.x
+    raw.add(root)
+    const first=obstacles.length
+    buildDeck(root,island)
+    buildCanopy(root,island)
+    await yieldPage()
+    buildRails(root,island)
+    await yieldPage()
+    await buildStation(root,island)
+    // Furniture is placed around the centre line of its own platform.
+    for(let i=first;i<obstacles.length;i++)obstacles[i].x+=island.x
+  }
+  await buildUnderpass(raw)
+  buildPortals(raw)
   await yieldPage()
   await buildCity(raw)
-  await buildStation(raw,local)
   return raw
 }
 
 // Freeze the present geometry first. The ruined version can then break and
 // reposition whole assemblies while retaining exactly the same walking space.
 export async function futureModel(raw:T.Group) {
-  damageRoof(raw)
-  afterStation(raw)
-  await yieldPage()
-  afterRails(raw)
-  await yieldPage()
+  const platforms=raw.children.filter(o=>o.name==='platform') as T.Group[]
+  // The subway has filled with water and is walled off below the stairs.
+  for(const o of raw.children)if(o.name==='subway')o.visible=false
+  for(const [i,island] of islands.entries()){
+    const root=platforms[i]
+    for(const o of root.children){
+      if(o.name==='subway')o.visible=false
+      if(o.name==='sealed')o.visible=true
+    }
+    damageRoof(root,island)
+    afterStation(root,island)
+    await yieldPage()
+    afterRails(root,island)
+    await yieldPage()
+  }
+  ruinOverpass(raw)
   afterCity(raw)
   await yieldPage()
-  await reclaim(raw)
-  await yieldPage()
+  for(const [i,island] of islands.entries()){
+    await reclaim(platforms[i],island)
+    await yieldPage()
+  }
   const materials=new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>()
   raw.traverse(o=>{
     if(!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial)) return

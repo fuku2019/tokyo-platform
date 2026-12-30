@@ -1,5 +1,6 @@
 import * as T from 'three'
-import { trackLevel, puddleLevel, ripples } from './waterline'
+import { channelEdge, deckEdge, islands } from './layout'
+import { bankX, trackLevel, puddleLevel, ripples } from './waterline'
 
 // Rectangles covering every possible reflecting surface. Read the actual
 // puddle mask once, including a texel guard for bilinear interpolation.
@@ -8,21 +9,25 @@ export function reflectionBounds(bank:T.DataTexture) {
   const bounds=(x:number,z:number,x1:number,z1:number,y:number)=>
     new T.Box3(new T.Vector3(x,y,z),new T.Vector3(x1,y,z1))
   for(let z=-177;z<177;z+=3){
-    const edge=z>=54||z< -54?0:4.25
-    channels.push(bounds(-8.35,z,-edge,z+3,trackLevel),bounds(edge,z,8.35,z+3,trackLevel))
+    const edge=z>=54||z< -54?0:deckEdge
+    const [west,east]=islands.map(island=>island.x)
+    channels.push(bounds(east-channelEdge,z,east-edge,z+3,trackLevel),
+      bounds(east+edge,z,west-edge,z+3,trackLevel),bounds(west+edge,z,west+channelEdge,z+3,trackLevel))
   }
-  channels.push(bounds(-.96,-19.5,.96,-12,trackLevel))
+  for(const {x} of islands)channels.push(bounds(x-.96,-19.5,x+.96,-12,trackLevel))
   const {width:w,height:h,data}=bank.image
   if(!data)throw Error('水たまりのマスクを読み込めません')
-  for(let y=0;y<h;y+=48)for(let x=0;x<w;x+=w/2){
+  for(let y=0;y<h;y+=48)for(let x=0;x<w;x+=w/4){
     let a=w,b=-1
-    for(let j=y;j<Math.min(h,y+48);j++)for(let i=x;i<x+w/2;i++){
+    for(let j=y;j<Math.min(h,y+48);j++)for(let i=x;i<x+w/4;i++){
       if(data[j*w+i]<123)continue
       if(i<a)a=i
       if(i>b)b=i
     }
-    if(a<=b)pools.push(bounds((a-1)/w*8.5-4.25,(y-1)/h*108-54,
-      (b+2)/w*8.5-4.25,(y+49)/h*108-54,puddleLevel))
+    if(a>b)continue
+    const texel=bankX(a+1)-bankX(a)
+    pools.push(bounds(bankX(a)-texel,(y-1)/h*108-54,
+      bankX(b)+2*texel,(y+49)/h*108-54,puddleLevel))
   }
   const frustum=new T.Frustum()
   const clip=new T.Matrix4()
