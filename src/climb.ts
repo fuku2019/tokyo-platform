@@ -44,6 +44,17 @@ function handrails(g: Group, at: (d: number) => number[], length: number) {
   }
 }
 
+// One step, whose riser stands at a distance d along the flight on a floor at
+// height y. Its parts meet edge to edge: surfaces that share a plane would
+// flicker as the viewer walks past.
+const strip = .045, lip = .014
+function step(add: (mat: Material, d1: number, d2: number, y1: number, y2: number) => void, d: number, y: number) {
+  const top = y + rise
+  add(riser, d, d + .016, y - .012, top - .05)
+  add(rubber, d - lip, d - lip + strip, top - .05, top + .003)
+  add(tread, d - lip + strip, d + depth, top - .05, top)
+}
+
 // Local coordinates: u runs away from the line overhead, whichever side of it
 // the flight stands on. The group mirrors it for the southern stairs.
 function flights(g: Group) {
@@ -52,29 +63,30 @@ function flights(g: Group) {
   second.name = 'upper flight'
   g.add(first, second)
   for (let i = 0; i < lower; i++) {
-    const y = (i + 1) * rise, u = foot - depth * (i + .5)
-    box(first, tread, 0, y - .025, u, 2 * inner, .05, depth + .02)
-    box(first, riser, 0, y - rise / 2, u + depth / 2, 2 * inner, rise, .016)
-    box(first, rubber, 0, y + .001, u + depth / 2 - .035, 2 * inner - .02, .006, .045)
+    const last = i === lower - 1
+    step((mat, d1, d2, y1, y2) => {
+      // The landing takes the place of the uppermost tread.
+      if (last && mat === tread) return
+      box(first, mat, 0, (y1 + y2) / 2, foot - (d1 + d2) / 2, 2 * inner, y2 - y1, d2 - d1)
+    }, depth * i, rise * i)
   }
   for (const s of [-1, 1]) {
     handrails(first, d => [s * (inner - .1), d * rise / depth + rise / 2, foot - d, s, 0], lower * depth)
   }
 
   // Landing, with the second flight leaving towards the neighbouring tracks.
-  box(g, tread, (turn + inner) / 2, landing - .06, (side + lane) / 2, inner - turn, .12, side - lane)
+  const front = side + depth - strip + lip
+  box(g, tread, (turn + inner) / 2, landing - .06, (front + lane) / 2, inner - turn, .12, front - lane)
   for (let i = 0; i < upper; i++) {
-    const y = landing + (i + 1) * rise, x = turn - depth * (i + .5)
-    box(second, tread, x, y - .025, (side + lane) / 2, depth + .02, .05, side - lane)
-    box(second, riser, x + depth / 2, y - rise / 2, (side + lane) / 2, .016, rise, side - lane)
-    box(second, rubber, x + depth / 2 - .035, y + .001, (side + lane) / 2, .045, .006, side - lane - .02)
+    step((mat, d1, d2, y1, y2) => box(second, mat, turn - (d1 + d2) / 2, (y1 + y2) / 2, (side + lane) / 2, d2 - d1, y2 - y1, side - lane),
+      depth * i, landing + rise * i)
   }
   for (const [u, s] of [[side - .16, 1], [lane + .1, -1]]) {
     handrails(second, d => [turn - d, landing + d * rise / depth + rise / 2, u, 0, s], upper * depth)
   }
   const run = turn - arrival, pitch = Math.atan2(deck - landing, run)
   const soffit = Math.hypot(run, deck - landing)
-  box(second, ceiling, (turn + arrival) / 2, (landing + deck) / 2 - .3, (side + lane) / 2, soffit + .1, .06, side - lane, 0, 0, -pitch)
+  box(second, ceiling, (turn + arrival) / 2, (landing + deck) / 2 - .3, (side + lane) / 2, soffit + .1, .06, side - lane - .03, 0, 0, -pitch)
   for (const u of [side - .3, lane + .3]) {
     box(second, beam, (turn + arrival) / 2, (landing + deck) / 2 - .44, u, soffit, .24, .14, 0, 0, -pitch)
     box(second, plate, (turn + arrival) / 2, (landing + deck) / 2 - .57, u, soffit, .03, .24, 0, 0, -pitch)
@@ -90,8 +102,9 @@ function flights(g: Group) {
   // A second skin above head height. The low sun would otherwise leak past the
   // shadow of the thin wall into the corner of the landing.
   box(g, wall, outer + .06, (landing + deck) / 2 - .4, (side + lane) / 2, .12, deck - landing + .7, side - lane - .02)
-  box(g, wall, -(inner + thick / 2), landing / 2, (side + lane) / 2, thick, landing, side - lane)
-  box(g, wall, 0, landing / 2, lane + .06, 2 * outer, landing, thick)
+  const below = landing - .12
+  box(g, wall, -(inner + thick / 2), below / 2, (side + lane) / 2, thick, below, side - lane)
+  box(g, wall, 0, below / 2, lane + .06, 2 * outer - .01, below, thick)
   for (const s of [-1, 1]) {
     const cap = [[foot + .12, 1.04], [foot - .3, 1.1], [shaft, lowerSlope(shaft) + 1.04]]
     for (let i = 0; i < 2; i++) {
@@ -99,7 +112,7 @@ function flights(g: Group) {
       box(first, trim, s * (inner + thick / 2), (y1 + y2) / 2, (u1 + u2) / 2, .15, .04,
         Math.hypot(u2 - u1, y2 - y1) + .01, Math.atan2(y1 - y2, u1 - u2) * -1)
     }
-    box(first, trim, s * (outer + .004), .1, (foot + lane) / 2, .012, .2, foot - lane)
+    box(first, trim, s * (outer + .004), .1, (foot + lane) / 2, .012, .2, foot - lane - .02)
     // Panel joints and a guard strip along the outside.
     for (let u = lane + 1.2; u < foot; u += 1.2) {
       const top = u > shaft ? lowerSlope(u) + 1 : 3.75
@@ -116,11 +129,13 @@ function flights(g: Group) {
     box(first, tube, .9, shaftCeiling(u) - .11, u, .05, .035, 1.24, Math.atan2(2.2, shaft - side))
   }
 
-  // Outer wall of the second flight and the panel behind it.
+  // Outer wall of the second flight, up to a parapet in the hall behind it,
+  // and the panel on the side of the tracks.
   const h = (x: number) => landing + (turn - x) * rise / depth
   panel(second, wall, [[turn, landing - .42], [arrival, deck - .42],
-    [arrival, deck + 1.05], [turn, landing + 1.05 + rise]], side + thick / 2, thick, 'z')
-  strut(second, trim, turn, h(turn) + 1.07 + rise, arrival, deck + 1.07, side + thick / 2, .04, .15)
+    [arrival, deck + 1.05], [outer - .01, deck + 1.05], [outer - .01, shaftCeiling(side) + .01], [turn, shaftCeiling(side) + .01]],
+  side + thick / 2, thick, 'z')
+  box(second, trim, (arrival + outer) / 2, deck + 1.07, side + thick / 2, outer - arrival + .04, .04, .16)
   panel(second, wall, [[inner + .05, landing - .1], [turn, landing - .1], [arrival, deck - .35], [arrival, deck - .02],
     [inner + .05, deck - .02]], lane - .02, .05, 'z')
   // Further up, the tubes above the platform light the steps as well.
@@ -168,6 +183,18 @@ function pier(root: Group, x: number, z: number, band: Material) {
   }
 }
 
+// An illuminated sign: a case as deep as its tubes with a frame around the print.
+function lightbox(g: Group, print: Material, y: number, z: number, w: number, h: number, thickness: number, s: number, both: boolean) {
+  slab(g, dark, 0, y, z, w + .1, h + .1, thickness, .018)
+  for (const side of both ? [s, -s] : [s]) {
+    sheet(g, print, 0, y, z + side * (thickness / 2 + .004), w, h, side < 0 ? Math.PI : 0)
+    for (const t of [-1, 1]) {
+      box(g, steel, 0, y + t * (h / 2 + .02), z + side * (thickness / 2 + .006), w + .08, .035, .016)
+      box(g, steel, t * (w / 2 + .02), y, z + side * (thickness / 2 + .006), .035, h + .005, .016)
+    }
+  }
+}
+
 export function buildClimb(root: Group) {
   const g = new Group()
   g.name = 'climb'
@@ -184,16 +211,16 @@ export function buildClimb(root: Group) {
     const face = s < 0 ? Math.PI : 0, at = (u: number) => sobu.z + s * u
     const sign = upSign(number)
     const z = at(foot + .55)
-    box(g, dark, 0, 2.86, z, 2.62, .47, .14)
-    sheet(g, sign, 0, 2.86, z + s * .076, 2.56, .4, face)
-    sheet(g, sign, 0, 2.86, z - s * .076, 2.56, .4, face + Math.PI)
+    lightbox(g, sign, 2.86, z, 2.56, .4, .24, s, true)
     for (const x of [-.95, .95]) rod(g, steel, x, 3.09, z, x, 4.3, z, .02, 8)
     // Repeated on the header where the flight passes through the roof.
-    sheet(g, sign, 0, 3.86, at(shaft + .065), 2.2, .344, face)
+    const front = shaft + .06
+    lightbox(g, sign, 3.86, at(front + .13), 2.2, .344, .22, s, false)
+    for (const x of [-.8, .8]) box(g, steel, x, 3.86, at(front + .01), .16, .3, .03)
     for (const x of [-1, 1]) {
-      const strip = columnSign(number, '↑')
-      box(g, dark, x * (outer + .012), 2.05, at(foot - 6.2), .03, 1.06, .26)
-      sheet(g, strip, x * (outer + .03), 2.05, at(foot - 6.2), .23, 1.02, x * Math.PI / 2)
+      const board = columnSign(number, '↑')
+      slab(g, dark, x * (outer + .035), 2.05, at(foot - 6.2), .09, 1.08, .28, .01)
+      sheet(g, board, x * (outer + .085), 2.05, at(foot - 6.2), .23, 1.02, x * Math.PI / 2)
       // Walls either side of the flight and across its back.
       const u1 = lane, u2 = foot + .12
       block(x * (inner + thick / 2), at((u1 + u2) / 2), thick + .02, u2 - u1, 4)

@@ -170,7 +170,7 @@ export async function sectionStation(root:T.Group) {
     // and the many layers of windows and equipment behind the platform.
     if(m.transparent)continue
     if(box.min.x>westEdge-.2 || box.max.x<eastEdge+.2)mesh.renderOrder=3
-    else if(m.userData.finish==='floor'||m.userData.finish==='edge')mesh.renderOrder=-3
+    else if(['floor','edge','hall'].includes(m.userData.finish))mesh.renderOrder=-3
     else if(m.userData.finish==='paint')mesh.renderOrder=box.max.y<-.5?1:-2
     else if(m.userData.organic)mesh.renderOrder=2
   }

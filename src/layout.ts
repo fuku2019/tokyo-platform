@@ -67,8 +67,18 @@ export const wreckFront = start.z - 12.8
 export const sobu = {
   z: 15.2, underside: 5.4, rail: 6.95, deck: 8.007,
   track: 1.95, edge: 3.55, lane: 9.9, side: 12.1,
-  // The upper station building, and the part of it open to visitors.
-  west: 27, east: -42, open: [-34, 9.4],
+  // The upper station, shortened like the platforms below. Around the crossing
+  // both of its platforms widen into halls that reach behind the stairs.
+  west: 38.5, east: -70.75, narrow: 10.3,
+  halls: {
+    [-1]: {depth: 18.9, west: 21.25, east: -53.5},
+    1: {depth: 14.6, west: 15.5, east: -36.25},
+  } as Record<Side, {depth: number, west: number, east: number}>,
+}
+// Distance from the line to the back wall of platform 5 (-1) or 6 (1).
+export const hallDepth = (side: Side, x: number) => {
+  const {depth, west, east} = sobu.halls[side]
+  return x > east && x < west ? depth : sobu.narrow
 }
 
 // From the middle of each lower platform a flight climbs towards the line,

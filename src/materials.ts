@@ -81,22 +81,29 @@ const aloftTSL=Fn(([p,n]:[any,any])=>{
   const out=vec3(0).toVar()
   const u=abs(p.z.sub(sobu.z)).toVar()
   If(p.y.greaterThan(-.05).and(u.lessThan(climb.foot+.2)).and(p.x.greaterThan(sobu.east-1)).and(p.x.lessThan(sobu.west+1)),()=>{
+    const {[-1]:south,1:north}=sobu.halls
+    const within=(hall:typeof south)=>select(p.x.greaterThan(hall.east).and(p.x.lessThan(hall.west)),float(hall.depth),float(sobu.narrow))
+    const depth=select(p.z.lessThan(sobu.z),within(south),within(north)).toVar()
     // Faces on the outside of the building see the whole street.
     const outward=n.z.mul(sign(p.z.sub(sobu.z)))
-    const facade=smoothstep(sobu.side-.12,sobu.side+.02,u).mul(smoothstep(.2,.7,outward))
+    const facade=smoothstep(depth.sub(.1),depth.add(.05),u).mul(smoothstep(.2,.7,outward))
     const hall=smoothstep(sobu.rail-.3,sobu.rail+.4,p.y)
     const between=smoothstep(4.4,1.6,u).mul(.5)
+    // Daylight falls through the roof lights and the windows at the back.
+    const lights=smoothstep(sobu.narrow-1.4,sobu.narrow+2,u).mul(.16)
     const edge=smoothstep(9.6,12.6,u).mul(.3)
-    const upper=float(.3).add(between).add(edge).mul(smoothstep(11.4,12.6,p.y).mul(.5).add(1))
+    const upper=float(.3).add(between).add(lights).mul(smoothstep(11.4,12.6,p.y).mul(.5).add(1))
     const under=float(.1).add(smoothstep(8,12.4,u).mul(.24))
     const well=abs(localXTSL(p.x)).lessThan(climb.half+.06)
     const slope=clamp(float(climb.foot).sub(u).mul(climb.rise/climb.tread),0,climb.landing)
-    const flight=select(well.and(u.greaterThan(sobu.lane)).and(p.y.greaterThan(slope.sub(.24))),smoothstep(climb.foot-3.2,climb.foot+.2,u).oneMinus(),float(0))
-    const inside=select(u.greaterThan(sobu.side),float(.3),mix(under,upper,hall))
-    const beside=smoothstep(sobu.side,sobu.side+3.4,u).oneMinus()
-    const covered=select(well.and(u.greaterThan(sobu.side)),float(1),facade.oneMinus().mul(beside)).mul(smoothstep(1,4.6,p.y)).mul(step(u,climb.shaft+.1))
+    const flight=select(well.and(u.greaterThan(sobu.lane)).and(p.y.greaterThan(slope.sub(.24))).and(p.y.lessThan(sobu.deck-.4)),smoothstep(climb.foot-3.2,climb.foot+.2,u).oneMinus(),float(0))
+    const inside=select(u.greaterThan(sobu.side).and(p.y.lessThan(sobu.deck-.4)),float(.3).add(edge.mul(.1)),mix(under,upper,hall))
+    const beside=max(smoothstep(sobu.side,sobu.side+3.4,u).oneMinus(),smoothstep(5,6.6,p.y).mul(smoothstep(depth.add(.3),depth.add(1.2),u).oneMinus()))
+    const shaft=well.and(u.greaterThan(sobu.side)).and(p.y.lessThan(sobu.deck-.4))
+    const covered=select(shaft,float(1),facade.oneMinus().mul(beside)).mul(smoothstep(1,4.6,p.y))
+      .mul(max(step(u,climb.shaft+.1),step(5,p.y)))
     // Above the roofs nothing shades the sheets.
-    out.assign(vec3(max(covered.mul(smoothstep(12.2,12.9,p.y).oneMinus()),flight),inside,flight))
+    out.assign(vec3(max(covered.mul(smoothstep(12.8,13.3,p.y).oneMinus()),flight),inside,flight))
   })
   return out
 })
@@ -402,21 +409,24 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     this.agedRelief=null
 
     if(isFloor){
-      const st=vec2(localXTSL(positionWorld.x),positionWorld.z).toVar()
-      const tiles=st.div(finish==='edge'?vec2(.32,.45):vec2(.295,.59))
+      // The upper platforms are laid with large square tiles in dark joints.
+      const hall=finish==='hall'
+      const st=vec2(hall?positionWorld.x:localXTSL(positionWorld.x),positionWorld.z).toVar()
+      const tiles=st.div(hall?vec2(.4,.4):finish==='edge'?vec2(.32,.45):vec2(.295,.59))
       const square=floor(tiles)
       const g=fract(tiles).sub(.5)
       const dist=float(.5).sub(abs(g))
       const width=min(fwidth(tiles),vec2(.28))
       const t=fract(fract(dot(square,vec2(.06711,.5306))).mul(52.982))
-      const grout=smoothstep(vec2(.003,.001).sub(width.mul(.5)),vec2(.009,.005).add(width.mul(.5)),dist).oneMinus()
+      const line=hall?[vec2(.006,.006),vec2(.013,.013)]:[vec2(.003,.001),vec2(.009,.005)]
+      const grout=smoothstep(line[0].sub(width.mul(.5)),line[1].add(width.mul(.5)),dist).oneMinus()
       const bevel=smoothstep(vec2(.002),vec2(.019,.012).add(width.mul(.45)),dist).oneMinus()
         .mul(smoothstep(vec2(.024),vec2(.097),width).oneMinus())
       const groove=max(grout.x,grout.y)
       const scuffs=texture(abrasions,st.mul(.126)).r
       const pits=texture(aggregate,st.mul(.525)).g
       const dirt=texture(aggregate,st.mul(.089)).g
-      const edgeDirt=smoothstep(0,.43,abs(abs(st.x).sub(3))).oneMinus()
+      const edgeDirt=hall?float(0):smoothstep(0,.43,abs(abs(st.x).sub(3))).oneMinus()
       const grain=float(.97).add(clamp(pits.sub(.108).mul(1.12),-.13,.21))
       const abrasion=clamp(scuffs.mul(1.05).sub(.05),.28,1)
       diffuseColor.rgb.mulAssign(vec3(.96,.99,1).mul(float(.875).add(t.mul(.2))).mul(grain).mul(abrasion))
@@ -488,7 +498,7 @@ export function lightMaterials(model:T.Group, field:T.Data3DTexture,moving?:Line
     let nodeMat=converted.get(m)
     if(!nodeMat){
       const finish=(m.userData.finish as string)||''
-      const floor=finish==='floor'||finish==='edge'
+      const floor=finish==='floor'||finish==='edge'||finish==='hall'
       const organic=!!m.userData.organic||(!!m.alphaTest&&m.side===T.DoubleSide)
       const hasEmissive=!!(m.emissiveIntensity && m.emissive.getHex())
       const aged=!weather && !m.map && !m.transparent && !hasEmissive

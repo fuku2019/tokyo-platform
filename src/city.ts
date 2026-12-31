@@ -265,8 +265,8 @@ export async function buildCity(scene: Group) {
       while (z < 129) {
         const w = row ? range(10, 18) : side > 0 ? range(5.2, 10.6) : range(8, 15)
         // Leave room for the plaza, the big store and the line overhead.
-        const plaza = !row && (side > 0 ? z < start.z - 4.3 && z + w > start.z - 24.3 : z < 71 && z + w > 22)
-        const crossing = z < sobu.z + 14 && z + w > sobu.z - 14
+        const plaza = !row && (side > 0 ? z < start.z - 4.3 && z + w > start.z - 24.3 : z < 74 && z + w > 25)
+        const crossing = z < sobu.z + 14 && z + w > sobu.z - 21
         if (!plaza && !crossing) {
           const x = (side > 0 ? 19 : 34.6) + range(.2, 3.6) + row * 23
           const northRise = side > 0 && z < 6 && z > -122
@@ -313,7 +313,7 @@ export async function buildCity(scene: Group) {
     box(hall.g, metal, 6.6, 5.2 + i * 1.9, .42, 3.7, 1.5, .24)
     sign(hall.g, index, 6.6, 5.2 + i * 1.9, .56, 3.6, .9)
   }
-  const store = building(-1, 37, 46.5, 46, 8, true, {style: 3, story: 4, depth: 22})
+  const store = building(-1, 37, 49.8, 46, 8, true, {style: 3, story: 4, depth: 22})
   const [banner, column] = storeSigns()
   face(store.g, banner, -4, store.h - 4.6, 27, 6.75, .7)
   face(store.g, column, 18.6, store.h * .53, 4.4, 17.6, .7)
@@ -331,5 +331,5 @@ export async function buildCity(scene: Group) {
   }
   await yieldPage()
   streets(scene, random(2966))
-  buildOverpass(scene)
+  await buildOverpass(scene)
 }

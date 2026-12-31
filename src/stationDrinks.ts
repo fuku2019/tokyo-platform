@@ -179,7 +179,7 @@ export function machine(parent: Group, art: ReturnType<typeof machineGraphics>, 
   slab(g,body,0,.481,.336,1.225,.819,.219,.019)
   box(g,trim,0,.892,.35,1.198,.009,.194)
   slab(g,chalk,0,1.793,.356,1.224,.139,.207,.013)
-  sheet(g,art.logo,0,1.794,.46,.895,.124)
+  sheet(g,art.logo,0,1.794,.462,.895,.124)
   for (const dir of [-1,1]) {
     box(g,trim,0,.057,dir*.284,1.225,.077,.136)
     box(g,dark,dir*.606,.975,.255,.009,1.762,.024)

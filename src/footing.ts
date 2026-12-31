@@ -1,6 +1,6 @@
 import { MathUtils, type Vector2, type Vector3 } from 'three'
 import { lowerSlope, shaftCeiling, upperSlope } from './climb'
-import { across, bridge, climb, islandAt, islands, islandSpan, localX, sobu, stairs, subway } from './layout'
+import { across, bridge, climb, hallDepth, islandAt, islands, islandSpan, localX, sobu, stairs, subway, type Side } from './layout'
 import { obstacles, upperObstacles } from './parts'
 import { transit } from './transit'
 
@@ -19,20 +19,28 @@ const soffit=(z:number)=>MathUtils.mapLinear(clamp(z,subway.north,stairs.opening
 
 // The way up, as rectangles for the middle of the body: [x, x, u, u], where u
 // is the distance from the line overhead. Neighbours overlap where one leads
-// into the next. Both sides of the line have the same plan.
+// into the next. The halls reach over the lower flights, so the stairs and the
+// upper floor are separate sets.
 const foot=climb.foot+.15
 const margin=.3
 type Plan=[number,number,number,number]
-const [east,west]=sobu.open
 const wells=islands.map(({x})=>({x,from:x+climb.arrival,to:x+climb.half+.14}))
-const plans:Plan[]=wells.flatMap(({x,from}):Plan[]=>[
+const flights:Plan[]=wells.flatMap(({x,from}):Plan[]=>[
   [x-climb.half+margin,x+climb.half-margin,sobu.lane+margin+.05,foot+.3],
-  [from-1.6,x+climb.half-margin,sobu.lane+margin+.05,sobu.side-margin],
+  [from-.9,x+climb.half-margin,sobu.lane+margin+.05,sobu.side-margin],
 ])
-plans.push([east+margin,west-margin,sobu.edge+1,sobu.lane-margin])
-wells.map(({to},i):Plan=>[to+margin,(i?wells[i-1].from:west)-margin,sobu.edge+1,sobu.side-margin])
-  .concat([[east+margin,wells[wells.length-1].from-margin,sobu.edge+1,sobu.side-margin]])
-  .forEach(plan=>plans.push(plan))
+const upper=(s:Side):Plan[]=>{
+  const {depth,west,east}=sobu.halls[s]
+  const ends=[sobu.east+margin+.35,sobu.west-margin-.35]
+  const inner=sobu.edge+1
+  // Around the openings over the stairs: beside, between and behind them.
+  const gaps=[west,...wells.flatMap(({from,to})=>[to,from]),east]
+  const plans:Plan[]=[[ends[0],ends[1],inner,sobu.lane-margin]]
+  for(let i=0;i<gaps.length;i+=2)plans.push([gaps[i+1]+margin,gaps[i]-margin,inner,depth-margin])
+  plans.push([east+margin,west-margin,sobu.side+.12+margin,depth-margin])
+  return plans
+}
+const floors={[-1]:upper(-1),1:upper(1)} as Record<Side,Plan[]>
 
 // Height of the floor on the way up. The landings lie at the head of the
 // first flight, the second one ends level with the upper platforms.
@@ -48,19 +56,22 @@ function rise(x:number,u:number){
 export const footing={
   area:'platform' as 'platform'|'below'|'bridge'|'above',
   height:0,
+  // On the upper floor rather than on the stairs that lead there.
+  upstairs:false,
   get solid(){return this.area==='platform'},
   get stairsOpen(){return !transit.future && transit.age.value===0 && transit.seconds<0},
   get bridgeOpen(){return transit.future && transit.age.value===1 && transit.seconds<0},
   restart(){
     this.area='platform'
     this.height=0
+    this.upstairs=false
   },
 
   constrain(p:Vector2,last:Vector2){
     if(this.area==='below')this.descend(p,last)
     else if(this.area==='above')this.climb(p,last)
     else this.cross(p,last)
-    this.height=this.area==='below'?slope(p.y):this.area==='above'?rise(p.x,across(p.y)):0
+    this.height=this.area==='below'?slope(p.y):this.area!=='above'?0:this.upstairs?sobu.deck:rise(p.x,across(p.y))
   },
 
   descend(p:Vector2,last:Vector2){
@@ -78,19 +89,27 @@ export const footing={
   },
 
   climb(p:Vector2,last:Vector2){
-    const side=Math.sign(last.y-sobu.z)
-    for(const {x,z,w,d} of upperObstacles)if(rise(p.x,across(p.y))===sobu.deck)push(p,x,z,w,d)
-    // Slide along the outline of whichever rectangles hold the last step.
+    const side=Math.sign(last.y-sobu.z) as Side
     const u=Math.max(0,(p.y-sobu.z)*side), from=across(last.y)
+    // The head of a flight is the only way from one level to the other.
+    const head=wells.find(w=>Math.abs(last.x-w.from)<1)
+    if(head && from>sobu.lane && from<sobu.side){
+      if(!this.upstairs)this.upstairs=last.x<head.from-margin-.05
+      else if(p.x>head.from-margin && last.x>head.from-margin-.02 &&
+        u>sobu.lane+margin+.05 && u<sobu.side-margin)this.upstairs=false
+    }
+    if(this.upstairs)for(const {x,z,w,d} of upperObstacles)push(p,x,z,w,d)
+    // Slide along the outline of whichever rectangles hold the last step.
+    const v0=Math.max(0,(p.y-sobu.z)*side)
     let nearest=Infinity, x=last.x, v=from
-    for(const [x0,x1,u0,u1] of plans){
+    for(const [x0,x1,u0,u1] of this.upstairs?floors[side]:flights){
       if(last.x<x0-.01||last.x>x1+.01||from<u0-.01||from>u1+.01)continue
-      const px=clamp(p.x,x0,x1),pu=clamp(u,u0,u1)
-      const d=(px-p.x)**2+(pu-u)**2
+      const px=clamp(p.x,x0,x1),pu=clamp(v0,u0,u1)
+      const d=(px-p.x)**2+(pu-v0)**2
       if(d<nearest){nearest=d;x=px;v=pu}
     }
     p.set(x,sobu.z+side*v)
-    if(v>foot)this.area='platform'
+    if(!this.upstairs && v>foot)this.area='platform'
   },
 
   cross(p:Vector2,last:Vector2){
@@ -114,6 +133,7 @@ export const footing={
     const u=across(p.y)
     if(u>sobu.side && u<foot && Math.abs(p.x-centre)<climb.half-margin+.15 && across(last.y)>foot-.5 && this.stairsOpen){
       this.area='above'
+      this.upstairs=false
       p.x=clamp(p.x,centre-climb.half+margin,centre+climb.half-margin)
       return
     }
@@ -127,7 +147,7 @@ export const footing={
 
   // Space available to a camera that follows the viewer up or down the stairs.
   contains({x,y,z}:Vector3){
-    if(this.area==='above')return this.overhead(x,y,across(z))
+    if(this.area==='above')return this.overhead(x,y,across(z),z<sobu.z?-1:1)
     if(z>stairs.top || y>.18)return y>.18 && y<2.96 && Math.abs(localX(x))<4.22
     if(z<=subway.north){
       return y>stairs.floor+.18 && y<stairs.floor+subway.height-.12 &&
@@ -136,14 +156,15 @@ export const footing={
     return Math.abs(localX(x))<.86 && y>slope(z)+.18 && (z>stairs.opening || y<soffit(z)-.12)
   },
 
-  overhead(x:number,y:number,u:number){
+  overhead(x:number,y:number,u:number,side:Side){
+    if(y>sobu.deck+.18){
+      return u<hallDepth(side,x)-.15 && x>sobu.east+.45 && x<sobu.west-.45 && y<11.25
+    }
     const local=Math.abs(localX(x))
     // Back on the platform, behind somebody on the lowest steps.
     if(u>climb.foot-.2 && y<2.96)return y>.18 && local<4.22
     if(u>sobu.side-.05)return local<climb.half-.1 && y>lowerSlope(u)+.18 && y<shaftCeiling(u)-.1
-    if(x<east+.15||x>west-.15||y>11.25)return false
-    if(u>sobu.lane-.02 && u<sobu.side && wells.some(({from,to})=>x>from-.1&&x<to-.2))return y>rise(x,u)+.18
-    return y>sobu.deck+.18
+    return u>sobu.lane-.02 && wells.some(({from,to})=>x>from-.1&&x<to-.2) && y>rise(x,u)+.18
   },
 
   // The wreckage continues past the platform edge.

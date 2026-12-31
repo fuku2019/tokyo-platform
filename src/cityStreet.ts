@@ -1,5 +1,5 @@
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
-import { across, edges, midline, sobu, start, type Side } from './layout'
+import { edges, midline, sobu, start, type Side } from './layout'
 import { box, label, paint, rod } from './parts'
 import { concrete, paving } from './surface'
 import { texture } from './cityAtlas'
@@ -86,7 +86,7 @@ function distribution(scene: Group, x: number, rand: Random) {
   for (let z = -108; z < 130; z += 22 + rand() * 6) {
     const h = 5.4 + rand() * 1.7
     // The circuits go underground where the line crosses overhead.
-    if (across(z) < sobu.side + 2) {
+    if (z > sobu.z - sobu.halls[-1].depth - 2 && z < sobu.z + sobu.halls[1].depth + 2) {
       last = undefined
       continue
     }

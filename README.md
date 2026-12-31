@@ -10,7 +10,7 @@ On desktop, click to start in first person. Press **V** or click the view button
 
 Both island platforms are open. In 2026, reach the other one through the subway below the tracks, or climb the stairs to platforms 5 and 6 of the Chūō-Sōbu Line, which crosses overhead, and walk down on the other side. By 2126 the subway has flooded and the stairs have collapsed, so cross on the steel plates between the platforms near the Okachimachi end. You can’t switch years on the way across.
 
-Tracks 1–6, their directions, line colors and station numbers follow the real station, as do the position of the Chūō-Sōbu Line above the middle of the lower platforms and the stairs that turn towards it. The platforms are shortened, escalators and lifts are left out, only the part of platforms 5 and 6 around the stairs is open, the subway is simplified, no trains run on tracks 5 and 6, and all shops and advertisements are fictional.
+Tracks 1–6, their directions, line colors and station numbers follow the real station, as do the position of the Chūō-Sōbu Line above the middle of the lower platforms, the halls on both sides of it and the stairs that turn towards it. The platforms are shortened, platforms 5 and 6 have only the stairs down to the other tracks, their lift and further exits are closed, the subway is simplified, no trains run on tracks 5 and 6, and all shops and advertisements are fictional.
 
 The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the mouse, then drop a self-contained `.vrm` file anywhere on the page to replace it. Dropped models stay in the browser. **R** restarts the walk with the current avatar. Reload the page to restore the default.
 

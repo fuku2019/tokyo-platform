@@ -2,8 +2,9 @@ import {
   BufferGeometry, ExtrudeGeometry, Float32BufferAttribute,
   Group, Mesh, MeshStandardMaterial, Shape, Vector3,
 } from 'three'
-import { eastEdge, islandSpan, midline, sobu, start, westEdge } from './layout'
-import { fallen, lanes } from './overpass'
+import { eastEdge, hallDepth, islandSpan, midline, sobu, start, westEdge, type Side } from './layout'
+import { fallen, torn } from './overpass'
+import { wells } from './sobuHall'
 import { box, paint, random, rod } from './parts'
 import { woodland } from './wildTrees'
 
@@ -184,11 +185,12 @@ function concreteGarden(grove: Grove, rand: Rng) {
 // Ivy along the crossing line, hanging over the platforms from its girders
 // and from the broken edges of the upper station.
 function crossingLine(grove: Grove, rand: Rng) {
-  for (const side of [-1, 1]) {
+  for (const side of [-1, 1] as Side[]) {
     for (let x = sobu.east - 14; x < sobu.west + 14; x += 1.5 + rand() * 2.3) {
       const upper = x > sobu.east && x < sobu.west
-      const well = lanes.wells.some(([a, b]) => x > a && x < b)
-      const p = new Vector3(x, upper ? sobu.deck + .1 : 7.9, sobu.z + side * (!upper ? 4.6 : well ? sobu.lane + .1 : sobu.side + .1))
+      const well = wells.some(([a, b]) => x > a && x < b)
+      const depth = !upper ? 4.6 : well || torn(x, sobu.side) ? sobu.lane + .1 : hallDepth(side, x) + .1
+      const p = new Vector3(x, upper ? sobu.deck + .1 : 7.9, sobu.z + side * depth)
       grove.cluster(p, .7 + rand() * 1.1, false, 6)
       if (rand() < .4) continue
       const tendril = [p.clone()]
@@ -203,7 +205,7 @@ function crossingLine(grove: Grove, rand: Rng) {
     }
     // Saplings have rooted on both upper platforms.
     for (let x = sobu.east + 2; x < sobu.west; x += 5 + rand() * 7) {
-      const z = side * (4.6 + rand() * 4), height = 1.6 + rand() * 2.6
+      const z = side * (4.6 + rand() * (torn(x, sobu.side) ? 4 : hallDepth(side, x) - 6)), height = 1.6 + rand() * 2.6
       if (!fallen(x, z)) grove.tree(x, sobu.deck - .05, sobu.z + z, height, true)
     }
   }

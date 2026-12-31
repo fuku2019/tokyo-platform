@@ -26,7 +26,7 @@ function tiles() {
 }
 
 // Both exits are shut for the works, so the passage only joins the platforms.
-function shutter(ja: string, en: string) {
+export function shutter(ja: string, en: string) {
   return label(1536, 1230, c => {
     rect(c, '#9da19d', 0, 0, 1536, 1230)
     for (let y = 214; y < 1230; y += 17) {

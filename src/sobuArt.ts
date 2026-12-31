@@ -64,14 +64,19 @@ export const downSign = ({tracks}: Island) => once('down/' + tracks[1].number, (
   })
 }, .85))
 
-export const trackBoard = (number: Upper) => once('board/' + number, () => label(1536, 430, c => {
-  rect(c, '#23282a', 0, 0, 1536, 430)
-  rect(c, yellow, 1150, 40, 40, 350)
-  txt(c, String(number), 1360, 226, 350, white)
-  txt(c, towards[number].long + ' 方面', 584, 126, number === 5 ? 88 : 94, white)
-  txt(c, towards[number].en, 584, 232, 60, white)
-  txt(c, '総武線  Sōbu Line', 584, 336, 66, yellow)
-}, .7))
+// Number, bar in the colour of the line and destination, white on grey.
+export const trackBoard = (number: Upper) => once('board/' + number, () => label(1536, 470, c => {
+  rect(c, '#3b4448', 0, 0, 1536, 470)
+  rect(c, '#2a3135', 0, 0, 1536, 74)
+  txt(c, '秋葉原  Akihabara', 250, 40, 38, '#d9ddd9')
+  txt(c, String(number), 170, 280, 330, white)
+  rect(c, yellow, 316, 112, 38, 320)
+  txt(c, towards[number].ja + ' 方面', 880, 172, number === 5 ? 118 : 134, white)
+  txt(c, towards[number].en, 880, 290, 62, white)
+  txt(c, '総武線  Sōbu Line', 760, 384, 58, yellow)
+  rect(c, white, 1340, 330, 140, 104, 10)
+  txt(c, '3F', 1410, 386, 74, ink)
+}, .75))
 
 export const upperDepartures = (number: Upper) => once('led/' + number, () => label(1536, 428, c => {
   rect(c, '#12171a', 0, 0, 1536, 428)
@@ -131,22 +136,243 @@ export const upperName = (number: Upper, north: boolean) => once('name/' + numbe
   return board
 })
 
-export const barrierSign = () => once('barrier', () => label(1024, 512, c => {
-  rect(c, '#f7f6ef', 0, 0, 1024, 512)
-  for (const y of [0, 452]) {
-    rect(c, '#ffc400', 0, y, 1024, 60)
-    c.fillStyle = '#1b1b18'
-    for (let i = -1; i < 18; i++) {
-      c.beginPath()
-      c.moveTo(i * 64, y + 60)
-      c.lineTo(i * 64 + 32, y + 60)
-      c.lineTo(i * 64 + 64, y)
-      c.lineTo(i * 64 + 32, y)
-      c.fill()
+// Arrow on a guide board: straight ahead, down, or back the way one came.
+function arrow(c: Page, x: number, y: number, s: number, way: 'on' | 'back') {
+  c.strokeStyle = c.fillStyle = ink
+  c.lineWidth = s * .15
+  c.beginPath()
+  if (way === 'on') {
+    c.moveTo(x, y + s * .42)
+    c.lineTo(x, y - s * .2)
+    c.stroke()
+    c.beginPath()
+    c.moveTo(x, y - s * .46)
+    c.lineTo(x + s * .34, y - s * .06)
+    c.lineTo(x - s * .34, y - s * .06)
+  } else {
+    c.moveTo(x + s * .26, y + s * .42)
+    c.lineTo(x + s * .26, y - s * .06)
+    c.arc(x, y - s * .06, s * .26, 0, Math.PI, true)
+    c.lineTo(x - s * .26, y + s * .1)
+    c.stroke()
+    c.beginPath()
+    c.moveTo(x - s * .26, y + s * .42)
+    c.lineTo(x + s * .02, y + s * .06)
+    c.lineTo(x - s * .54, y + s * .06)
+  }
+  c.fill()
+}
+
+// Long boards hung across the platforms: ways out on yellow, changes on white.
+export const guideBoard = ({tracks}: Island, way: 'on' | 'back') => once(`guide/${tracks[1].number}/${way}`, () => label(2048, 208, c => {
+  rect(c, '#f4b51a', 0, 0, 1010, 208)
+  rect(c, '#f7f8f2', 1010, 0, 1038, 208)
+  arrow(c, 84, 104, 150, way)
+  for (const [i, [ja, en]] of [['電気街口', 'Electric Town Gate'], ['中央改札', 'Central Gate'], ['昭和通り口', 'Shōwa-dōri Gate']].entries()) {
+    const x = 304 + i * 284
+    txt(c, ja, x, 72, i === 2 ? 50 : 58, ink, 800)
+    txt(c, en, x, 128, 27)
+    rect(c, ink, x - 34, 150, 68, 44, 6)
+    txt(c, '1F', x, 174, 34, '#f4b51a')
+    if (i) rect(c, '#8a6510', x - 144, 40, 3, 130)
+  }
+  arrow(c, 1092, 104, 150, way)
+  const pair = [tracks[1], tracks[-1]].sort((a, b) => a.number - b.number)
+  pair.forEach(({number, line}, i) => {
+    const x = 1190 + i * 430
+    txt(c, String(number), x + 36, 96, 142, ink, 800)
+    rect(c, lines[line].color, x + 84, 24, 20, 146)
+    badge(c, line, lines[line].no, x + 160, 66, 78)
+    txt(c, lines[line].ja, x + 306, 66, lines[line].ja.length > 4 ? 40 : 50, ink, 800)
+    txt(c, bound[number].ja.split('・').slice(0, 2).join('・') + '方面', x + 262, 138, 36)
+    txt(c, lines[line].en, x + 262, 178, 22)
+  })
+  rect(c, ink, 1966, 122, 62, 56, 6)
+  txt(c, '2F', 1997, 152, 38, white)
+}, .9))
+
+// Doorways of the toilets, with a figure on the coloured surround.
+export const restroom = (women: boolean) => once('restroom/' + women, () => label(768, 896, c => {
+  rect(c, women ? '#c4212d' : '#1c56a8', 0, 0, 768, 896)
+  const light = c.createLinearGradient(0, 150, 0, 896)
+  light.addColorStop(0, '#fff3d0')
+  light.addColorStop(.55, '#e2cfa4')
+  light.addColorStop(1, '#8f8069')
+  c.fillStyle = light
+  c.fillRect(300, 130, 420, 766)
+  // The passage turns behind a tiled screen.
+  rect(c, '#efe6cd', 300, 130, 268, 690)
+  for (let y = 130; y < 820; y += 46) rect(c, '#cfc3a4', 300, y, 268, 3)
+  for (let x = 300; x < 568; x += 46) rect(c, '#cfc3a4', x, 130, 3, 690)
+  rect(c, '#7c6e58', 568, 130, 5, 766)
+  rect(c, '#6b604f', 300, 820, 420, 76)
+  rect(c, women ? '#d9727a' : '#6b93cc', 300, 470, 268, 46)
+  c.strokeStyle = '#d3d6d2'
+  c.lineWidth = 14
+  c.strokeRect(300, 130, 420, 780)
+  c.fillStyle = white
+  c.beginPath()
+  c.arc(150, 236, 40, 0, 7)
+  c.fill()
+  c.beginPath()
+  if (women) {
+    c.moveTo(118, 290)
+    c.lineTo(182, 290)
+    c.lineTo(232, 470)
+    c.lineTo(68, 470)
+  } else c.roundRect(96, 288, 108, 176, 26)
+  c.fill()
+  for (const x of [122, 156]) rect(c, white, x, 440, 24, 160, 8)
+  txt(c, women ? '女子' : '男子', 150, 680, 78, white, 800)
+  txt(c, women ? 'Women' : 'Men', 150, 748, 50, white)
+}, .55))
+
+export const restroomSign = (way: 'on' | 'back') => once('restroom sign/' + way, () => label(1024, 300, c => {
+  rect(c, '#f7f8f2', 0, 0, 1024, 300)
+  arrow(c, 126, 150, 200, way)
+  txt(c, '化粧室', 474, 122, 132, ink, 800)
+  txt(c, 'Restrooms', 474, 230, 62)
+  for (const [x, color] of [[784, '#1c56a8'], [910, '#c4212d']] as const) {
+    c.fillStyle = color
+    c.beginPath()
+    c.arc(x, 72, 27, 0, 7)
+    c.fill()
+    rect(c, color, x - 34, 106, 68, 92, 14)
+    for (const d of [-21, 5]) rect(c, color, x + d, 190, 16, 80, 5)
+  }
+}, .8))
+
+// Painted boards of the back walls, with a dark skirting.
+export const siding = () => once('sobu/siding', () => {
+  const m = label(1024, 640, c => {
+    rect(c, '#d7d6cc', 0, 0, 1024, 640)
+    for (let x = 0; x < 1024; x += 32) {
+      rect(c, '#e4e3da', x, 0, 9, 640)
+      rect(c, '#aeada3', x + 26, 0, 6, 640)
+    }
+    const grime = c.createLinearGradient(0, 400, 0, 640)
+    grime.addColorStop(0, '#8a806c00')
+    grime.addColorStop(1, '#8a806c78')
+    c.fillStyle = grime
+    c.fillRect(0, 400, 1024, 240)
+    rect(c, '#5f605b', 0, 612, 1024, 28)
+    for (const x of [212, 640, 901]) rect(c, '#8f7f6630', x, 0, 13, 300)
+  })
+  m.roughness = .6
+  return m
+})
+
+export const milkStand = () => once('sobu/milk', () => label(2048, 512, c => {
+  rect(c, '#f4f2e6', 0, 0, 2048, 512)
+  rect(c, '#1d5b9c', 0, 0, 2048, 74)
+  rect(c, '#1d5b9c', 0, 438, 2048, 74)
+  txt(c, '牛乳とパンの店', 540, 192, 134, '#1d5b9c', 800)
+  txt(c, 'ましろ屋', 1530, 262, 240, '#c42f22', 800)
+  txt(c, 'MILK STAND  MASHIRO-YA', 540, 330, 66, '#3a3a36')
+  txt(c, 'びん牛乳  あんパン  コーヒー牛乳  フルーツ牛乳', 1024, 477, 48, white)
+}, .8))
+
+export const shelves = () => once('sobu/shelves', () => label(1024, 512, c => {
+  rect(c, '#6d5b43', 0, 0, 1024, 512)
+  const tints = ['#f6f4ea', '#c98f57', '#f2d6a2', '#f3b7b4', '#dfe9d2', '#8e5a36']
+  for (let row = 0; row < 4; row++) {
+    const y = 14 + row * 126
+    rect(c, '#fbf3da', 0, y, 1024, 108)
+    rect(c, '#b19a72', 0, y + 108, 1024, 12)
+    for (let i = 0; i < 38; i++) {
+      const x = 10 + i * 26.6, tint = tints[(row * 7 + (i >> 2) * 5) % 6]
+      if (row < 2) {
+        rect(c, tint, x, y + 38, 20, 70, 5)
+        rect(c, tint, x + 5, y + 18, 10, 24, 3)
+        rect(c, '#2e5fa8', x + 3, y + 13, 14, 9, 3)
+      } else rect(c, tint, x, y + 46 + (i % 3) * 9, 23, 62 - (i % 3) * 9, 8)
     }
   }
-  txt(c, 'ホーム改良工事中', 512, 146, 104, ink, 800)
-  txt(c, 'この先は立ち入りできません', 512, 256, 58)
-  txt(c, 'Platform improvement works', 512, 330, 50, '#3a3a36')
-  txt(c, 'NO ENTRY', 512, 400, 64, '#c22a1c', 800)
+}, .75))
+
+export const shopTitle = () => once('sobu/shop title', () => label(2048, 172, c => {
+  rect(c, '#f5f2e4', 0, 0, 2048, 172)
+  txt(c, '売店', 216, 92, 138, '#2c4b3b', 800)
+  txt(c, 'おにぎり・お茶・新聞・電池', 1000, 64, 74, '#a3301f', 800)
+  txt(c, 'STATION SHOP', 1000, 134, 46, '#3a3a36')
+  txt(c, '7:00 – 22:30', 1772, 92, 72, '#3a3a36')
+}, .85))
+
+export const shopShelves = () => once('sobu/shop', () => label(2048, 700, c => {
+  const light = c.createLinearGradient(0, 0, 0, 700)
+  light.addColorStop(0, '#f3ecd2')
+  light.addColorStop(1, '#a3957a')
+  c.fillStyle = light
+  c.fillRect(0, 0, 2048, 700)
+  const tints = ['#b8443a', '#3a6b9c', '#d9b444', '#4d8a5e', '#e2decf', '#725389', '#cf8240', '#8c5b3b']
+  let n = 7
+  const next = () => (n = (n * 1103 + 377) % 65521) / 65521
+  for (let row = 0; row < 5; row++) {
+    const y = 128 + row * 132
+    rect(c, '#5d5340', 0, y - 118, 2048, 20)
+    // Goods stand in groups of the same kind.
+    for (let x = 14; x < 2030;) {
+      const w = 16 + next() * 22, h = 44 + next() * 44, tint = tints[Math.floor(next() * 8)]
+      const second = tints[Math.floor(next() * 8)], count = 3 + Math.floor(next() * 4), round = next() < .4 ? 7 : 2
+      for (let i = 0; i < count && x < 2030; i++, x += w + 3) {
+        rect(c, tint, x, y - h, w, h, round)
+        rect(c, second, x, y - h * .62, w, h * .22)
+        rect(c, '#ffffff50', x + 2, y - h + 4, 3, h - 8)
+      }
+      x += 6
+    }
+    rect(c, '#c9bb97', 0, y, 2048, 13)
+    for (let x = 30; x < 2040; x += 96) rect(c, '#fffdf0', x, y + 1, 44, 11)
+  }
+}, .6))
+
+export const lockers = () => once('sobu/lockers', () => label(1024, 640, c => {
+  rect(c, '#5d6668', 0, 0, 1024, 640)
+  for (let x = 0; x < 8; x++) for (let y = 0; y < 5; y++) {
+    if (y === 4 && x % 2) continue
+    const w = y === 4 ? 248 : 120
+    rect(c, '#e0a93a', x * 128 + 4, y * 124 + 6, w, 114, 4)
+    rect(c, '#8b6a22', x * 128 + 12, y * 124 + 102, w - 16, 5)
+    rect(c, '#30363a', x * 128 + w - 30, y * 124 + 44, 20, 38, 4)
+    txt(c, String(x * 5 + y + 1).padStart(2, '0'), x * 128 + 36, y * 124 + 32, 26, '#33280d')
+  }
 }, .05))
+
+export const liftDoors = () => once('sobu/lift', () => label(512, 768, c => {
+  rect(c, '#c2c7c5', 0, 0, 512, 768)
+  rect(c, '#2d6fb7', 0, 0, 512, 120)
+  txt(c, 'エレベーター', 256, 46, 58, white, 800)
+  txt(c, 'Elevator   3F – 1F', 256, 94, 32, white)
+  rect(c, '#7d8583', 66, 140, 380, 628)
+  for (const x of [72, 259]) {
+    rect(c, '#d3d8d6', x, 146, 181, 622)
+    rect(c, '#48575e', x + 40, 206, 101, 400, 10)
+    rect(c, '#8fa9b3', x + 48, 214, 30, 384, 8)
+  }
+  rect(c, '#e8e8e0', 464, 400, 32, 96, 6)
+  rect(c, '#f2b43c', 473, 414, 14, 14, 7)
+}, .22))
+
+export const clockFace = () => once('sobu/clock', () => label(384, 384, c => {
+  rect(c, '#f6f6ee', 0, 0, 384, 384)
+  c.translate(192, 192)
+  for (let i = 0; i < 60; i++) {
+    c.save()
+    c.rotate(i * Math.PI / 30)
+    rect(c, '#1b1d1e', -3, -176, i % 5 ? 5 : 11, i % 5 ? 14 : 34)
+    c.restore()
+  }
+  for (const [turn, length, width] of [[(17.4 % 12) / 12, 98, 18], [24 / 60, 148, 12]]) {
+    c.save()
+    c.rotate(turn * 2 * Math.PI)
+    rect(c, '#1b1d1e', -width / 2, -length, width, length + 26)
+    c.restore()
+  }
+}, .7))
+
+export const endSign = () => once('sobu/end', () => label(512, 256, c => {
+  rect(c, '#f1efe4', 0, 0, 512, 256)
+  rect(c, '#b42e17', 6, 6, 500, 156)
+  txt(c, '立入禁止', 256, 88, 104, white, 800)
+  txt(c, 'NO ENTRY', 256, 212, 54, '#252525')
+}))
