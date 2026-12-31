@@ -3,7 +3,12 @@ import {
   PlaneGeometry, Shape, ShapeGeometry,
 } from 'three'
 import { trackX, wreckFront } from './layout'
-import { box, label, paint, random, rod, slab, sunken } from './parts'
+import {
+  bays, bodyEnd, cabEnd, consists, cooling, crease, crewDoor, crewWindow, crown, doorway, facePlate, faces,
+  front as nosePlane, gutter, half, header, hood, leafPane, lean, rise, roofline, shoulder, sill, wide,
+  windowBezel, windowRim, type Cab, type Pane,
+} from './carbody'
+import { box, label, paint, panel, random, rod, slab, sunken } from './parts'
 import { group, sheet, txt } from './stationArt'
 
 const scale = paint(0x5d3426, .83, .2)
@@ -13,6 +18,7 @@ const seam = paint(0x231f1d, .83, .2)
 const chalk = paint(0xb4a286, .83, .2)
 const steel = paint(0x877864, .65, .38)
 const seat = paint(0x5e453b, .91, 0)
+const frame = paint(0xa39a86, .6, .35)
 const broken = new MeshStandardMaterial({
   color: 0x48615a, roughness: .23, metalness: .32, side: DoubleSide,
   transparent: true, opacity: .67, depthWrite: false, forceSinglePass: true,
@@ -23,10 +29,14 @@ const skin = new MeshStandardMaterial({
 
 type Dice = () => number
 
+// Bare steel, or the yellow-green film that covers the doors and the wall
+// above them. The film has come off in dots along its edges.
+const tones = {steel: new Color(0xc3c7bc), green: new Color(0x8ed52c), roof: new Color(0xb5b8ab)}
+
 // Roll the roof over the ribs. On the side sheets, corrosion spreads in
 // vertical runs beneath failed seams. Areas eaten through are real holes.
 function plate(g: Group, dice: Dice, x: number, y: number, z: number,
-  w: number, h: number, damage: number, roof = false) {
+  w: number, h: number, damage: number, tone: keyof typeof tones = 'steel', curve?: [number, number][]) {
   const nx = Math.max(3, Math.ceil(w * 10)), ny = Math.max(3, Math.ceil(h * 12))
   const geo = new PlaneGeometry(w, h, nx, ny)
   const pos = geo.attributes.position
@@ -49,13 +59,13 @@ function plate(g: Group, dice: Dice, x: number, y: number, z: number,
     const border = u === 0 || v === 0 || u === nx || v === ny
     if (border) oxide += dice() * .24
     erosion[i] = oxide
-    const depth = roof ? .206 * (1 - (px / 1.42) ** 6) : 0
+    const depth = curve ? rise(curve, px) - curve[0][1] : 0
     const curl = Math.min(.13, .013 + oxide ** 4 * .05)
     const jitter = border ? .009 : .051
     pos.setXYZ(i, px + (dice() - .5) * jitter, py + (dice() - .5) * jitter,
       depth + (dice() - .52) * curl)
-    const stripe = !roof && (Math.abs(y + py - .445) < .13 || Math.abs(y + py - 2.323) < .039)
-    col.set(stripe ? 0xe78728 : roof ? 0xb5b8ab : 0xede6c9)
+    col.copy(tones[tone])
+    if (tone === 'green' && w / 2 - Math.abs(px) < .11 && dice() < .55) col.copy(tones.steel)
     col.lerp(rust.color, Math.min(1, oxide ** 2.2 * 1.29))
     col.lerp(iron.color, Math.min(1, Math.max(0, oxide - .71) * 2.25))
     col.multiplyScalar(.74 + dice() * .36).toArray(rgb, i * 3)
@@ -71,8 +81,17 @@ function plate(g: Group, dice: Dice, x: number, y: number, z: number,
   geo.computeVertexNormals()
   const m = new Mesh(geo, skin)
   m.position.set(x, y, z)
-  if (roof) m.rotation.x = -Math.PI / 2
+  if (curve) m.rotation.x = -Math.PI / 2
   g.add(m)
+  return m
+}
+
+// A plate between two heights on the side of a car, following its slope
+function flank(side: Group, dice: Dice, x: number, w: number, low: number, high: number, damage: number,
+  tone: keyof typeof tones = 'steel') {
+  const tall = high - low, run = lean(high) - lean(low)
+  const m = plate(side, dice, x, (low + high) / 2, (lean(low) + lean(high)) / 2, w, Math.hypot(tall, run), damage, tone)
+  m.rotation.x = Math.atan2(run, tall)
   return m
 }
 
@@ -100,8 +119,8 @@ function shards(g: Group, dice: Dice, x: number, y: number, z: number,
 
 function underframe(g: Group, dice: Dice, car: number) {
   for (const side of [-1, 1]) {
-    box(g, iron, side * 1.31, -.115, 0, .148, .229, 19.45)
-    box(g, scale, side * 1.407, -.049, 0, .056, .074, 19.5)
+    box(g, iron, side * 1.31, -.135, 0, .148, .2, 19.45)
+    box(g, scale, side * 1.385, -.13, 0, .05, .074, 19.4)
     rod(g, seam, side * .937, -.202, -9.6, side * .937, -.202, 9.6, .053)
   }
   for (let i = -9; i <= 9; i++) {
@@ -133,46 +152,71 @@ function underframe(g: Group, dice: Dice, car: number) {
   }
 }
 
+const inset = roofline.map(([x, y]): [number, number] => [x * .985, y - .035])
+
 function roof(g: Group, dice: Dice, car: number) {
+  const north = car ? bodyEnd : cabEnd
   for (let i = -9; i <= 9; i++) {
     const fallen = car === 2 && i < -1
     if (fallen && dice() < .47) continue
-    const support = group(g, 0, fallen ? .22 + dice() * .74 : 2.38, i)
+    const support = group(g, 0, fallen ? .22 + dice() * .74 : gutter, i)
     if (fallen) support.rotation.z = dice() * .48 - .24
-    for (const d of [-1, 1]) {
-      rod(support, scale, d * 1.411, 0, 0, d * 1.135, .145, 0, .044, 6)
-      rod(support, iron, d * 1.135, .145, 0, d * .758, .201, 0, .042, 6)
+    for (const d of [-1, 1]) for (const [a, b] of [[0, 2], [2, 3], [3, 5]]) {
+      const [x1, y1] = inset[a], [x2, y2] = inset[b]
+      rod(support, a ? iron : scale, d * x1, y1 - gutter, 0, d * x2, y2 - gutter, 0, .036, 6)
     }
-    box(support, scale, 0, .202, 0, 1.558, .073, .078)
   }
   for (const d of [-1, 1]) {
-    if (car < 2) box(g, iron, d * .792, 2.526, 0, .085, .108, 19.5)
-    rod(g, rust, d * 1.383, 2.381, car < 2 ? -9.7 : -.94, d * 1.383, 2.381, 9.732, .045)
+    if (car < 2) box(g, iron, d * .7, rise(inset, .7) - .05, (north - bodyEnd) / 2, .085, .08, north + bodyEnd - .1)
+    const south = car < 2 ? -bodyEnd + .05 : -.94
+    rod(g, rust, d * 1.435, gutter - .005, south, d * 1.435, gutter - .005, north - .02, .022)
   }
   for (let i = -6; i <= 6; i++) {
     if (car === 2 && i < 0) continue
     if ((car > 0 || i < 0) && dice() < .23 + .146 * car) continue
-    plate(g, dice, 0, 2.412, i * 1.5, 2.844, 1.498, .45 + .2 * car, true)
+    const length = i === 6 ? north - 8.25 : 1.498
+    plate(g, dice, 0, gutter, i === 6 ? (north + 8.25) / 2 : i * 1.5, 2.88, length, .45 + .2 * car, 'roof', roofline)
   }
-  if (car === 2) return
-  const vents = group(g, 0, 2.582, 0)
-  box(vents, iron, 0, .044, 0, 1.794, .123, 4.364)
-  for (let i = -13; i <= 13; i++) {
+  if (car === 2) return pantograph(g)
+  // The air conditioner has lost most of its hood. Its fins show below.
+  const {u, length} = cooling, base = hood[0][1]
+  box(g, iron, 0, base + .06, u, 1.88, .16, length)
+  for (let i = -12; i <= 12; i++) {
     if (dice() > .79) continue
-    box(vents, scale, 0, .158, i * .155, 1.822, .128, .046, dice() * .46)
+    box(g, scale, 0, base + .24, u + i * .155, 1.72, .22, .046, dice() * .3)
   }
-  if (car === 1) {
-    box(g, seam, 0, 2.648, 5.34, 1.657, .092, 1.917)
-    for (const d of [-1, 1]) {
-      rod(g, iron, d * .246, 2.699, 5, d * .246, 3.06, 6.242, .041)
-      rod(g, rust, d * .246, 3.06, 6.242, .426 + d * .246, 2.89, 5.088, .034)
+  for (const k of [-1, 0, 1]) {
+    if (dice() < .2 + .3 * car) continue
+    plate(g, dice, 0, base, u + k * length / 3, 1.95, length / 3, .6 + .2 * car, 'roof', hood)
+  }
+  for (const k of [-1, 1]) for (const s of [-1, 1]) {
+    const z = u + k * length / 2
+    for (let i = 1; i < hood.length; i++) {
+      const [x1, y1] = hood[i - 1], [x2, y2] = hood[i]
+      rod(g, iron, s * x1, y1, z, s * x2, y2, z, .022, 5)
     }
-    rod(g, seam, -.271, 2.967, 5.04, 1.215, 2.785, 5.091, .034)
   }
 }
 
+// Car 9 carried the pantograph at its southern end. It came down with the
+// roof and lies folded across the ribs that still stand.
+function pantograph(g: Group) {
+  const wreckage = group(g, .18, crown + .06, .55)
+  wreckage.rotation.set(.12, .34, -.07)
+  for (const s of [-1, 1]) {
+    box(wreckage, seam, s * .52, 0, 0, .07, .07, 1.1)
+    box(wreckage, seam, 0, 0, s * .42, 1.1, .06, .07)
+    rod(wreckage, chalk, s * .52, -.12, s * .42, s * .52, 0, s * .42, .055, 8)
+    rod(wreckage, rust, s * .05, .21, 1.05, s * .24, .12, -.2, .026, 6)
+    rod(wreckage, iron, s * .55, .16, -.32, s * .9, -.02, -.3, .015, 5)
+  }
+  rod(wreckage, iron, 0, .05, -.38, 0, .2, 1.05, .045, 8)
+  for (const k of [-1, 1]) box(wreckage, seam, 0, .16, -.2 + k * .15, 1.12, .03, .05, 0, k * .05)
+}
+
+// The seats behind a wide window, and what is left of its frame
 function passengerBay(g: Group, dice: Dice, x: number, collapse: boolean, damage: number) {
-  const upper = collapse ? .94 : 2.34
+  const upper = collapse ? .94 : 2.24
   // Seat pans survive long after the cloth and stuffing have gone.
   for (let i = -3; i <= 3; i++) {
     const cx = x + i * .439
@@ -186,34 +230,35 @@ function passengerBay(g: Group, dice: Dice, x: number, collapse: boolean, damage
     if (i % 2 === 0 && !torn) box(g, iron, cx, .174, -.49, .054, .351, .044)
   }
   box(g, iron, x, .321, -.387, 3.201, .116, .203)
-  box(g, scale, x, .692, 0, 3.11, .068, .077)
+  box(g, scale, x, .72, -.036, 3.11, .068, .077)
   for (const d of [-1, 1]) {
     const post = x + d * 1.487
     rod(g, steel, post, .323, -.571, post + (dice() - .5) * .182, upper, -.556, .023)
-    box(g, iron, post, upper / 2, 0, .058, upper, .071)
+    box(g, iron, post, upper / 2, -.115, .058, upper, .071)
   }
   if (collapse) return
-  box(g, seam, x, 1.886, 0, 3.039, .061, .067)
+  casing(g, x, wide)
   if (dice() > .19) {
-    box(g, iron, x, 1.288, 0, .043, 1.149, .044, 0, 0, (dice() - .5) * .076)
-    for (const d of [-1, 1]) {
-      shards(g, dice, x + d * .746, 1.289, .003, 1.46, 1.149, dice() * .79)
-    }
+    // Two panes, the left one narrower
+    const {low, high, w} = wide, y = (low + high) / 2
+    box(g, iron, x - .29, y, 0, .05, high - low, .044, 0, 0, (dice() - .5) * .06)
+    shards(g, dice, x - .665, y, -.012, w / 2 - .31, high - low, dice() * .79)
+    shards(g, dice, x + .375, y, -.012, w / 2 + .27, high - low, dice() * .79)
   }
   if (dice() > .4) {
     const sag = dice() ** 3 * .43
     rod(g, steel, x - 1.51, 1.016, .026, x + 1.51, 1.016 - sag, .026, .013)
   }
   // A few brittle straps still hang from the overhead grab rail.
-  rod(g, scale, x - 1.63, 2.233, -.69, x + 1.63, 2.233, -.69, .027)
+  rod(g, scale, x - 1.6, 1.98, -.69, x + 1.6, 1.98, -.69, .02)
   for (const d of [-1, 1]) {
-    rod(g, iron, x + d * 1.51, 2.225, -.69, x + d * 1.51, 2.392, -.048, .023)
+    rod(g, iron, x + d * 1.51, 1.98, -.69, x + d * 1.51, 2.2, -.09, .02)
   }
   for (let j = -3; j <= 3; j++) {
     if (dice() > .61) continue
     const px = x + j * .416
-    const base = 1.845 + .095 * dice()
-    box(g, chalk, px, (base + 2.24) * .5, -.69, .024, 2.24 - base, .012)
+    const base = 1.7 + .095 * dice()
+    box(g, chalk, px, (base + 1.98) * .5, -.69, .024, 1.98 - base, .012)
     if (dice() > .71) continue
     for (const s of [-1, 1]) {
       rod(g, steel, px, base, -.69, px + .065 * s, base - .109, -.69, .012, 5)
@@ -222,160 +267,249 @@ function passengerBay(g: Group, dice: Dice, x: number, collapse: boolean, damage
   }
 }
 
+// The rounded steel frame of a window, over the rusted lining of its opening
+function casing(g: Group, x: number, pane: Pane) {
+  const {w, low, high} = pane, y = (low + high) / 2
+  const bezel = new Mesh(windowBezel(pane), frame)
+  bezel.position.set(x, y, .03)
+  const rim = new Mesh(windowRim(pane), frame)
+  rim.position.set(x, y, .03)
+  g.add(bezel, rim)
+  for (const y of [low, high]) box(g, seam, x, y, -.012, w + .05, .05, .06)
+  for (const d of [-1, 1]) box(g, seam, x + d * w / 2, (low + high) / 2, -.012, .05, high - low, .06)
+}
+
 function doorPair(g: Group, dice: Dice, x: number, collapse: boolean, damage: number) {
+  const {w, h, leaf: width} = doorway
+  const {low, high, w: glazed} = leafPane
   for (const d of [-1, 1]) {
-    box(g, scale, x + d * .686, 1.024, 0, .054, 2.043, .079)
-    if (collapse || dice() < damage * .66) continue
+    for (const [a, b] of [[.02, crease], [crease, h]]) {
+      const post = box(g, scale, x + d * (w / 2 - .025), (a + b) / 2, (lean(a) + lean(b)) / 2 - .03, .05, b - a, .079)
+      post.rotation.x = Math.atan2(lean(b) - lean(a), b - a)
+    }
+    if (collapse || dice() < damage * .5) continue
     const stuck = dice()
     const jam = stuck < .31 ? .463 : stuck < .48 ? .166 : 0
-    const leaf = group(g, x + d * (.33 + jam), .016, jam ? -.078 : .012)
+    const leaf = group(g, x + d * (.335 + jam), .016, jam ? -.12 : -.045)
     if (stuck > .66 && damage > .37) {
       leaf.rotation.x = -.14 - .39 * dice()
       leaf.rotation.z = d * .027
     }
-    plate(leaf, dice, 0, .424, 0, .638, .808, damage)
-    plate(leaf, dice, 0, 1.899, 0, .638, .189, damage)
+    flank(leaf, dice, 0, width, 0, crease, damage, 'green')
+    plate(leaf, dice, 0, (crease + low) / 2, 0, width, low - crease, damage, 'green')
+    plate(leaf, dice, 0, (high + h) / 2 - .01, 0, width, h - high - .02, damage, 'green')
+    const strip = (width - glazed) / 2
     for (const dir of [-1, 1]) {
-      const dx = dir * .268
-      box(leaf, dir === d ? scale : iron, dx, 1.01, 0, .099, 2.008, .048)
-      box(leaf, seam, dir * .315, 1.01, .018, .017, 2.008, .039)
+      plate(leaf, dice, dir * (glazed + strip) / 2, (low + high) / 2, 0, strip, high - low, damage, 'green')
+      box(leaf, seam, dir * (width / 2 - .008), (crease + h) / 2, -.024, .017, h - crease, .039)
+      box(leaf, seam, dir * glazed / 2, (low + high) / 2, -.004, .022, high - low, .05)
     }
-    for (const h of [.822, 1.81]) box(leaf, seam, 0, h, .006, .447, .057, .065)
-    shards(leaf, dice, 0, 1.31, .007, .446, .983, .27 + dice() * .48)
-    box(leaf, steel, d * .28, .898, .039, .023, .138, .012)
-    box(leaf, iron, 0, .036, 0, .628, .061, .042)
+    for (const y of [low, high]) box(leaf, seam, 0, y, -.004, glazed, .03, .05)
+    shards(leaf, dice, 0, (low + high) / 2, -.004, glazed, high - low, .27 + dice() * .48)
+    box(leaf, steel, -d * .26, .15, lean(.15) + .008, .023, .1, .012)
+    box(leaf, iron, 0, .036, lean(.03) - .03, width - .02, .061, .042)
   }
-  box(g, iron, x, 2.045, 0, 1.442, .065, .09)
-  box(g, steel, x, .011, .019, 1.418, .037, .116)
-  if (!collapse) plate(g, dice, x, 2.214, .043, 1.334, .321, damage)
+  box(g, iron, x, header, -.04, w - .02, .05, .07)
+  box(g, steel, x, sill / 2, lean(sill / 2) - .01, w, .12, .05)
+  if (!collapse) flank(g, dice, x, w, header + .01, gutter, damage, 'green')
+}
+
+// The steel around one window, up to the doors on either side. Panels below
+// the glass follow the taper of the body.
+function wall(side: Group, dice: Dice, a: number, b: number, x: number, pane: Pane | null, wear: number, lost: boolean) {
+  const mid = (a + b) / 2, w = b - a
+  flank(side, dice, mid, w, sill, crease, wear)
+  if (lost) return
+  if (pane) {
+    const {low, high} = pane
+    if (low - crease > .3) plate(side, dice, mid, (crease + low) / 2, 0, w, low - crease, wear)
+    else plate(side, dice, mid, (crease + low) / 2, 0, w, low - crease, wear * .6)
+    plate(side, dice, mid, (high + header) / 2, 0, w, header - high, wear * .7)
+    for (const [l, r] of [[a, x - pane.w / 2], [x + pane.w / 2, b]]) {
+      if (r - l > .04) plate(side, dice, (l + r) / 2, (low + high) / 2, 0, r - l, high - low, wear)
+    }
+  } else plate(side, dice, mid, (crease + header) / 2, 0, w, header - crease, wear)
+  flank(side, dice, mid, w, header, gutter, wear)
 }
 
 function sides(g: Group, dice: Dice, car: number) {
   const wear = [.35, .59, .85][car]
+  const cab: Cab = car === 0 ? 1 : 0
+  const {doors, windows} = bays(cab)
+  const north = cab ? cabEnd : bodyEnd
   for (const d of [-1, 1]) {
-    const side = group(g, d * 1.421, 0, 0, d * Math.PI / 2)
-    for (const x of [-5, 0, 5]) {
-      const lost = car === 2 && x * d > 0
-      passengerBay(side, dice, x, lost, wear)
-      plate(side, dice, x, .338, .042, 3.596, .663, wear)
-      if (!lost) {
-        plate(side, dice, x, 2.136, .042, 3.592, .467, wear)
-        for (const s of [-1, 1]) {
-          plate(side, dice, x + s * 1.642, 1.294, .041, .287, 1.211, wear)
-        }
+    // Positions along the car count northwards, the plates from the viewer's left.
+    const side = group(g, d * half, 0, 0, d * Math.PI / 2)
+    const between = (a: number, b: number, u: number, pane: Pane | null, lost = false) =>
+      wall(side, dice, Math.min(-d * a, -d * b), Math.max(-d * a, -d * b), -d * u, pane, wear, lost)
+    const lost = (u: number) => car === 2 && u < 0
+    const jambs = [-bodyEnd, ...doors.flatMap(u => [u - doorway.w / 2, u + doorway.w / 2]), north]
+    for (const {u, pane} of windows) {
+      const i = jambs.findIndex(x => x > u)
+      const gone = lost(u)
+      between(jambs[i - 1], jambs[i], u, pane, gone)
+      const x = -d * u
+      if (pane === wide) passengerBay(side, dice, x, gone, wear)
+      else if (!gone) {
+        casing(side, x, pane)
+        shards(side, dice, x, (pane.low + pane.high) / 2, -.012, pane.w, pane.high - pane.low, .23)
+      }
+      // Uprights behind the plates, on both sides of the window
+      for (const k of [-1, 1]) {
+        const h = gone ? .474 + .893 * dice() : gutter - .02
+        box(side, scale, x + k * (pane.w / 2 + .12), h / 2, -.12, .055, h, .07, gone ? .36 * (dice() - .5) : 0)
       }
       // Ribbons of the outer skirt peel away from the sill.
-      if (dice() < .72) {
-        const flap = plate(side, dice, x - .44, .297, .064, 1.422, .098, wear)
+      if (dice() < .6) {
+        const flap = plate(side, dice, x - .3, .02, .0, Math.min(1.422, pane.w), .098, wear)
         flap.rotation.set(.144, .066, -.225)
       }
     }
-    for (const x of [-7.5, -2.5, 2.5, 7.5]) {
-      const fallen = car === 2 && x * d > 0
-      doorPair(side, dice, x, fallen, wear)
-    }
-    for (const end of [-1, 1]) {
-      const cab = end === -d && car === 0
-      const x = end * 8.977
-      plate(side, dice, x, .361, .042, 1.538, .711, wear)
-      if (car === 2 && end === d) continue
-      for (const s of [-1, 1]) {
-        const px = x + s * .592
-        box(side, iron, px, 1.194, 0, .088, 2.358, .068)
-        plate(side, dice, px, 1.347, .045, .325, 1.277, wear)
-      }
-      plate(side, dice, x, 2.168, .041, 1.536, .442, wear)
-      shards(side, dice, x, 1.335, .003, .857, 1.251, cab ? .67 : .23)
-      for (const y of [.718, 1.956]) box(side, seam, x, y, 0, .937, .061, .094)
-      if (cab) box(side, steel, x + end * .542, 1.044, .073, .043, .23, .041)
-    }
-    for (let i = -9; i <= 9; i++) {
-      const z = -i * d
-      const short = car === 2 && z < -1
-      const h = short ? .474 + .893 * dice() : 2.284
-      if (Math.abs(i) % 5 === 2 && !short) continue
-      if (i % 5 === 0 && !short) continue
-      const tilt = short ? .36 * (dice() - .5) : 0
-      // Uprights terminate at the sill and header around each window.
-      box(side, scale, i, .327, -.047, .049, .651, .091)
-      if (short) box(side, scale, i, h * .5, -.047, .061, h, .084, tilt)
-      else box(side, scale, i, 2.11, -.047, .049, .443, .091)
-    }
+    if (cab) crew(side, dice, d, wear, between)
+    markings(side, dice, car, cab === -d ? -1 : 1, !lost(-d))
+    for (const u of doors) doorPair(side, dice, -d * u, lost(u), wear)
   }
 }
 
+// The number of the car beside a door, and its type below the middle window
+function markings(side: Group, dice: Dice, car: number, end: number, standing: boolean) {
+  const words = (w: number, h: number, back: string, front: string, text: string, size: number) => label(w, h, ctx => {
+    ctx.fillStyle = back
+    ctx.fillRect(0, 0, w, h)
+    txt(ctx, text, w / 2, h * .54, size, front)
+    stain(ctx, dice, w, h, 220)
+  })
+  const number = words(96, 96, '#465052', '#d9d6c4', String(consists.yamanote.length - car), 64)
+  const type = words(400, 72, '#a9ab9d', '#2f3635', consists.yamanote[car][1], 54)
+  const x = 7.5 + doorway.w / 2 + .15
+  if (standing) sheet(side, number, end * x, 1.6, .035, .17, .17)
+  sheet(side, type, 0, .2, lean(.2) + .04, .68, .12, 0, Math.atan2(lean(crease) - lean(sill), crease - sill))
+}
+
+// The crew's door and window behind the cab
+function crew(side: Group, dice: Dice, d: number, wear: number,
+  between: (a: number, b: number, u: number, pane: Pane | null) => void) {
+  const {x: u, w, pane} = crewDoor
+  const jambs = [6.1 + doorway.w / 2, u - w / 2, u + w / 2, cabEnd]
+  between(jambs[0], jambs[1], 0, null)
+  const view = jambs[2] + .13 + crewWindow.w / 2
+  between(jambs[2], jambs[3], view, crewWindow)
+  casing(side, -d * view, crewWindow)
+  shards(side, dice, -d * view, (crewWindow.low + crewWindow.high) / 2, -.012, crewWindow.w, crewWindow.high - crewWindow.low, .67)
+  // It hangs open on one side of the train.
+  const leaf = group(side, -d * u - (w / 2 - .06), 0, -.05, d > 0 ? .5 : 0)
+  const x = w / 2 - .06, width = w - .12
+  flank(leaf, dice, x, width, .02, crease, wear)
+  plate(leaf, dice, x, (crease + pane.low) / 2, 0, width, pane.low - crease, wear)
+  plate(leaf, dice, x, (pane.high + header) / 2, 0, width, header - pane.high, wear)
+  for (const k of [-1, 1]) {
+    plate(leaf, dice, x + k * (width + pane.w) / 4, (pane.low + pane.high) / 2, 0, (width - pane.w) / 2, pane.high - pane.low, wear)
+    box(side, iron, -d * u + k * (w / 2 - .02), (sill + header) / 2, -.05, .05, header - sill, .07)
+    rod(side, steel, -d * u + k * (w / 2 - .02), .2, .0, -d * u + k * (w / 2 - .02), 1.36, .03, .013, 6)
+  }
+  casing(leaf, x, pane)
+  box(side, iron, -d * u, header, -.04, w, .05, .07)
+  box(side, steel, -d * u, sill / 2, lean(sill / 2) - .01, w, .12, .05)
+  flank(side, dice, -d * u, w, header + .01, gutter, wear)
+}
+
+function stain(c: CanvasRenderingContext2D, dice: Dice, w: number, h: number, count: number) {
+  for (let i = 0; i < count; i++) {
+    c.fillStyle = ['#271d1b98', '#73402279', '#8b4b2b66', '#00000030'][i % 4]
+    c.fillRect(dice() * w, dice() * h, 1 + dice() ** 4 * w * .04, 1 + dice() ** 3 * h * .16)
+  }
+}
+
+// The front of car 11. The glass has fallen out of the upper half. Below it
+// the dots still rise from the green into the black.
 function cab(g: Group, dice: Dice) {
-  const front = group(g, 0, 0, 9.748)
-  // The rounded surround is broken into sections to leave the windscreen
-  // and the space below the instrument panel open to the light.
-  slab(front, iron, 0, 2.329, .017, 2.855, .493, .343, .131)
-  slab(front, seam, 0, 2.303, .127, 2.662, .372, .185, .089)
-  slab(front, scale, 0, .132, .037, 2.745, .25, .37, .108)
-  slab(front, iron, 0, .755, .048, 2.677, .189, .341, .076)
-  plate(front, dice, 0, .424, .223, 2.726, .653, .273)
-  box(front, seam, 0, .817, .227, 2.609, .104, .057)
-  box(front, rust, 0, 1.482, .159, .064, 1.272, .086, 0, 0, -.027)
-  box(front, steel, 0, 1.482, .213, .032, 1.278, .018, 0, 0, -.027)
-  const badge = label(640, 118, ctx => {
-    ctx.fillStyle = '#242320'
-    ctx.fillRect(0, 0, 640, 118)
-    txt(ctx, 'クハ E233 - 27', 320, 58, 78, '#c3b692')
-    for (let i = 0; i < 1772; i++) {
-      ctx.fillStyle = i % 2 ? '#271d1b98' : '#73402279'
-      ctx.fillRect(dice() * 640, dice() * 118, dice() ** 4 * 18, dice() * 9)
+  const front = group(g, 0, 0, nosePlane)
+  const edges = faces.yamanote
+  const surround = shoulder(edges, .12)
+  const colours: number[] = []
+  const col = new Color()
+  for (let i = 0; i < surround.attributes.position.count; i++) {
+    const oxide = dice() ** 1.6
+    col.copy(tones.green).lerp(rust.color, oxide * .8).lerp(iron.color, Math.max(0, oxide - .6))
+    col.multiplyScalar(.72 + dice() * .3)
+    colours.push(col.r, col.g, col.b)
+  }
+  surround.setAttribute('color', new Float32BufferAttribute(colours, 3))
+  front.add(new Mesh(surround, skin))
+  const low = edges.findIndex(e => e[1] === .98), high = edges.findIndex(e => e[1] === 2.04)
+  const [left, bottom, right, top] = [-1.4, -.2, 1.4, .98]
+  const face = label(1120, 472, ctx => {
+    const y = (m: number) => (top - m) * 400
+    ctx.fillStyle = '#1d211f'
+    ctx.fillRect(0, 0, 1120, 472)
+    ctx.fillStyle = '#8fd02e'
+    for (let j = 0; j * 25 < 472; j++) for (let i = 0; i < 46; i++) {
+      const cover = (j * 25 - y(.84)) / (y(.22) - y(.84))
+      if (cover <= 0 || dice() < .12) continue
+      ctx.beginPath()
+      ctx.arc((i + (j % 2) * .5) * 25, j * 25, Math.sqrt(Math.min(1, cover)) * 18, 0, Math.PI * 2)
+      ctx.fill()
+    }
+    stain(ctx, dice, 1120, 472, 2600)
+    // Rust runs down from the edge of the opening.
+    for (let i = 0; i < 70; i++) {
+      const x = dice() * 1120, h = 60 + dice() * 330, run = ctx.createLinearGradient(0, 0, 0, h)
+      run.addColorStop(0, '#6b3a22b8')
+      run.addColorStop(1, '#6b3a2200')
+      ctx.fillStyle = run
+      ctx.fillRect(x, 0, 2 + dice() * 22, h)
     }
   })
-  sheet(front, badge, -.718, .723, .263, .683, .126, 0, 0, -.046)
-  slab(front, seam, 0, 2.348, .231, 1.455, .263, .049, .018)
-  for (let j = 0; j < 5; j++) {
-    box(front, iron, 0, 2.25 + j * .046, .258, 1.384, .017, .006)
-  }
+  face.roughness = .8
+  front.add(new Mesh(facePlate(edges.slice(0, low + 1), [left, bottom, right, top]), face))
+  // The black strip above the glass, with an empty display and two lamps
+  front.add(new Mesh(facePlate(edges.slice(high), [left, 2.04, right, 2.4]), seam))
+  box(front, iron, 0, .965, -.06, 2.66, .06, .14)
+  box(front, iron, 0, 2.05, -.05, 2.62, .05, .08)
+  box(front, scale, 0, 2.2, .004, 1.14, .23, .02)
+  box(front, seam, 0, 2.2, .012, 1.06, .17, .02)
+  for (let j = 0; j < 4; j++) box(front, iron, 0, 2.14 + j * .04, .024, 1.05, .008, .006)
   for (const d of [-1, 1]) {
-    slab(front, scale, d * 1.35, 1.28, .017, .187, 2.391, .328, .083)
-    box(front, seam, d * 1.255, 1.484, .164, .061, 1.398, .083)
-    box(front, steel, d * 1.389, 1.401, .146, .056, 1.744, .042, 0, 0, d * .035)
-    const x = d * 1.007
-    slab(front, steel, x, 2.319, .221, .431, .201, .079, .038)
-    box(front, seam, x, 2.319, .262, .38, .167, .024)
-    for (const k of [-1, 1]) {
-      rod(front, rust, x + k * .091, 2.319, .268, x + k * .091, 2.319, .306, .073, 14)
-      rod(front, seam, x + k * .091, 2.319, .304, x + k * .091, 2.319, .309, .058, 14)
-      if (d > 0) rod(front, steel, x + k * .091, 2.319, .308, x + k * .091, 2.319, .315, .027, 10)
-    }
-    shards(front, dice, d * .633, 1.491, .164, 1.209, 1.277, d > 0 ? .86 : .45)
-    rod(front, iron, d * .746, .832, .249, d * .41, d > 0 ? 1.226 : .891, .278, .018)
-    box(front, seam, d * .489, d > 0 ? 1.172 : .938, .287, .702, .034, .027, 0, 0, d > 0 ? .151 : -.073)
-    box(front, scale, d * .863, -.314, .056, .876, .447, .225, .193, 0, -.147 * d)
-    rod(front, iron, d * .682, -.139, .11, d * .476, -.546, -.03, .042)
-    rod(front, seam, d * .51, -.55, 0, d * .281, -.326, .088, .024)
+    box(front, steel, d * .92, 2.2, .006, .2, .15, .024)
+    box(front, d > 0 ? chalk : iron, d * .92, 2.2, .016, .16, .11, .016, 0, 0, d > 0 ? 0 : .12)
+    shards(front, dice, d * .67, 1.51, -.012, 1.32, 1.06, d > 0 ? .86 : .45)
+    rod(front, iron, d * .746, .95, .02, d * .41, d > 0 ? 1.34 : 1.02, .05, .014)
+    box(front, seam, d * .489, d > 0 ? 1.29 : 1.06, .055, .702, .03, .022, 0, 0, d > 0 ? .151 : -.073)
+    rod(front, iron, d * .5, -.139, -.1, d * .4, -.546, -.2, .042)
   }
+  // The skirt: one wing still bolted on, the other bent down
+  const wing = [[.42, -.72], [.78, -.56], [1.28, -.56], [1.3, -.95], [1.22, -1.02], [.42, -1.02]]
+  panel(front, scale, wing, -.16, .05, 'z')
+  const bent = group(front, 0, -.03, -.16)
+  bent.rotation.set(.12, -.1, .07)
+  panel(bent, iron, [...wing].reverse().map(([x, y]) => [-x, y]), 0, .05, 'z')
   // Detached glazing gasket and a length of the windscreen heater loom.
-  let last = [1.252, 1.926, .203]
+  let last = [1.3, 1.99, .02]
   for (let i = 1; i <= 12; i++) {
     const t = i / 12
-    const pt = [1.252 - .176 * Math.sin(t * 4.14), 1.926 - t * 1.123, .203 + .23 * t * t]
+    const pt = [1.3 - .176 * Math.sin(t * 4.14), 1.99 - t * 1.123, .02 + .23 * t * t]
     rod(front, seam, last[0], last[1], last[2], pt[0], pt[1], pt[2], .015, 6)
     last = pt
   }
-  for (const [x, y] of [[-.983, 2.31], [-1.056, 2.274]]) {
-    rod(front, scale, x, y, .285, x + .052, y - .11, .383, .009, 5)
-    rod(front, seam, x + .052, y - .11, .383, x + .061, y - .412, .341, .009, 5)
+  for (const [x, y] of [[-.9, 2.18], [-.97, 2.15]]) {
+    rod(front, scale, x, y, .02, x + .052, y - .11, .12, .009, 5)
+    rod(front, seam, x + .052, y - .11, .12, x + .061, y - .412, .08, .009, 5)
   }
-  box(front, iron, 0, -.175, .203, .563, .354, .632)
-  box(front, scale, 0, -.194, .536, .686, .329, .197, .034, 0, -.102)
-  box(front, seam, 0, -.171, .635, .39, .082, .024)
+  box(front, iron, 0, -.4, -.1, .42, .34, .5)
+  box(front, scale, 0, -.42, .2, .4, .36, .1, .034, 0, -.102)
+  box(front, seam, 0, -.4, .26, .24, .22, .08)
   // Through the broken windshield: a desk, a seat and the cab partition.
-  box(front, iron, 0, .777, -.281, 2.422, .116, .646)
-  box(front, seam, .43, .897, -.351, 1.283, .207, .289, -.263)
+  box(front, iron, 0, .86, -.42, 2.5, .116, .646)
+  box(front, seam, .43, .98, -.5, 1.283, .16, .289, -.263)
   for (let j = 0; j < 4; j++) {
-    rod(front, steel, .086 + .202 * j, .961, -.415, .086 + .202 * j, 1.048, -.426, .055, 10)
+    rod(front, steel, .086 + .202 * j, 1.03, -.56, .086 + .202 * j, 1.1, -.57, .055, 10)
   }
-  rod(front, scale, .648, 0, -1.07, .648, .66, -1.07, .062)
-  slab(front, seat, .648, .638, -1.07, .571, .157, .527, .057)
-  slab(front, seat, .648, 1.022, -1.32, .507, .773, .153, .059, -.256)
+  rod(front, scale, .55, 0, -1.25, .55, .66, -1.25, .062)
+  slab(front, seat, .55, .638, -1.25, .571, .157, .527, .057)
+  slab(front, seat, .55, 1.022, -1.5, .507, .773, .153, .059, -.256)
   for (const d of [-1, 1]) {
-    plate(front, dice, d * .881, .569, -1.578, .982, 1.123, .53)
-    box(front, iron, d * .415, 1.145, -1.574, .084, 2.284, .084)
+    plate(front, dice, d * .881, .569, -2.27, .982, 1.123, .53)
+    box(front, iron, d * .415, 1.09, -2.27, .084, 2.18, .084)
   }
 }
 

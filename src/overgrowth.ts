@@ -5,7 +5,8 @@ import { detritus } from './rubble'
 import { trackLevel, waterMargin } from './waterline'
 import { yieldPage } from './startup'
 import { columnRows, columnX } from './canopy'
-import { across, climb, roofed, sobu, stairs, start, wreckFront, type Island } from './layout'
+import { across, climb, roofed, sobu, stairs, start, trackX, wreckFront, type Island } from './layout'
+import { cooling, hood, rise, roofline } from './carbody'
 import { nameBoards } from './stationSigns'
 
 const V=T.Vector3
@@ -171,13 +172,19 @@ export async function reclaim(root:T.Group,island:Island){
     }
   }
   await yieldPage()
+  // On the abandoned train, plants root in the roof and on the air conditioners.
+  const onRoof=(x:number,z:number,h:number,fern=false)=>{
+    const along=wreckFront-9.7-z,car=Math.max(0,Math.round(along/20)),off=x+trackX
+    const cooler=car<2&&Math.abs(car*20-along-cooling.u)<cooling.length/2&&Math.abs(off)<hood[0][0]
+    crown(x,rise(cooler?hood:roofline,off)-.06*car-.02,z,h,fern)
+  }
   if(island.wreck)for(const d of [4.7,9.7,14.7,24.7,29.7,35.4,40.4]){
     const z=wreckFront-d
-    curtain(-4.53,2.4,z,1.43,2.26,16)
-    for(let j=0;j<17;j++)crown(range(-5.9,-4.63),2.41,z+range(-1.52,1.52),range(.23,.73))
+    curtain(-4.48,2.2,z,1.43,2.06,16)
+    for(let j=0;j<17;j++)onRoof(range(-5.9,-4.63),z+range(-1.52,1.52),range(.23,.73))
   }
-  if(island.wreck)for(const x of [-4.98,-6.96]) for(let j=0;j<12;j++)strand(x+range(-.37,.37),2.36,wreckFront+.33,range(.46,2.35))
-  if(island.wreck)for(let i=0;i<40;i++)crown(range(-7.28,-4.71),2.42,wreckFront+range(-1.11,.06),range(.23,.62),i%3===0)
+  if(island.wreck)for(const x of [-4.98,-6.96]) for(let j=0;j<12;j++)strand(x+range(-.37,.37),2.33,wreckFront+.31,range(.46,2.35))
+  if(island.wreck)for(let i=0;i<40;i++)onRoof(range(-7.28,-4.71),wreckFront+range(-1.11,.06),range(.23,.62),i%3===0)
   // A low, continuous fringe, with large leaf clusters in the deeper pockets.
   for(let i=0;i<5400;i++){
     const x=range(-4.2,4.2),z=range(-53.9,53.9),d=margin(x,z)

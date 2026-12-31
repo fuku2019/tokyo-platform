@@ -231,7 +231,7 @@ class StationLightingModel extends PhysicalLightingModel {
       // against each occupied span to shade the tracks and platforms as they pass.
       const sun=vec3(this.opts.sunVec.x,this.opts.sunVec.y,this.opts.sunVec.z)
       for(const train of Object.values(trains)){
-        const middle=vec3(train.x,1.175,train.y),size=vec3(1.43,1.545,train.z)
+        const middle=vec3(train.x,1.07,train.y),size=vec3(1.475,1.45,train.z)
         const a=middle.sub(size).sub(positionWorld).div(sun)
         const b=middle.add(size).sub(positionWorld).div(sun)
         const lo=min(a,b),hi=max(a,b)
@@ -440,7 +440,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       this.pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).toVar()
     }else if(aged){
       const absN=abs(normalWorldGeometry)
-      const az=moving?positionWorld.z.sub(trains[moving].y).mul(trains[moving].w):positionWorld.z
+      const az=moving?positionWorld.z.sub(trains[moving].y):positionWorld.z
       const sideUV=select(absN.x.greaterThan(.7),vec2(az,positionWorld.y),vec2(positionWorld.x,positionWorld.y))
       const uvPaint=select(absN.y.greaterThan(.62),vec2(positionWorld.x,az),sideUV).toVar()
       const fine=texture(aggregate,uvPaint.mul(.78)).g
