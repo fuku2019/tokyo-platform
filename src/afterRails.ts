@@ -1,5 +1,5 @@
-import { CylinderGeometry, Group, Mesh, Vector3 } from 'three'
-import { bridge, trackX, wreckFront, type Island } from './layout'
+import { Box3, CylinderGeometry, Group, Mesh, Vector3, type Object3D } from 'three'
+import { deckEdge, islands, swept, trackX, wreckFront, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
 import { opening, seam } from './railsGates'
 import { group } from './stationArt'
@@ -8,24 +8,55 @@ import { wreck } from './wreck'
 const cable = paint(0x352820, .84, .21)
 const oxide = paint(0x884926, .84, .21)
 const dead = paint(0x263031, .63, .36)
+const bounds = new Box3()
+
+// The edge of the paving, seen from a door that stands beside it
+const kerb = 3.9 - deckEdge
+const casing = (opening + seam) / 2
+
+// Turn a part standing at the origin of its group towards the track, so that
+// the point at the given height and depth comes to rest on y, z.
+function lay(part: Object3D, lean: number, height: number, depth: number, y: number, z: number) {
+  const c = Math.cos(lean), s = Math.sin(lean)
+  part.rotation.x = -lean
+  part.position.y = y - height * c - depth * s
+  part.position.z = z + height * s - depth * c
+}
+// Still bolted down, but tilting on the outer edge of its plinth
+const tilt = (part: Object3D, lean: number) => lay(part, lean, 0, -.155, 0, -.155)
+// Tipped over with the kerb underneath and the far end in the water
+function topple(part: Object3D, hold: number, reach: number) {
+  lay(part, Math.PI / 2 + Math.asin(reach / (1.3 - hold)), hold, -.18, 0, kerb)
+}
+// Bolts left in the paving
+function anchor(g: Group, x: number, z = 0) {
+  box(g, oxide, x, .027, z, .281, .053, .224)
+  rod(g, dead, x, .05, z, x, .102, z, .021)
+}
 
 // The unbatched gate modules have a local +Z axis facing the platform.
 // Pivot a whole subassembly so its screws, printed faces and seals stay put.
+// Whatever remains has to stand on the platform, lie across the kerb or hang
+// from something that does.
 function gates(g: Group, dice: () => number, wreck: boolean) {
   const besideCar = wreck && g.position.x < 0 && g.position.z <= wreckFront + 2.5
   const end = Math.abs(g.position.z) >= 50
   const failure = dice()
   const collapse = !end && failure < .22
-  const lean = collapse ? (besideCar ? .24 : 1.14 + dice() * .38) : dice() ** 2 * .14
+  // Beside the abandoned train there is only room to lean against it.
+  const fallen = collapse && !besideCar
+  const lean = collapse ? .24 : dice() ** 2 * .14
+  const hold = .3 + dice() * .1, reach = .58 + dice() * .16
   const original = g.children.slice()
+  let flat = false
   for (const d of [-1, 1]) {
     const free = dice()
     const missing = collapse ? free < .61 : free < .27
-    const leaf = group(g, d * opening, .15, 0)
-    const post = group(g, d * (opening + seam) / 2, .041, 0)
     const loose = !collapse && free < .64
     const stripped = missing && dice() < .36
     const shattered = missing || loose || dice() < .74
+    const leaf = group(g, d * opening, .15, 0)
+    const post = group(g, d * casing, 0, 0)
     for (const o of original) {
       const x = d * o.position.x
       if (o.parent !== g || x <= 0 || x >= seam || !(o instanceof Mesh)) continue
@@ -34,53 +65,71 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
       if (door && shattered && (o.material.transparent || o.geometry.type === 'PlaneGeometry')) {
         o.visible = false
       }
-      if (!door && stripped && o.position.y > .092) o.visible = false
+      // Only the plinth is left where the casing has been torn off.
+      if (!door && stripped && bounds.setFromObject(o).max.y > .1) o.visible = false
       const sub = door ? leaf : post
       o.position.sub(sub.position)
       sub.add(o)
     }
-    post.rotation.x = -lean
-    // Support a toppled cabinet on its outer bottom edge.
-    const rise = .165 * Math.sin(lean)
-    post.position.y += rise
     leaf.visible = !missing
-    if (missing) {
-      box(g, oxide, d * .96, .159, 0, .155, .087, .063)
-      for (let i = 0; i < 3; i++) {
-        const x = d * (.98 - .56 * dice())
-        rod(g, oxide, d * opening, .171, 0, x, .046 + .173 * dice(), -.157 * dice(), .013, 5)
-      }
-    } else {
-      const fall = loose ? dice() * (besideCar ? .22 : 1.32) : 0
-      leaf.position.y += rise - .109 * (1 - Math.cos(lean))
-      leaf.position.z -= Math.sin(lean) * .109
-      leaf.rotation.set(-lean - fall, -d * (loose ? .12 * dice() : 0),
-        d * (.007 + (loose ? .093 : .008) * dice()), 'YXZ')
-    }
     if (stripped) {
       for (let i = 0; i < 5; i++) {
         const x = d * (1.158 + dice() * .45)
-        rod(g, oxide, x, .066, .054, x + .081 * dice(), .14 + .25 * dice(), -.095, .017, 6)
+        rod(g, oxide, x, .05, .054, x + .081 * dice(), .14 + .25 * dice(), -.095, .017, 6)
       }
-    } else if (missing || loose) {
-      const a = new Vector3(d * opening, .041 + rise + .478 * Math.cos(lean), -.478 * Math.sin(lean))
-      const b = new Vector3(d * (.98 - .21 * dice()), .16, -.113)
-      const c = new Vector3(d * (.9 - .66 * dice()), .035, -.23)
+      continue
+    }
+    if (missing) {
+      // The foot of the leaf has stayed in its slot.
+      box(post, oxide, d * (.96 - casing), .159, 0, .155, .087, .063)
+      for (let i = 0; i < 3; i++) {
+        const x = d * (.98 - .56 * dice() - casing)
+        rod(post, oxide, d * (opening - casing), .171, 0, x, .046 + .173 * dice(), -.157 * dice(), .013, 5)
+      }
+    }
+    if (fallen) {
+      topple(post, hold, reach + d * .03)
+      anchor(g, d * casing)
+    } else tilt(post, lean)
+    post.updateMatrix()
+    // An intact leaf moves with the casing that holds it.
+    leaf.position.set(d * (opening - casing), .15, 0).applyMatrix4(post.matrix)
+    leaf.rotation.set(post.rotation.x, 0, d * .007)
+    if (loose) {
+      if (besideCar || flat || dice() < .5) {
+        // Its far corner has dropped onto the threshold.
+        leaf.rotation.z = d * .15
+      } else {
+        // It has fallen out and lies across the kerb.
+        flat = true
+        leaf.position.set(d * opening, .06, .2)
+        leaf.rotation.set(-Math.PI / 2, d * .12 * dice(), 0, 'YXZ')
+      }
+    }
+    if (missing || loose) {
+      const a = new Vector3(d * (opening - casing), fallen ? .06 : .519, 0).applyMatrix4(post.matrix)
+      const c = new Vector3(d * (.9 - .66 * dice()), .012, fallen ? .06 : -.23)
+      const b = a.clone().lerp(c, .4 + .3 * dice())
+      b.y = Math.max(.012, b.y - .09)
       rod(g, cable, a.x, a.y, a.z, b.x, b.y, b.z, .012)
       rod(g, cable, b.x, b.y, b.z, c.x, c.y, c.z, .012)
     }
   }
 
   if (end) return
-  const middle = group(g, 2.5, .041, 0)
+  const middle = group(g, 2.5, 0, 0)
   for (const o of original) {
     if (o.position.x < seam || o.parent !== g) continue
     o.position.sub(middle.position)
     middle.add(o)
   }
-  middle.rotation.x = -Math.min(1.5, lean + dice() ** 3 * (besideCar ? .094 : .56))
-  if (collapse) middle.position.y += .06
-  if (failure > .91) middle.visible = false
+  if (failure > .91) {
+    middle.visible = false
+    for (const d of [-1, 1]) anchor(g, 2.5 + d * .5)
+  } else if (fallen) {
+    topple(middle, hold, reach)
+    for (const d of [-1, 1]) anchor(g, 2.5 + d * .5)
+  } else tilt(middle, Math.min(.27, lean + dice() ** 3 * (besideCar ? .094 : .3)))
 }
 
 // Replace selected spans, leaving the attachment points at each portal intact.
@@ -129,40 +178,9 @@ function droppedSpan(root: Group, side: number, start: number, wreck: boolean) {
   }
 }
 
-// Runs of platform doors swept into the water, listed as [west, east]. The
-// wreckage between the platforms crosses where both edges stand open.
-const gaps = [
-  [[-40, -35, -20, -15, -10, 0, 10, 30, 35], [-45, -35, -15, -10, -5, 10, 35, 40]],
-  [[-45, -30, -15, -10, 5, 20, 35, 40], [-40, -25, -20, 0, 15, 20, 35]],
-]
-
-// A lattice beam from the overhead line has come down across tracks 2 and 3.
-// Chequer plates from the walkway above it have settled into a crossing.
-function crossing(root: Group) {
-  const dice = random(7703)
-  const {z, west, east} = bridge
-  const length = west - east + 1.1, x = (west + east) / 2
-  for (const s of [-1, 1]) {
-    box(root, oxide, x, -.115, z + s * .57, length, .19, .11, 0, 0, .006 * s)
-    box(root, cable, x, -.42, z + s * .57, length, .07, .13, 0, 0, .006 * s)
-    for (let i = 0; i < 16; i++) {
-      const t = east - .3 + (i + .5) * length / 16.5
-      box(root, dead, t, -.27, z + s * .57, .045, .4, .06, 0, 0, i % 2 ? .82 : -.82)
-    }
-  }
-  for (let i = 0; i < 9; i++) {
-    const t = east - .28 + (i + .5) * length / 9
-    box(root, i % 3 === 1 ? dead : oxide, t, -.012 + (i % 2) * .012, z + (dice() - .5) * .09,
-      length / 9 + .07, .018, 1.52 + dice() * .16, (dice() - .5) * .012, (dice() - .5) * .05, (dice() - .5) * .01)
-    for (const s of [-1, 1]) rod(root, dead, t, -.005, z + s * .66, t, .019, z + s * .66, .017, 6)
-  }
-  // The bent end of the beam still leans on the far kerb.
-  for (const s of [-1, 1]) rod(root, oxide, east - .5, -.05, z + s * .57, east - 1.5, .34 + .1 * s, z + s * .73, .045, 6)
-}
-
 export function afterRails(root: Group, island: Island) {
   const dice = random(49166 + island.seed)
-  const open = gaps[island.seed ? 1 : 0]
+  const open = swept[islands.indexOf(island)]
   const removed = new Set<string>()
   for (const o of root.children) {
     const { x, y, z } = o.position
@@ -193,8 +211,5 @@ export function afterRails(root: Group, island: Island) {
     const [side, start] = key.split('/').map(Number)
     droppedSpan(root, side, start, island.wreck)
   }
-  if (island.wreck) {
-    wreck(root)
-    crossing(root)
-  }
+  if (island.wreck) wreck(root)
 }

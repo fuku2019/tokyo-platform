@@ -9,8 +9,11 @@ import type { createAvatar } from './avatar'
 import { chaseCamera } from './chase'
 import { StepCycle, paceScale, runSpeed, walkSpeed } from './steps'
 
-const {damp,clamp}=T.MathUtils
+const {damp,clamp,smoothstep}=T.MathUtils
 const start={...origin,yaw:.046,pitch:-.17}
+const gravity=9.8
+// A key pressed just before touching down still counts.
+const patience=.14
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
 const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
 
@@ -29,6 +32,10 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let pitch=start.pitch,yaw=start.yaw,facing=yaw
   const steps=new StepCycle()
   let aim=yaw,tilt=pitch,crouch=0
+  // Height above the floor and vertical speed, and the knees giving on landing
+  let lift=0,rising=0,jump=0,squat=0,bend=0
+  // A jump between the platforms follows a fixed arc.
+  let leap:{from:T.Vector2,to:T.Vector2,time:number,duration:number,height:number}|undefined
   let dragging=false, crouchToggle=false
   let lookPointerId:number|null=null, lookX=0, lookY=0
   let stickPointerId:number|null=null, stickX=0, stickY=0
@@ -36,6 +43,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let tiltFrom=0, manual=false
   const stick=document.getElementById('stick')
   const stickKnob=document.getElementById('stickKnob')
+  const btnJump=document.getElementById('btnJump')
   const btnCrouch=document.getElementById('btnCrouch')
   const btnMute=document.getElementById('btnMute')
   const btnRestart=document.getElementById('btnRestart')
@@ -85,8 +93,11 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     keys.clear()
     heldYaw=undefined
     velocity.set(0,0)
+    jump=0
   }
   function restart(){
+    leap=undefined
+    lift=rising=squat=bend=0
     pos.set(start.x,start.z)
     footing.restart()
     aim=yaw=start.yaw
@@ -213,6 +224,17 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     canvas.focus()
   }
   document.querySelectorAll('#cross,#mobileCross,#returnHint').forEach(button=>button.addEventListener('click',cross))
+  function hop(){
+    begin()
+    jump=patience
+  }
+  // A click would wait until the finger on the stick is lifted.
+  btnJump?.addEventListener('pointerdown',hop)
+  btnJump?.addEventListener('click',event=>{if(!event.detail)hop()})
+  // Otherwise Space would press a button again after a click.
+  document.addEventListener('click',event=>{
+    if(event.detail && event.target instanceof Element && event.target.closest('button'))canvas.focus()
+  })
   btnCrouch?.addEventListener('click',()=>{
     begin()
     crouchToggle=!crouchToggle
@@ -232,6 +254,13 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(e.code==='KeyM'){const muted=audio.toggle();btnMute?.setAttribute('aria-pressed',String(muted));return}
     if(e.code==='KeyP'){ui.togglePerf();return}
     if(e.code==='KeyT'){e.preventDefault();cross();return}
+    if(e.code==='Space'){
+      // Leave the key to a control that has been reached with the keyboard.
+      if(e.target instanceof HTMLSelectElement || e.target instanceof HTMLButtonElement)return
+      e.preventDefault()
+      hop()
+      return
+    }
     if(e.code==='Escape'){clear();help(true);return}
     if(e.code==='KeyV'){nextMode();return}
     const {streaming}=chase
@@ -248,6 +277,56 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(keys.delete(e.code) && isMovementKey(e.code))heldYaw=undefined
   })
   const down=(code:string)=>Number(keys.has(code))
+  function footfall(side:number,force:number,t:number){
+    const x=pos.x+side*Math.cos(facing)-.17*Math.sin(facing)
+    const z=pos.y-side*Math.sin(facing)-.17*Math.cos(facing)
+    const wet=transit.age.value>.5?smoothstep(waterMargin(x,z),0,.21):0
+    if(wet>0)splash(x,z,t)
+    audio.step(force,footing.solid && Math.abs(localX(pos.x))>2.95,wet,side)
+  }
+  function takeOff(t:number){
+    jump=0
+    const to=target.lengthSq()>0?footing.landing(pos,target):undefined
+    if(to){
+      const duration=clamp(pos.distanceTo(to)/7.2,1.2,1.36)
+      leap={from:pos.clone(),to,time:0,duration,height:.98*duration*duration}
+      footing.area='water'
+    }else{
+      // Stay clear of the ceiling over the stairs and in the subway.
+      rising=Math.sqrt(2*gravity*(footing.solid||footing.upstairs?.46:.24))
+    }
+    footfall(Math.floor(steps.cycle/Math.PI)%2?.111:-.111,1.6,t)
+  }
+  function touchDown(speed:number,t:number){
+    lift=rising=0
+    squat=clamp(speed*.07,.08,.34)
+    for(const side of [-.111,.111])footfall(side,.62*speed,t)
+  }
+  // Moves the viewer through the air for one frame.
+  function fly(dt:number,t:number){
+    if(leap){
+      leap.time+=dt
+      const u=Math.min(1,leap.time/leap.duration)
+      // Slightly faster in the middle, so that both ends blend into a run
+      pos.lerpVectors(leap.from,leap.to,u*(.76+u*(.72-.48*u)))
+      lift=4*leap.height*u*(1-u)
+      if(dt)velocity.subVectors(pos,last).divideScalar(dt)
+      if(u<1)return
+      velocity.clampLength(0,4.2)
+      footing.area='platform'
+      const speed=4*leap.height/leap.duration
+      leap=undefined
+      touchDown(speed,t)
+      return
+    }
+    const height=footing.height
+    pos.addScaledVector(velocity,dt)
+    if(velocity.lengthSq()>0)footing.constrain(pos,last)
+    lift+=height-footing.height+(rising-.5*gravity*dt)*dt
+    rising-=gravity*dt
+    // Running upstairs, the steps come up to meet the feet.
+    if(dt && lift<=0)touchDown(Math.max(1,-rising),t)
+  }
   function update(dt:number,t:number){
     const {streaming}=chase
     const time=transit.seconds
@@ -299,33 +378,39 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       if(!chase.firstPerson)brake=T.MathUtils.smoothstep(Math.abs(angle),.38,1.92)
       target.multiplyScalar(1-.96*brake)
     }
-    velocity.lerp(target,1-Math.exp(-dt*(target.lengthSq()?10+2*brake:14)))
+    if(jump>0 && !leap && !lift && !rising)takeOff(t)
+    jump-=dt
+    const airborne=!!leap || lift>0 || rising>0
+    // There is little to push against in the air.
+    velocity.lerp(target,1-Math.exp(-dt*(airborne?2.4:target.lengthSq()?10+2*brake:14)))
     last.copy(pos)
-    pos.addScaledVector(velocity,dt)
-    if(velocity.lengthSq()>0)footing.constrain(pos,last)
+    if(airborne)fly(dt,t)
+    else{
+      pos.addScaledVector(velocity,dt)
+      if(velocity.lengthSq()>0)footing.constrain(pos,last)
+    }
     const traveled=pos.distanceTo(last)
     const speed=traveled/Math.max(.0001,dt)
     if(fixedFacing && traveled>.00001)steps.direction=Math.atan2(pos.x-last.x,pos.y-last.y)-(facing+Math.PI)
     else if(!fixedFacing && moveScale)steps.direction=0
-    if(steps.advance(dt,traveled,speed,crouch,rotation)){
-      const side=Math.floor(steps.cycle/Math.PI)%2?.111:-.111
-      const heading=facing
-      const x=pos.x+side*Math.cos(heading)-.17*Math.sin(heading)
-      const z=pos.y-side*Math.sin(heading)-.17*Math.cos(heading)
-      const wet=transit.age.value>.5?T.MathUtils.smoothstep(waterMargin(x,z),0,.21):0
-      if(wet>0)splash(x,z,t)
-      audio.step(Math.max(speed,Math.abs(steps.turn)),footing.solid && Math.abs(localX(pos.x))>2.95,wet,side)
+    if(airborne)steps.fly(dt,Math.min(speed,runSpeed),crouch)
+    else if(steps.advance(dt,traveled,speed,crouch,rotation)){
+      footfall(Math.floor(steps.cycle/Math.PI)%2?.111:-.111,Math.max(speed,Math.abs(steps.turn)),t)
     }
-    const {weight}=steps
-    player.position.set(pos.x,footing.height,pos.y)
+    squat=damp(squat,0,8,dt)
+    bend=damp(bend,squat,26,dt)
+    const knees=Math.min(1,crouch+bend)
+    const air=smoothstep(lift,0,.22)
+    const height=footing.height+lift
+    player.position.set(pos.x,height,pos.y)
     player.rotation.y=facing+Math.PI
-    const motion=weight+.39*steps.run
-    const opacity=chase.update(dt,t,player,yaw,pitch,crouch,motion,steps.cycle,strafe,yaw-aim)
-    audio.position(pos.x,pos.y,chase.viewYaw,footing.height)
+    const motion=(steps.weight+.39*steps.run)*(1-air)
+    const opacity=chase.update(dt,t,player,yaw,pitch,knees,motion,steps.cycle,strafe,yaw-aim)
+    audio.position(pos.x,pos.y,chase.viewYaw,height)
     const blend=chase.blend
     if(avatar){
       avatar.opacity=opacity
-      avatar.update(dt,t,steps,crouch,blend>0?{
+      avatar.update(dt,t,steps,knees,air,blend>0?{
         capture:avatar.cam.capture,lens:camera.position,blend
       }:undefined)
     }

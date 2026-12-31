@@ -100,7 +100,7 @@ export const roofed = (z: number) => canopies.some(([from, to]) => z > from && z
 export const roofHeight = (x: number) => 4.6 - .155 * Math.abs(x)
 
 // The stairs down share one footprint on both platforms and meet in a subway
-// below the tracks. The bridge of wreckage only exists in 2126.
+// below the tracks.
 export const stairs = {
   head: 45.6, half: .852, rise: .157, tread: .304, steps: 32,
   get top() { return this.head + .03 },
@@ -112,4 +112,23 @@ export const subway = {
   south: stairs.foot - 3.02, north: stairs.foot, height: 2.46,
   west: 1.36, east: -islandSpan - 1.36,
 }
-export const bridge = {z: 37.5, half: .78, west: -3.72, east: -islandSpan + 3.72}
+
+// Runs of platform doors swept into the water by 2126, as the positions of
+// their openings along the [west, east] edge. Where both edges beside tracks 2
+// and 3 stand open, the water between the platforms can be jumped.
+export const swept = [
+  [[-40, -35, -20, -15, -10, 0, 10, 30, 35], [-45, -35, -15, -10, -5, 10, 35, 40]],
+  [[-45, -30, -15, -10, 5, 20, 35, 40], [-40, -25, -20, 0, 15, 20, 35]],
+]
+// A tree has grown up between the rails in the northern one.
+export const sapling = {x: -7.11, z: 34.05}
+// Each door takes along the casings beside it and the wide one on its right.
+export const openings = islands.map(({inner}, i) => {
+  const runs: [number, number][] = []
+  for (const z of swept[i][inner > 0 ? 0 : 1]) {
+    const from = z - (inner > 0 ? 1.75 : 3.25), to = from + 5
+    if (runs.length && runs[runs.length - 1][1] === from) runs[runs.length - 1][1] = to
+    else runs.push([from, to])
+  }
+  return runs
+})

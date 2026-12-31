@@ -118,6 +118,9 @@
     #mobileCross:active{background:#ffce91;color:#22170e}
     .touch-row{display:flex;gap:8px;pointer-events:auto}
     .touch-btn{width:42px;height:42px;border-radius:50%;justify-content:center;background:#101713cc;border:1px solid #ffffff34;color:#f6f3ed;font-size:11px;font-weight:600;letter-spacing:.02em;backdrop-filter:blur(10px);box-shadow:0 2px 14px #0004;touch-action:manipulation;padding:0}
+    #btnJump{width:60px;height:60px;pointer-events:auto;touch-action:none}
+    #btnJump svg{width:25px;height:25px}
+    #btnJump:active{background:#ffce91;color:#22170e;border-color:#ffce91}
     .touch-btn[aria-pressed=true]{background:#ffce91;color:#22170e;border-color:#ffce91}
     .touch-btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
     @media(max-width:640px),(max-height:500px){
@@ -208,6 +211,7 @@
     <span class="onAir mouseHint"><i></i><span lang="ja">ドラッグで回転・ダブルクリックで正面</span><span lang="en">Drag to orbit · Double-click for front view</span></span>
     <span><kbd>WASD</kbd><span lang="ja">移動</span><span lang="en">Move</span></span>
     <span><kbd>Shift</kbd><span lang="ja">走る</span><span lang="en">Run</span></span>
+    <span><kbd>Space</kbd><span lang="ja">ジャンプ</span><span lang="en">Jump</span></span>
     <span class="walkOnly"><kbd>C</kbd><span lang="ja">かがむ</span><span lang="en">Crouch</span></span>
     <span class="zoomHint"><kbd lang="ja">ホイール</kbd><kbd lang="en">Wheel</kbd><span lang="ja">ズーム</span><span lang="en">Zoom</span></span>
     <span><kbd>VRM</kbd><span lang="ja">ドロップで変更</span><span lang="en">Drop to change</span></span>
@@ -226,6 +230,9 @@
     <div id="stick" role="presentation"><div id="stickKnob"></div></div>
     <div id="touchActions">
       <button id="mobileCross" type="button" hidden></button>
+      <button id="btnJump" class="touch-btn" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4M7 9l5-5 5 5M6 20h12"/></svg>
+      </button>
       <div class="touch-row">
         <button id="btnCrouch" class="touch-btn" type="button" aria-pressed="false">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v11M7 12l5 5 5-5M6 20h12"/></svg>

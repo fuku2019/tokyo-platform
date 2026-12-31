@@ -2,7 +2,7 @@ import {
   BufferGeometry, ExtrudeGeometry, Float32BufferAttribute,
   Group, Mesh, MeshStandardMaterial, Shape, Vector3,
 } from 'three'
-import { eastEdge, hallDepth, islandSpan, midline, sobu, start, westEdge, type Side } from './layout'
+import { eastEdge, hallDepth, islandSpan, midline, sapling, sobu, start, westEdge, type Side } from './layout'
 import { fallen, torn } from './overpass'
 import { wells } from './sobuHall'
 import { box, paint, random, rod } from './parts'
@@ -226,7 +226,7 @@ export function afterCity(root: Group) {
   crossingLine(grove, rand)
   for (const [x, z, height] of [
     [7.5, -47.25, 8.56], [7.72, -41.08, 5.6], [7.89, 33.63, 8.92],
-    [7.14, 41.45, 6.45], [-7.47, 11.52, 5.4], [-7.11, 34.05, 8.04],
+    [7.14, 41.45, 6.45], [-7.47, 11.52, 5.4], [sapling.x, sapling.z, 8.04],
     [2.6, -60.3, 12.04], [-3.27, -62.6, 9.34], [.35, -73, 15.5],
     [3.87, 58, 9.58], [-4.63, 63.2, 11.32], [.08, 70.1, 14.5],
     [-islandSpan - 7.4, -38.6, 7.1], [-islandSpan - 7.6, -9.2, 6.3], [-islandSpan - 7.5, 31.4, 8.2],

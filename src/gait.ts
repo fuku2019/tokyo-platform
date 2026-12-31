@@ -82,7 +82,7 @@ export function gait(vrm:VRM){
   })
   const size=limbs[0].length/.8
   const inverse=new Quaternion()
-  return (t:number,steps:StepCycle,crouch:number,root:Object3D,portrait=0)=>{
+  return (t:number,steps:StepCycle,crouch:number,root:Object3D,air=0,portrait=0)=>{
     const {cycle,weight,direction,lateral,forward,heading}=steps
     const side=lateral*lateral
     const scale=vrm.scene.scale.y
@@ -157,7 +157,8 @@ export function gait(vrm:VRM){
       // Rotate about the heel on contact, then the toes on push-off.
       const heel=(.19-.16*run)*(1-smoothstep(phase,0,.19)+smoothstep(swing,.71,.96))
       const push=(.58+.19*run)*smoothstep(phase,support-.45,support)*(1-smoothstep(swing,.14,.79))
-      const pitch=(push-heel+.33*run*arc*arc)*progress*travel*(1-.55*crouch)*(1-.6*pivoting)*(1-.24*side)
+      const point=air*(.36-.3*Math.tanh(4*step/size))
+      const pitch=point+(push-heel+.33*run*arc*arc)*progress*travel*(1-.55*crouch)*(1-.6*pivoting)*(1-.24*side)
       const pivot=pitch>0?toe:-.055*size
       const rise=pivot*sin(pitch)+height*(cos(pitch)-1)
       const rollForward=pivot*(1-cos(pitch))+height*sin(pitch)
@@ -168,7 +169,7 @@ export function gait(vrm:VRM){
       let x=bias+offset*cos(laneYaw)+step*progress*across
       let z=step*progress*along-offset*sin(laneYaw)+.045*size*sign*idle
       let yaw=legYaw+sign*(.023-.02*run+.135*idle)+.12*steer
-      const lock=plant.update(root,scale,x,z,yaw,swing,steps)*Math.min(1,walk*3)
+      const lock=plant.update(root,scale,x,z,yaw,swing,steps)*Math.min(1,walk*3)*(1-air)
       if(tps && !direction && Math.abs(bearing)<.001){
         x+=plant.x*lock
         z+=plant.z*lock
@@ -187,14 +188,21 @@ export function gait(vrm:VRM){
         x+=reach*across+adjust*along
         z+=reach*along-adjust*across
       }
-      const y=ankle.y+drop+clearance+rise
+      // Off the ground the knees draw up. The leading leg reaches ahead while
+      // the other one trails with its toes pointing down.
+      const lead=Math.tanh(4*step/size)
+      const tuck=air*size*(.1+.075*lead+.02*sign*(1-travel))
+      const reach=air*size*.13*lead*progress
+      x+=reach*across
+      z+=reach*along+.05*air*size*(1-travel)
+      const y=ankle.y+drop+clearance+rise+tuck
       const tracking=(.027*walk+.016*run)*(1-crouch)-.04*idle-.11*side*walk
       solve(hips.quaternion,front*(x-shift+rollForward*sin(yaw)),y,front*(depth+z+rollForward*cos(yaw)),pitch,yaw,legYaw,tracking)
 
       // The elbow trails the shoulder, folding more as the hand comes forward.
       const pump=sign*strideWave(-.16+.79*run)*(1-.34*side)
       const trail=sign*strideWave(-.49+.79*run)
-      const spread=side*(.07*walk-sign*pump*lateral*.15)
+      const spread=side*(.07*walk-sign*pump*lateral*.15)+.31*air
       const swingArm=.11+.045*walk-.155*drive+(.34+.4*run)*pump-.45*crouch
       const bend=.26+.19*walk+1.04*drive-(.13+.14*run)*trail+.44*crouch
       if(shoulder)shoulder.rotation.set(0,.066*twist,front*(sign*(tps*.025*breath-.035*idle)+.017*side*sway))

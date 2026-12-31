@@ -47,11 +47,12 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       for(const wall of upperWalls)if(ray.intersectBox(wall,hit))limit=Math.min(limit,hit.distanceTo(pivot))
       return limit
     }
-    if(dir.y>0)limit=Math.min(limit,(2.96-pivot.y)/dir.y)
+    // No canopy covers the tracks. Stay below the overhead line.
+    if(dir.y>0)limit=Math.min(limit,((area==='water'?4.2:2.96)-pivot.y)/dir.y)
     if(dir.y<0 && area!=='below')limit=Math.min(limit,(.18-pivot.y)/dir.y)
     if(dir.x && footing.solid){
       const edge=(islandAt(pivot.x).x+Math.sign(dir.x)*4.22-pivot.x)/dir.x
-      if(!footing.overBridge(pivot.x+dir.x*edge,pivot.z+dir.z*edge))limit=Math.min(limit,edge)
+      if(!footing.overWater(pivot.x+dir.x*edge,pivot.z+dir.z*edge))limit=Math.min(limit,edge)
     }
     for(const wall of walls){
       if(ray.intersectBox(wall,hit))limit=Math.min(limit,hit.distanceTo(pivot))
@@ -60,7 +61,7 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
     // when the ray from a lower, full-body pivot crosses the railing.
     if(area!=='below' && pivot.y+dir.y*radius<1.45){
       for(const rail of rails){
-        if(ray.intersectBox(rail,hit) && !footing.overBridge(hit.x,hit.z))limit=Math.min(limit,hit.distanceTo(pivot))
+        if(ray.intersectBox(rail,hit) && !footing.overWater(hit.x,hit.z))limit=Math.min(limit,hit.distanceTo(pivot))
       }
     }
     return limit
@@ -172,7 +173,7 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       }
       camera.position.copy(pivot).addScaledVector(ray.direction,radius*clearance)
       // A shortened arm at the platform edge must still clear the gate.
-      if(footing.solid && !footing.overBridge(camera.position.x,camera.position.z) &&
+      if(footing.solid && !footing.overWater(camera.position.x,camera.position.z) &&
          (Math.abs(localX(camera.position.x))>3.62 || Math.abs(camera.position.z)>53.59)){
         camera.position.y=Math.max(camera.position.y,Math.min(1.45,pivot.y+ray.direction.y*radius))
       }

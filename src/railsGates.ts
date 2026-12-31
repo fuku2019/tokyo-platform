@@ -112,7 +112,7 @@ function leaf(g: Group, dir: number, art: Graphics) {
       g.add(sheet)
     }
     box(g, white, x, 1.194, track, .98, .012, .042)
-    box(g, plinth, x, .156, track, .98, .012, .042)
+    box(g, plinth, x, .156, track, .98, .012, .04)
     face(g, art.glass, x, .655, track, .72, .61)
   } else {
     const {frame, kick} = art

@@ -77,6 +77,13 @@ export class StepCycle {
     this.cycle+=PI*Math.max(distance/this.stride,abs(rotation)/1.68)
     return Math.floor(this.cycle/PI)!==old
   }
+
+  // In the air the legs stay apart, in the widest part of the stride. Stop
+  // just past the footfall, which is heard on landing.
+  fly(dt:number,speed:number,crouch:number){
+    this.advance(dt,0,speed,crouch,0)
+    if(this.weight>.2)this.cycle=damp(this.cycle,PI*Math.round((this.cycle-.25)/PI)+.25,9,dt)
+  }
 }
 
 // Cache the sole's contact point before applying the heel/toe roll. During

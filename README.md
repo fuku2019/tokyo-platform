@@ -4,11 +4,11 @@ Walk through the Yamanote and Keihin-Tōhoku Line platforms of Tokyo’s Akihaba
 
 [Play the demo](https://norio.github.io/tokyo-platform/) · [Start in 2126](https://norio.github.io/tokyo-platform/?year=2126)
 
-Mobile devices run in first person without loading VRM avatars to reduce memory usage. Move with the left stick and drag to look around.
+Mobile devices run in first person without loading VRM avatars to reduce memory usage. Move with the left stick, drag to look around and tap the arrow to jump.
 
-On desktop, click to start in first person. Press **V** or click the view button to cycle through **FPS → TPS → Stream → FPS**. Look around with the **mouse** and use the **wheel** to zoom in third-person or stream mode. Use **WASD** to move relative to the camera, hold **Shift** to run or **C** to crouch, and press **T** to switch years.
+On desktop, click to start in first person. Press **V** or click the view button to cycle through **FPS → TPS → Stream → FPS**. Look around with the **mouse** and use the **wheel** to zoom in third-person or stream mode. Use **WASD** to move relative to the camera, hold **Shift** to run or **C** to crouch, press **Space** to jump, and press **T** to switch years.
 
-Both island platforms are open. In 2026, reach the other one through the subway below the tracks, or climb the stairs to platforms 5 and 6 of the Chūō-Sōbu Line, which crosses overhead, and walk down on the other side. By 2126 the subway has flooded and the stairs have collapsed, so cross on the steel plates between the platforms near the Okachimachi end. You can’t switch years on the way across.
+Both island platforms are open. In 2026, reach the other one through the subway below the tracks, or climb the stairs to platforms 5 and 6 of the Chūō-Sōbu Line, which crosses overhead, and walk down on the other side. By 2126 the subway has flooded and the stairs have collapsed, but the water between the platforms can be jumped wherever the doors are gone from both edges, as they are beside the starting point: walk or run towards the other platform and press **Space** near the edge. You can’t switch years on the way across.
 
 Tracks 1–6, their directions, line colors and station numbers follow the real station, as do the position of the Chūō-Sōbu Line above the middle of the lower platforms, the halls on both sides of it and the stairs that turn towards it. The platforms are shortened, platforms 5 and 6 have only the stairs down to the other tracks, their lift and further exits are closed, the subway is simplified, no trains run on tracks 5 and 6, and all shops and advertisements are fictional.
 

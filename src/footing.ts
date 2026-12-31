@@ -1,12 +1,14 @@
-import { MathUtils, type Vector2, type Vector3 } from 'three'
+import { MathUtils, Vector2, type Vector3 } from 'three'
 import { lowerSlope, shaftCeiling, upperSlope } from './climb'
-import { across, bridge, climb, hallDepth, islandAt, islands, islandSpan, localX, sobu, stairs, subway, type Side } from './layout'
+import { across, climb, hallDepth, islandAt, islands, islandSpan, localX, openings, sapling, sobu, stairs, subway, wreckFront, type Side } from './layout'
 import { obstacles, upperObstacles } from './parts'
 import { transit } from './transit'
 
 const {clamp}=MathUtils
 const radius=.248
 const side=3.433
+// How far from the edge a jump across the water can start
+const reach=1.9
 const rail=.6
 const doorway=subway.north-radius
 const shaft={x:.96,z:(stairs.top+stairs.opening)/2,d:(stairs.top-stairs.opening)/2}
@@ -50,17 +52,22 @@ function rise(x:number,u:number){
   return well&&u>sobu.lane?upperSlope(x-well.x):sobu.deck
 }
 
+// Whether the doors are gone from an edge beside tracks 2 and 3, leaving room
+// for the shoulders. The abandoned train blocks the way further south.
+const open=(platform:number,z:number,room:number)=>z>wreckFront+1.5 &&
+  openings[platform].some(([from,to])=>z>from+room && z<to-room)
+
 // The subway runs directly below the platforms, so the walking space can't be
 // told from x and z alone. Each era has its own way across, and neither exists
 // in the other: both are closed while the years are changing.
 export const footing={
-  area:'platform' as 'platform'|'below'|'bridge'|'above',
+  area:'platform' as 'platform'|'below'|'water'|'above',
   height:0,
   // On the upper floor rather than on the stairs that lead there.
   upstairs:false,
   get solid(){return this.area==='platform'},
   get stairsOpen(){return !transit.future && transit.age.value===0 && transit.seconds<0},
-  get bridgeOpen(){return transit.future && transit.age.value===1 && transit.seconds<0},
+  get waterOpen(){return transit.future && transit.age.value===1 && transit.seconds<0},
   restart(){
     this.area='platform'
     this.height=0
@@ -114,16 +121,7 @@ export const footing={
 
   cross(p:Vector2,last:Vector2){
     p.y=clamp(p.y,-53.34,53.34)
-    const {x:centre,inner}=islandAt(p.x)
-    const inward=(p.x-centre)*inner
-    const onBridge=this.bridgeOpen && Math.abs(p.y-bridge.z)<bridge.half-(this.area==='bridge'?0:.2)
-    if(this.area==='bridge' || (onBridge && inward>side)){
-      this.area=inward>side?'bridge':'platform'
-      if(this.area==='bridge'){
-        p.y=clamp(p.y,bridge.z-bridge.half+.28,bridge.z+bridge.half-.28)
-        return
-      }
-    }
+    const {x:centre}=islandAt(p.x)
     p.x=clamp(p.x,centre-side,centre+side)
     if(p.y<stairs.top && p.y>stairs.opening && Math.abs(p.x-centre)<.8 && this.stairsOpen){
       this.area='below'
@@ -167,10 +165,41 @@ export const footing={
     return u>sobu.lane-.02 && wells.some(({from,to})=>x>from-.1&&x<to-.2) && y>rise(x,u)+.18
   },
 
-  // The wreckage continues past the platform edge.
-  overBridge(x:number,z:number){
-    return this.bridgeOpen && Math.abs(z-bridge.z)<1.3 && x<.5 && x>-islandSpan-.5
+  // Where a jump from p would come down on the other platform. It has to start
+  // near the edge, head across, and pass between the doors on both sides.
+  landing(p:Vector2,heading:Vector2){
+    if(!this.waterOpen || !this.solid)return
+    const from=islands.indexOf(islandAt(p.x)), {x:centre,inner}=islands[from]
+    const inward=(p.x-centre)*inner, ahead=heading.x*inner
+    if(inward<side-reach || ahead<.5*heading.length())return
+    const to=islands[1-from], x=to.x+to.inner*(side-.2)
+    const width=Math.abs(x-p.x)
+    const doors=(3.9-inward)/width
+    const wish=clamp(heading.y/ahead,-.4,.4)*width
+    // Bend the jump towards an opening that is almost straight ahead.
+    for(let i=0;i<=16;i++)for(const s of i?[1,-1]:[1]){
+      const dz=wish+s*i*.15
+      if(Math.abs(p.y+dz*Math.abs(sapling.x-p.x)/width-sapling.z)<1)continue
+      if(!open(from,p.y+dz*doors,.3) || !open(1-from,p.y+dz*(1-(3.9-side+.2)/width),.3))continue
+      const end=new Vector2(x,p.y+dz)
+      if(clear(p,end,(side-inward)/width))return end
+    }
+  },
+
+  // The lens may follow over the water wherever no doors are in the way.
+  overWater(x:number,z:number){
+    if(!this.waterOpen || x>=0 || x<=-islandSpan)return false
+    return open(islands.indexOf(islandAt(x)),z,.1)
   }
+}
+
+// Nothing stands between the viewer and the edge of the platform.
+function clear(p:Vector2,end:Vector2,edge:number){
+  for(let t=0;t<=edge;t+=.01){
+    const x=p.x+(end.x-p.x)*t, z=p.y+(end.y-p.y)*t
+    if(obstacles.some(o=>Math.abs(x-o.x)<o.w+radius && Math.abs(z-o.z)<o.d+radius))return false
+  }
+  return true
 }
 
 function push(p:Vector2,x:number,z:number,w:number,d:number){
