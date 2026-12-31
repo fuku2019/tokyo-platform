@@ -183,10 +183,10 @@ function pier(root: Group, x: number, z: number, band: Material) {
   }
 }
 
-// An illuminated sign: a case as deep as its tubes with a frame around the print.
-function lightbox(g: Group, print: Material, y: number, z: number, w: number, h: number, thickness: number, s: number, both: boolean) {
+// An illuminated sign: a case as deep as its tubes with a frame around both prints.
+function lightbox(g: Group, print: Material, y: number, z: number, w: number, h: number, thickness: number) {
   slab(g, dark, 0, y, z, w + .1, h + .1, thickness, .018)
-  for (const side of both ? [s, -s] : [s]) {
+  for (const side of [-1, 1]) {
     sheet(g, print, 0, y, z + side * (thickness / 2 + .004), w, h, side < 0 ? Math.PI : 0)
     for (const t of [-1, 1]) {
       box(g, steel, 0, y + t * (h / 2 + .02), z + side * (thickness / 2 + .006), w + .08, .035, .016)
@@ -209,14 +209,9 @@ export function buildClimb(root: Group) {
     flights(part)
     const number: Upper = s < 0 ? 5 : 6
     const face = s < 0 ? Math.PI : 0, at = (u: number) => sobu.z + s * u
-    const sign = upSign(number)
     const z = at(foot + .55)
-    lightbox(g, sign, 2.86, z, 2.56, .4, .24, s, true)
-    for (const x of [-.95, .95]) rod(g, steel, x, 3.09, z, x, 4.3, z, .02, 8)
-    // Repeated on the header where the flight passes through the roof.
-    const front = shaft + .06
-    lightbox(g, sign, 3.86, at(front + .13), 2.2, .344, .22, s, false)
-    for (const x of [-.8, .8]) box(g, steel, x, 3.86, at(front + .01), .16, .3, .03)
+    lightbox(g, upSign(number), 2.86, z, 2.56, .4, .24)
+    for (const x of [-.42, .42]) rod(g, steel, x, 3.09, z, x, 4.36, z, .02, 8)
     for (const x of [-1, 1]) {
       const board = columnSign(number, '↑')
       slab(g, dark, x * (outer + .035), 2.05, at(foot - 6.2), .09, 1.08, .28, .01)

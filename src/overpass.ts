@@ -1,6 +1,6 @@
 import { Box3, Color, Group, type Material, type Object3D } from 'three'
 import { pierLines } from './climb'
-import { eastEdge, hallDepth, islands, midline, sobu, westEdge, type Side } from './layout'
+import { eastEdge, hallDepth, islands, midline, sobu, trackX, westEdge, type Side } from './layout'
 import { box, label, paint, random, rod, sunken } from './parts'
 import { buildSobuGates, layCurb, layTape } from './sobuGates'
 import { bay, furnishHalls, rearBay, stripBay, stripFloor } from './sobuHall'
@@ -191,9 +191,10 @@ export async function buildOverpass(root: Group) {
       box(g, dark, x, deck + .32, s * u, 6.3, 1.08, .1)
       sheet(g, name, x, deck + .32, s * (u + .06), 6.16, 1, s > 0 ? 0 : Math.PI)
     }
-    for (const {x} of islands) for (const t of [-5.99, 5.99]) {
-      box(g, dark, x + t, underside + .42, s * (9.4 + .27), 1.94, .36, .05)
-      sheet(g, clearance, x + t, underside + .42, s * (9.4 + .3), 1.9, .32, s > 0 ? 0 : Math.PI)
+    // The stairs pass in front of the girder above the other two tracks.
+    for (const {x} of islands) {
+      box(g, dark, x + trackX, underside + .42, s * (9.4 + .27), 1.94, .36, .05)
+      sheet(g, clearance, x + trackX, underside + .42, s * (9.4 + .3), 1.9, .32, s > 0 ? 0 : Math.PI)
     }
   }
 }

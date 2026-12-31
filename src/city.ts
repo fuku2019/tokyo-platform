@@ -194,6 +194,13 @@ export async function buildCity(scene: Group) {
     } else {
       box(g, roof, .21 * w, h + .98, -.61 * d, .37 * w, 1.96, 4)
     }
+    // Air conditioners make way for the boards of the tenants.
+    const units: { x: number, y: number, parts: Mesh[] }[] = []
+    const clear = (x: number, y: number, w: number) => {
+      for (const unit of units) {
+        if (Math.abs(unit.x - x) < w / 2 + .5 && Math.abs(unit.y - y) < w / 8 + .4) g.remove(...unit.parts)
+      }
+    }
     for (let floor = 0; floor < floors; floor++) {
       const y = story * floor
       const cy = y + story / 2
@@ -203,9 +210,11 @@ export async function buildCity(scene: Group) {
         facade(g, style * 8 + variant, cx, cy, 0, w / bays, story)
         if (detailed && !terrace && floor > 0 && !office && rand() < .27) {
           const ax = cx + w / bays * .2
-          box(g, buff, ax, y + .39, .21, .83, .58, .41)
-          box(g, fan, ax, y + .39, .421, .78, .54, .02)
-          rod(g, buff, ax + .4, y + .36, .22, ax + .62, y + 1.55, .08, .047)
+          units.push({ x: ax, y: y + .39, parts: [
+            box(g, buff, ax, y + .39, .21, .83, .58, .41),
+            box(g, fan, ax, y + .39, .421, .78, .54, .02),
+            rod(g, buff, ax + .4, y + .36, .22, ax + .62, y + 1.55, .08, .047),
+          ] })
         }
       }
       for (const edge of [-1, 1]) {
@@ -229,8 +238,10 @@ export async function buildCity(scene: Group) {
       if ((roofBoard && !(side > 0 && z < start.z - 18 && z > start.z - 55)) || (side > 0 && z > start.z - 30 && z < start.z - 22)) {
         billboard(g, w, h, index)
       } else {
-        const width = Math.min(w - .32, 6)
+        // The projecting sign takes up one end of the front.
+        const width = Math.min(w - 1.1, 6)
         const y = Math.min((3 + index % 2) * story, h - 1.04)
+        clear(0, y, width)
         box(g, metal, 0, y, .46, width + .1, width * .25 + .1, .28)
         sign(g, index, 0, y, .612, width, width * .25)
       }
@@ -249,6 +260,7 @@ export async function buildCity(scene: Group) {
         if (rand() < .42 || (!roofBoard && Math.abs(y - main) < 1.5)) continue
         const width = Math.min(w - 1.5, range(2.6, 4.2))
         const cx = -direction * (w - width - .5) / 2
+        clear(cx, y, width)
         box(g, metal, cx, y, .37, width + .08, width * .25 + .08, .2)
         sign(g, sample(12), cx, y, .478, width, width * .25)
       }

@@ -1,13 +1,14 @@
 import { once, label } from './parts'
 import { type Island } from './layout'
-import { badge, bound, ink, lines, rect, txt, white, type Page } from './stationArt'
+import { approaching, printDepartures } from './departures'
+import { badge, bound, ink, lines, numberBoard, rect, txt, white, type Page, type Route } from './stationArt'
 
 // Printed matter for the Chūō-Sōbu Line, platforms 5 and 6, station JB19.
 export const yellow = '#ffd400'
 export type Upper = 5 | 6
 export const towards = {
-  5: {ja: '御茶ノ水・新宿', long: '御茶ノ水・新宿・中野', en: 'for Ochanomizu & Shinjuku', last: ['中　野', '三　鷹']},
-  6: {ja: '船橋・千葉', long: '浅草橋・船橋・千葉', en: 'for Funabashi & Chiba', last: ['千　葉', '津田沼']},
+  5: {ja: '御茶ノ水・新宿', long: '御茶ノ水・新宿・中野', en: 'for Ochanomizu & Shinjuku', last: '中野', time: '17:26', trains: [41, 137]},
+  6: {ja: '船橋・千葉', long: '浅草橋・船橋・千葉', en: 'for Funabashi & Chiba', last: '千葉', time: '17:25', trains: [89]},
 } as const
 
 function sobuBadge(c: Page, no: number, x: number, y: number, s: number, letters = '') {
@@ -60,41 +61,19 @@ export const downSign = ({tracks}: Island) => once('down/' + tracks[1].number, (
     txt(c, String(number), x + 66, 158, 190, white, 800)
     badge(c, line, lines[line].no, x + 232, 98, 118)
     txt(c, lines[line].ja, x + 536, 98, lines[line].ja.length > 4 ? 82 : 98, ink, 800)
-    txt(c, bound[number].ja.split('・').slice(0, 2).join('・') + ' 方面', x + 474, 218, 74)
+    txt(c, bound[number].short + ' 方面', x + 474, 218, 74)
   })
 }, .85))
 
-// Number, bar in the colour of the line and destination, white on grey.
-export const trackBoard = (number: Upper) => once('board/' + number, () => label(1536, 470, c => {
-  rect(c, '#3b4448', 0, 0, 1536, 470)
-  rect(c, '#2a3135', 0, 0, 1536, 74)
-  txt(c, '秋葉原  Akihabara', 250, 40, 38, '#d9ddd9')
-  txt(c, String(number), 170, 280, 330, white)
-  rect(c, yellow, 316, 112, 38, 320)
-  txt(c, towards[number].ja + ' 方面', 880, 172, number === 5 ? 118 : 134, white)
-  txt(c, towards[number].en, 880, 290, 62, white)
-  txt(c, '総武線  Sōbu Line', 760, 384, 58, yellow)
-  rect(c, white, 1340, 330, 140, 104, 10)
-  txt(c, '3F', 1410, 386, 74, ink)
-}, .75))
-
-export const upperDepartures = (number: Upper) => once('led/' + number, () => label(1536, 428, c => {
-  rect(c, '#12171a', 0, 0, 1536, 428)
-  rect(c, yellow, 4, 4, 1528, 10)
-  txt(c, '５６'[number - 5] + '   総武線   ' + towards[number].ja + '方面', 450, 61, 47, white)
-  txt(c, '次の電車  NEXT TRAINS', 1231, 63, 36, white)
-  for (const i of [0, 1]) {
-    const y = 178 + 152 * i
-    rect(c, '#050807', 12, y - 64, 1512, 141)
-    rect(c, '#ffd83a', 36, y - 50, 254, 111)
-    txt(c, '各 停', 163, y + 7, 88, ink)
-    txt(c, (number === 5 ? ['17:26', '17:30'] : ['17:25', '17:29'])[i], 485, y + 12, 115, '#ff8c24')
-    txt(c, towards[number].last[i], 925, y + 8, 108, '#ff8c24')
-    txt(c, '10 両', 1343, y + 9, 89, '#87ff80')
-  }
-  for (let x = 0; x < 1536; x += 6) rect(c, '#00000077', x, 103, 1.8, 325)
-  for (let y = 104; y < 428; y += 6) rect(c, '#00000088', 0, y, 1536, 2)
-}, 2.1))
+const route = (number: Upper): Route => ({
+  number, color: yellow, code: 'JB', ja: '総武線', en: 'Sōbu Line', to: towards[number].ja, toEn: towards[number].en, floor: '3F',
+})
+export const trackBoard = (number: Upper, right: boolean) =>
+  once(`board/${number}/${right}`, () => numberBoard(route(number), right))
+export const upperDepartures = (number: Upper, right: boolean) => {
+  const {time, last, trains} = towards[number]
+  return printDepartures({...route(number), note: '(各駅停車)', en: 'Sōbu Line (Local)'}, approaching(time, last, [...trains]), right)
+}
 
 // Asakusabashi lies to the east and Ochanomizu to the west, so the two faces
 // of a board mirror each other. West is on the right of the northern face.
@@ -137,7 +116,7 @@ export const upperName = (number: Upper, north: boolean) => once('name/' + numbe
 })
 
 // Arrow on a guide board: straight ahead, down, or back the way one came.
-function arrow(c: Page, x: number, y: number, s: number, way: 'on' | 'back') {
+export function arrow(c: Page, x: number, y: number, s: number, way: 'on' | 'back') {
   c.strokeStyle = c.fillStyle = ink
   c.lineWidth = s * .15
   c.beginPath()
@@ -179,16 +158,16 @@ export const guideBoard = ({tracks}: Island, way: 'on' | 'back') => once(`guide/
   arrow(c, 1092, 104, 150, way)
   const pair = [tracks[1], tracks[-1]].sort((a, b) => a.number - b.number)
   pair.forEach(({number, line}, i) => {
-    const x = 1190 + i * 430
+    const x = 1186 + i * 398
     txt(c, String(number), x + 36, 96, 142, ink, 800)
     rect(c, lines[line].color, x + 84, 24, 20, 146)
     badge(c, line, lines[line].no, x + 160, 66, 78)
-    txt(c, lines[line].ja, x + 306, 66, lines[line].ja.length > 4 ? 40 : 50, ink, 800)
-    txt(c, bound[number].ja.split('・').slice(0, 2).join('・') + '方面', x + 262, 138, 36)
+    txt(c, lines[line].ja, x + 296, 66, lines[line].ja.length > 4 ? 33 : 48, ink, 800)
+    txt(c, bound[number].short + '方面', x + 262, 138, 33)
     txt(c, lines[line].en, x + 262, 178, 22)
   })
-  rect(c, ink, 1966, 122, 62, 56, 6)
-  txt(c, '2F', 1997, 152, 38, white)
+  rect(c, ink, 1974, 122, 60, 56, 6)
+  txt(c, '2F', 2004, 152, 38, white)
 }, .9))
 
 // Doorways of the toilets, with a figure on the coloured surround.
@@ -352,23 +331,6 @@ export const liftDoors = () => once('sobu/lift', () => label(512, 768, c => {
   rect(c, '#e8e8e0', 464, 400, 32, 96, 6)
   rect(c, '#f2b43c', 473, 414, 14, 14, 7)
 }, .22))
-
-export const clockFace = () => once('sobu/clock', () => label(384, 384, c => {
-  rect(c, '#f6f6ee', 0, 0, 384, 384)
-  c.translate(192, 192)
-  for (let i = 0; i < 60; i++) {
-    c.save()
-    c.rotate(i * Math.PI / 30)
-    rect(c, '#1b1d1e', -3, -176, i % 5 ? 5 : 11, i % 5 ? 14 : 34)
-    c.restore()
-  }
-  for (const [turn, length, width] of [[(17.4 % 12) / 12, 98, 18], [24 / 60, 148, 12]]) {
-    c.save()
-    c.rotate(turn * 2 * Math.PI)
-    rect(c, '#1b1d1e', -width / 2, -length, width, length + 26)
-    c.restore()
-  }
-}, .7))
 
 export const endSign = () => once('sobu/end', () => label(512, 256, c => {
   rect(c, '#f1efe4', 0, 0, 512, 256)

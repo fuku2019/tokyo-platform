@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import type { Island } from './layout'
 import { paperZ } from './station'
 import { nameBoards } from './stationSigns'
@@ -10,13 +11,15 @@ const slate = paint(0x252a29,.57,.22)
 const gasket = paint(0x161917,.78,.04)
 const chip = paint(0xc6b9a1,.58,.19)
 
-function deadScreen(panel:T.Group,front:T.Mesh,rand:Rand) {
+function deadScreen(panel:T.Group,front:T.Mesh<T.PlaneGeometry>,rand:Rand) {
   // Leave the original dark backing behind the array of dead display modules.
   front.visible=false
   const view=group(panel,0,0,front.position.z,front.rotation.y)
+  const {width,height}=front.geometry.parameters
+  view.scale.set(width/2.277,height/.46,1)
   for(let i=0;i<8;i++) {
     const x=(i-3.5)*.279
-    for(const y of [-.143,.086]){
+    for(const y of [-.114,.114]){
       if(rand()<.17) {
         for(const s of [-1,1]){
           box(view,iron,x+s*.116,y,.006,.012,.182,.009)
@@ -29,7 +32,6 @@ function deadScreen(panel:T.Group,front:T.Mesh,rand:Rand) {
         for(let j=-3;j<=3;j++)box(view,black,x,y+j*.029,.013,.261,.003,.003)
       }
     }
-    box(view,iron,x,.265,.005,.273,.028,.011)
   }
 }
 
@@ -60,28 +62,28 @@ function fracture(panel:T.Group,face:T.Mesh<T.PlaneGeometry>,rand:Rand,hero:bool
 
 function suspended(sign:T.Group,rand:Rand,heroZ:number){
   const parts=sign.children.slice()
-  const face=parts.find(o=>o instanceof T.Mesh && o.geometry instanceof T.PlaneGeometry)
-  if(!(face instanceof T.Mesh))return
-  const w=face.geometry.parameters.width+.063
-  const h=face.geometry.parameters.height+.062
+  const casing=parts.find((o):o is T.Mesh<RoundedBoxGeometry>=>o instanceof T.Mesh && o.geometry instanceof RoundedBoxGeometry)
+  if(!casing)return
+  const {width:w,height:h}=casing.geometry.parameters
   const hero=sign.position.z===heroZ
-  const led=Math.abs(sign.position.x)===1.66
-  const span=w*.35
-  const drop=hero ? .18 : .016+rand()*.13
+  const span=parts.find(o=>o.name==='anchor' && o.position.x>0)?.position.x ?? w*.35
+  // A clock hangs close beside the boards with the trains, so they sag less.
+  const drop=hero ? .18 : .016+rand()*(sign.name==='led' ? .07 : .13)
   const body=group(sign,0,0,0)
   let ceiling=0
   for(const m of parts) {
     if(!(m instanceof T.Mesh))continue
     if(m.position.y>h/2+.095) {
-      if(m.geometry.type==='BoxGeometry') {
+      if(m.name==='anchor') {
         if(m.position.x>0) ceiling=m.position.y
       } else if(m.position.x>0) m.visible=false
       continue
     }
     body.add(m)
     if(m.geometry instanceof T.PlaneGeometry) {
-      if(led)deadScreen(body,m,rand)
-      else fracture(body,m,rand,hero)
+      // The plate above the lamps only fades.
+      if(m.material.emissiveIntensity>1.8)deadScreen(body,m,rand)
+      else if(sign.name!=='led')fracture(body,m,rand,hero)
     }
   }
   // Rotate the cabinet about the one sound collar, leaving both anchor plates
@@ -125,22 +127,21 @@ function stoppedClock(g:T.Group,rand:Rand){
     if(m instanceof T.Group) {
       for(const hand of m.children) {
         if(hand.position.z!==.008)continue
-        if(hand.scale.x<.005)hand.visible=false
-        else {
-          // A loose hand resting against the bottom of the dial.
-          const angle=rand()<.5 ? .11 : -.19
-          const length=hand.scale.y
-          hand.position.set(Math.sin(angle)*length/2,-Math.cos(angle)*length/2,.009)
-          hand.rotation.set(0,0,angle)
-        }
+        // A loose hand resting against the bottom of the dial.
+        const angle=rand()<.5 ? .11 : -.19
+        const length=hand.scale.y
+        hand.position.set(Math.sin(angle)*length/2,-Math.cos(angle)*length/2,.009)
+        hand.rotation.set(0,0,angle)
       }
       const view=group(m,0,0,.012)
+      view.scale.setScalar(.66)
       wire(view,black,.003,[.007,.256,0],[.046,.199,.001],[.051,.132,0],[.092,.103,0],[.083,.079,0])
     }
   }
-  clock.rotation.z=.135+rand()*.22
-  clock.position.x=.25*Math.sin(clock.rotation.z)
-  clock.position.y=.25*(1-Math.cos(clock.rotation.z))
+  // It has little room between the two boards, which lean the same way.
+  clock.rotation.z=-.07-rand()*.03
+  clock.position.x=.18*Math.sin(clock.rotation.z)
+  clock.position.y=.18*(1-Math.cos(clock.rotation.z))
 }
 
 function seating(g:T.Group,rand:Rand) {
@@ -263,10 +264,9 @@ function furniture(g:T.Group,seed:number) {
   for(const part of g.children.slice()) {
     const {x,y,z}=part.position
     if(part instanceof T.Group) {
-      if(y>2.3) {
-        if(y===2.78) stoppedClock(part,rand)
-        else suspended(part,rand,nameBoards[seed?1:2])
-      } else if(Math.abs(x)===.28) derelictVendor(part,rand)
+      if(part.name==='clock') stoppedClock(part,rand)
+      else if(y>2.3) suspended(part,rand,nameBoards[seed?1:2])
+      else if(Math.abs(x)===.28) derelictVendor(part,rand)
       else if(Math.abs(x)===.258) derelictBin(part,rand)
       else if(y===.016) umbrella(part,rand)
       else if(x===0 && y===0 && part.rotation.y===Math.PI/2) {

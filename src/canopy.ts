@@ -84,10 +84,14 @@ function lighting(root:T.Group,x:number,z:number,dim:boolean) {
   for(const part of root.children.slice(first))part.name='lamp'
 }
 
+// Height of the curved brackets that reach from the columns to the eaves.
+const eave=4.06,outer=columnX+.15
+export const bracket=(x:number)=>2.72+.98*Math.sin(Math.acos(1-(x-outer)/(eave-outer)))
+
 // Riveted portal: a shallow arch between the columns and a curved bracket out
 // to each eave, both tied to the rafters by short webs.
 function frame(root:T.Group,z:number,arch:boolean) {
-  const inner=columnX-.15,outer=columnX+.15,eave=4.06
+  const inner=columnX-.15
   const rafter=(x:number)=>roofHeight(x)-.2
   // Beside the stairs the rafters end at the wall of the well.
   const from=arch?0:climb.half+.14
@@ -96,15 +100,15 @@ function frame(root:T.Group,z:number,arch:boolean) {
     strut(root,web,s*from,rafter(from)+.075,s*eave,rafter(eave)+.075,z,.13,.05)
     strut(root,cream,s*from,rafter(from)+.15,s*eave,rafter(eave)+.15,z,.03,.17)
 
-    const bracket=(t:number)=>[s*(outer+(eave-outer)*(1-Math.cos(t*Math.PI/2))),2.72+.98*Math.sin(t*Math.PI/2)]
+    const curved=(t:number)=>[s*(outer+(eave-outer)*(1-Math.cos(t*Math.PI/2))),2.72+.98*Math.sin(t*Math.PI/2)]
     const steps=7
     for(let i=0;i<steps;i++) {
-      const [x1,y1]=bracket(i/steps),[x2,y2]=bracket((i+1)/steps)
+      const [x1,y1]=curved(i/steps),[x2,y2]=curved((i+1)/steps)
       strut(root,cream,x1,y1,x2,y2,z,.045,.16)
       strut(root,web,x1,y1+.05,x2,y2+.05,z,.08,.035)
     }
     for(let i=2;i<steps;i++) {
-      const [x1,y1]=bracket(i/steps),[x2]=bracket((i+(i%2?.9:-.6))/steps)
+      const [x1,y1]=curved(i/steps),[x2]=curved((i+(i%2?.9:-.6))/steps)
       strut(root,web,x1,y1+.02,x2,rafter(x2),z,.055,.06)
     }
     box(root,web,s*(outer+.09),3.76,z,.24,.44,.03)

@@ -23,6 +23,10 @@ Google MediaPipe tracking runs with `@mediapipe/tasks-vision` and these local mo
 - [Corrugated Iron](https://polyhaven.com/a/corrugated_iron) by Dimitrios Savva and Jenelle van Heerden
 - [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) and [Gravel Stones](https://polyhaven.com/a/gravel_stones) by Amal Kumar
 
+## Lettering of the departure boards
+
+The characters on the lamp displays come from the 12 and 16 dot [Shinonome fonts](https://github.com/code4fukui/shinonome-font) by the Electronic Font Open Laboratory, which are in the public domain.
+
 ## Poster photos and sound
 
 - [Mount Fuji](https://commons.wikimedia.org/wiki/File:0_fuji.JPG) by Shellparakeet and [Spicy miso ramen](https://commons.wikimedia.org/wiki/File:Spicy_miso_ramen.jpg) by Douglas Perkins, both CC0 via Wikimedia Commons

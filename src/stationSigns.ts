@@ -1,9 +1,11 @@
 import { type Group, type Material } from 'three'
-import { columnRows, columnX } from './canopy'
-import { roofed, roofHeight, sobu, stairs, type Island, type Side, type Track } from './layout'
+import { bracket, columnRows, columnX } from './canopy'
+import { pierLines } from './climb'
+import { roofed, roofHeight, sobu, type Island, type Side, type Track } from './layout'
+import { board, circling, clock, departureBoard, dial, printDepartures, stopping, type Print } from './departures'
 import { box, rod, slab, once, paint, label, signFaceDepth } from './parts'
 import { columnSign } from './sobuArt'
-import { badge, bound, group, lines, sheet, txt, rect, ink, white } from './stationArt'
+import { badge, bound, group, ink, lines, numberBoard, rect, sheet, txt, white, type Route } from './stationArt'
 
 const silver = paint(0xa9aeab, .41, .65)
 const trim = paint(0x494d4e, .49, .46)
@@ -63,78 +65,35 @@ function stationName(track: Track, side: Side) {
   return enamel
 }
 
-function destination({number, line}: Track) {
-  return label(1536, 430, c => {
-    const {color, ja, en, no} = lines[line]
-    const {loop, ja: towards, en: along} = bound[number]
-    rect(c, white, 0, 0, 1536, 430)
-    rect(c, ink, 0, 0, 354, 430)
-    rect(c, color, 354, 0, 57, 430)
-    txt(c, String(number), 176, 238, 396, white)
-    txt(c, ja + loop, 835, 97, 85)
-    txt(c, en, 835, 177, 46)
-    badge(c, line, no, 1398, 110, 152)
-    rect(c, '#acb0b2', 452, 216, 1036, 3)
-    txt(c, towards + ' 方面', 964, 293, 82)
-    txt(c, along, 968, 383, 49)
-  }, .65)
+const route = ({number, line}: Track): Route => {
+  const {color, code, ja, en} = lines[line], {loop, short, shortEn} = bound[number]
+  return {number, color, code, ja, note: loop, en, to: short, toEn: shortEn}
+}
+// The loop line counts the minutes; the other one gives times of departure.
+const screen = ({number, line}: Track) => line === 'yamanote' ? circling(bound[number].short, ['2', '6'])
+  : stopping(bound[number].last.map((last, i) => ({last, time: ['17:26', '17:31'][i]})))
+
+// Heights of what a sign can hang from: the roof, or rails below the girders
+// of the line overhead.
+const roofAt = (z: number) => (x: number) => roofed(z) ? Math.abs(x) < .15 ? 4.37 : roofHeight(x) : sobu.underside - .05
+const girders = pierLines.flatMap(u => [sobu.z - u, sobu.z + u]).sort((a, b) => a - b)
+function rail(g: Group, x: number, z: number) {
+  const i = girders.findIndex(at => at > z), from = girders[i - 1] - .2, to = girders[i] + .2
+  box(g, trim, x, sobu.underside - .035, (from + to) / 2, .07, .07, to - from)
 }
 
-function departure({number, line}: Track) {
-  return label(1536, 428, c => {
-    const {color, ja, cars} = lines[line]
-    const {last, ja: towards} = bound[number]
-    const loop = line === 'yamanote'
-    rect(c, '#12171a', 0, 0, 1536, 428)
-    rect(c, color, 4, 4, 1528, 10)
-    txt(c, '１２３４'[number - 1] + '   ' + ja + '   ' + towards.split('・').slice(0, 2).join('・') + '方面', 470, 61, 47, white)
-    txt(c, '次の電車  NEXT TRAINS', 1231, 63, 36, white)
-    for (const i of [0, 1]) {
-      const y = 178 + 152 * i
-      const green = '#87ff80'
-      const amber = '#ff8c24'
-      rect(c, '#050807', 12, y - 64, 1512, 141)
-      rect(c, loop ? '#8fd94a' : '#3ac4f4', 36, y - 50, 254, 111)
-      txt(c, loop ? '山手線' : '各 停', 163, y + 7, loop ? 78 : 88, ink)
-      txt(c, (loop ? ['17:25', '17:29'] : ['17:26', '17:31'])[i], 485, y + 12, 115, amber)
-      txt(c, last[i], 925, y + 8, loop ? 92 : 108, amber)
-      txt(c, cars + ' 両', 1343, y + 9, 89, green)
-    }
-    for (let x = 0; x < 1536; x += 6) rect(c, '#00000077', x, 103, 1.8, 325)
-    for (let y = 104; y < 428; y += 6) rect(c, '#00000088', 0, y, 1536, 2)
-  }, 2.1)
-}
-
-function exitSign() {
-  return label(1280, 357, c => {
-    rect(c, '#ffda13', 0, 0, 1280, 357)
-    rect(c, ink, 37, 37, 275, 275, 24)
-    txt(c, '↓', 174, 152, 249, '#ffda13')
-    txt(c, '出口', 563, 116, 134)
-    txt(c, 'Exit', 562, 253, 83)
-    rect(c, ink, 786, 38, 5, 277)
-    txt(c, '電気街口', 1028, 91, 73)
-    txt(c, '昭和通り口', 1028, 179, 62)
-    txt(c, 'Electric Town / Showa-dori', 1028, 252, 35)
-    txt(c, '改札・のりかえ', 1028, 301, 33)
-  }, .81)
-}
-
-function suspend(parent: Group, x: number, z: number, w: number, h: number,
-    front: Material, back = front, { casing = trim, y = 2.42, yaw = 0 } = {}) {
+function suspend(parent: Group, name: string, x: number, z: number, w: number, h: number,
+    front: Material, back: Material, { casing = trim, y = 2.42, yaw = 0, grip = .35, top = roofAt(z) } = {}) {
   const g = group(parent, x, y + h / 2, z, yaw)
-  // Hung from the roof, or from the girders of the line overhead.
-  const reach = (offset: number) => {
-    const at = x + offset * Math.cos(yaw)
-    return (roofed(z) ? Math.abs(at) < .15 ? 4.37 : roofHeight(at) : sobu.underside + .02) - g.position.y
-  }
+  g.name = name
+  const reach = (offset: number) => top(x + offset * Math.cos(yaw)) - g.position.y
   slab(g, casing, 0, 0, 0, w, h, .17, .015)
   for (const dir of [-1, 1]) {
-    const offset = dir * w * .35
+    const offset = dir * w * grip
     const ceiling = reach(offset)
     rod(g, silver, offset, h/2, 0, offset, ceiling, 0, .017)
     rod(g, trim, offset, h/2, 0, offset, h/2 + .074, 0, .03)
-    box(g, casing, offset, ceiling - .046, 0, .17, .096, .21)
+    box(g, casing, offset, ceiling - .046, 0, .17, .096, .21).name = 'anchor'
     box(g, seal, 0, 0, dir * .087, w - .043, h - .044, .008)
     const face = dir === 1 ? front : back
     face.setValues(signFaceDepth)
@@ -149,30 +108,36 @@ function suspend(parent: Group, x: number, z: number, w: number, h: number,
     for (let i = 0; i < 5; i++) box(g, seal, dir * (w/2+.001), i*.021-h*.33, 0, .003, .008, .103)
   }
   // The power lead is strapped to the right hanger.
-  const top = reach(w * .35)
-  rod(g, seal, w * .35 - .032, h / 2, 0, w * .35 - .032, top, 0, .008)
+  const lead = w * grip - .032
+  rod(g, seal, lead, h / 2, 0, lead, reach(w * grip), 0, .008)
 }
 
 // Both platforms have a local centre line at x = 0. Hang the two faces along
 // the tracks, with Kanda always toward -Z, regardless of the viewing side.
 function suspendName(g: Group, z: number, west: Material, east: Material) {
-  suspend(g, 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2 })
+  suspend(g, 'name', 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2 })
 }
 
-function clock(g: Group, z: number, dial: Material) {
-  const body = group(g, 0, 2.78, z)
-  rod(body, silver, 0, .24, 0, 0, (roofed(z) ? 4.37 : sobu.underside + .02) - 2.78, 0, .023)
-  rod(body, trim, 0, 0, -.104, 0, 0, .104, .284, 48)
-  for (const sign of [-1, 1]) {
-    rod(body, frame, 0, 0, sign*.092, 0, 0, sign*.123, .27, 48)
-    const face = group(body, 0, 0, sign*.124, sign > 0 ? 0 : Math.PI)
-    sheet(face, dial, 0, 0, 0, .52, .52)
-    for (const [frac, len, radius] of [[5.4/12,.152,.011],[24/60,.218,.008],[46/60,.23,.003]]) {
-      const mat = radius < .005 ? paint(0xee512a) : seal
-      rod(face,mat,0,0,.008,len*Math.sin(frac*2*Math.PI),len*Math.cos(frac*2*Math.PI),.008,radius)
+// Departures on both sides of a clock. Flat straps carry the boards, and two
+// rails right above them hold the row together.
+function departureRow(g: Group, z: number, boards: Record<Side, Print[]>) {
+  const bar = barAt(z), {w, h} = board
+  box(g, trim, 0, bar, z, 2 * columnX, .07, .07)
+  if (!roofed(z)) for (const x of [-1.5, 1.5]) rail(g, x, z)
+  for (const y of [.048, .114]) box(g, trim, 0, rowHeight + h / 2 + y, z, 3.2, .03, .042)
+  for (const side of [-1, 1] as Side[]) {
+    const sign = group(g, side * (w / 2 + .26), rowHeight, z)
+    sign.name = 'led'
+    departureBoard(sign, boards[side])
+    const top = bar - .02 - rowHeight
+    for (const end of [-1, 1]) {
+      box(sign, trim, end * w * .465, (h / 2 + top) / 2, 0, .03, top - h / 2, .052)
+      box(sign, trim, end * w * .465, top - .046, 0, .12, .096, .12).name = 'anchor'
     }
-    rod(face, seal, 0, 0, .003, 0, 0, .024, .018)
   }
+  const time = group(g, 0, rowHeight + (dial.h - h) / 2, z)
+  time.name = 'clock'
+  clock(time, true, bar - time.position.y)
 }
 
 function columns(g: Group, island: Island) {
@@ -198,8 +163,9 @@ function columns(g: Group, island: Island) {
     const ahead = Math.sign(sobu.z - z)
     if (Math.abs(z - sobu.z) < 34) for (const sign of [-1, 1]) {
       const strip = group(g, columnX * sign, 0, z - ahead * .165, ahead > 0 ? Math.PI : 0)
-      box(strip, trim, 0, 1.62, 0, .27, 1.16, .03)
-      sheet(strip, columnSign(ahead > 0 ? 5 : 6, '↑'), 0, 1.62, .017, .25, 1.143)
+      // They end below the plate with the numbers of the platform.
+      box(strip, trim, 0, 1.5, 0, .27, 1.16, .03)
+      sheet(strip, columnSign(ahead > 0 ? 5 : 6, '↑'), 0, 1.5, .017, .25, 1.143)
     }
     for (const sign of [-1, 1] as Side[]) {
       const side = group(g, (columnX + .164) * sign, 0, z, Math.PI*.5*sign)
@@ -219,38 +185,35 @@ function columns(g: Group, island: Island) {
   }
 }
 
-export const nameBoards = [-44.5, -28.1, -12.1, 8.5, 48.6]
+// Positions along the platform, after photographs of the station. The name
+// boards hang in the middle between two rows of columns. Departures and a clock
+// share a bar between the columns, one bay before the stairs. The numbers of
+// the tracks hang outside the columns, from the brackets of the roof.
+export const nameBoards = [-44, -28, -12, 8.5, 41.5]
+const trainBoards = [-36.5, -16.5, sobu.z, 48.5]
+const numbers = [-40, -24, 20.2, 40]
+const rowHeight = 2.78
+const barAt = (z: number) => roofed(z) ? 3.88 : sobu.underside - .105
 
 export function installSigns(g: Group, island: Island) {
   const {tracks} = island
-  const exit = once('exit', exitSign)
-  const dial = once('dial', () => label(512, 512, c => {
-    c.beginPath()
-    c.arc(256, 256, 255, 0, Math.PI * 2)
-    c.fillStyle = '#ade8b3'
-    c.fill()
-    c.translate(256,256)
-    for (let i = 0; i < 60; i++) {
-      rect(c, ink,-3,-250, i%5 === 0 ? 11 : 5, i%5 === 0 ? 35 : 10)
-      c.rotate(Math.PI/30)
-    }
-    for (let i = 1; i <= 12; i++) {
-      txt(c,String(i), 175*Math.sin(i*Math.PI/6), -175*Math.cos(i*Math.PI/6), 54)
-    }
-    txt(c, 'TOKYO', 0, -100, 20)
-  }, .47))
-  dial.alphaTest = .5
   const west = stationName(tracks[1], 1), east = stationName(tracks[-1], -1)
   for (const z of nameBoards) {
     suspendName(g, z, west, east)
+    if (!roofed(z)) rail(g, 0, z)
   }
+  // Seen from the north, +X lies to the right.
+  const boards = (side: Side) => printDepartures(route(tracks[side]), screen(tracks[side]), side > 0)
+  const row = {[-1]: boards(-1), 1: boards(1)} as Record<Side, Print[]>
+  for (const z of trainBoards) departureRow(g, z, row)
   for (const sign of [-1, 1] as Side[]) {
-    const destinationBoard = destination(tracks[sign])
-    const led = departure(tracks[sign])
-    for (const z of [-36.2, 22, 46.9]) suspend(g, sign*1.83, z, 2.19, .655, destinationBoard)
-    for (const z of [-20.2, 15.2]) suspend(g, sign*1.66, z, 2.34, .70, led)
+    const track = route(tracks[sign])
+    const number = [sign > 0, sign < 0].map(right => numberBoard(track, right))
+    for (const z of numbers) {
+      suspend(g, 'number', sign * 2.72, z, 1.36, .5, number[0], number[1],
+        {y: 2.5, top: roofed(z) ? x => bracket(Math.abs(x)) : roofAt(z)})
+      if (!roofed(z)) for (const offset of [-.476, .476]) rail(g, sign * 2.72 + offset, z)
+    }
   }
-  suspend(g,0,stairs.head+.5,1.78,.54,exit)
-  for (const z of [-20.2, 15.2]) clock(g, z, dial)
   columns(g, island)
 }

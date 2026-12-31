@@ -1,8 +1,9 @@
 import { BoxGeometry, type Group, type Material } from 'three'
 import { hazardBand, roofing } from './canopy'
 import { climb, hallDepth, islands, sobu, type Side } from './layout'
+import { board, clock, departureBoard } from './departures'
 import { box, label, obstacles, once, paint, rod, slab, upperObstacles } from './parts'
-import { clockFace, downSign, endSign, guideBoard, liftDoors, lockers, milkStand, restroom, restroomSign, shelves, shopShelves, shopTitle, siding,
+import { downSign, endSign, guideBoard, liftDoors, lockers, milkStand, restroom, restroomSign, shelves, shopShelves, shopTitle, siding,
   trackBoard, upperDepartures, upperName, type Upper } from './sobuArt'
 import { curb } from './sobuGates'
 import { seating, shell } from './station'
@@ -253,11 +254,13 @@ export function stripFloor(part: Group, floor: Material) {
 
 function hang(g: Group, s: Side, x: number, u: number, w: number, h: number, front: Material, rear: Material, ry: number, y = deck + 2.55) {
   const sign = group(g, x, y, s * u, ry)
+  strap(sign, w, h, roofY(u, s) - .1 - y)
   slab(sign, frame, 0, 0, 0, w + .07, h + .07, .2, .015)
   sheet(sign, front, 0, 0, .104, w, h)
   sheet(sign, rear, 0, 0, -.104, w, h, Math.PI)
-  const drop = roofY(u, s) - .1 - y - h / 2
-  for (const e of [-1, 1]) box(sign, dark, e * w * .36, h / 2 + drop / 2, 0, .04, drop, .04)
+}
+function strap(sign: Group, w: number, h: number, top: number) {
+  for (const e of [-1, 1]) box(sign, dark, e * w * .36, (h / 2 + top) / 2, 0, .04, top - h / 2, .04)
 }
 
 // Railings around the openings in the floor.
@@ -307,7 +310,6 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
       railing(g, a, s * (lane + .02), b, s * (lane + .02))
       railing(g, b, s * (lane + .02), b, s * (side - .02))
       const sign = downSign(islands[i])
-      hang(g, s, a - .9, row - 1.5, 2.2, .344, sign, sign, Math.PI / 2, deck + 2.5)
       const header = group(g, a + .06, deck + 2.62, s * (lane + side) / 2, -Math.PI / 2)
       slab(header, frame, 0, 0, 0, 2.12, .4, .2, .015)
       sheet(header, sign, 0, 0, .104, 2.04, .32)
@@ -321,13 +323,24 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
       const guide = (way: 'on' | 'back') => guideBoard(islands[i], way)
       hang(g, s, a - 3.6, 7.3, 4.6, .467, guide('on'), guide('back'), -Math.PI / 2, deck + 2.86)
     }
-    const board = trackBoard(number), led = upperDepartures(number)
-    for (const x of [30.2, 12.6, -4.6, -29.4, -46.6, -62]) hang(g, s, x, 4.75, 1.6, .49, board, board, Math.PI / 2, deck + 2.62)
-    for (const x of [21, 4.4, -17.4, -38, -55.4]) hang(g, s, x, 5.1, 2, .557, led, led, Math.PI / 2, deck + 2.64)
-    for (const x of [26, 7.4, -11.4, -31.6, -50.4, -64]) {
+    // As in photographs of the station: the number of the track outside the
+    // columns, departures and a clock side by side within them, a few metres
+    // behind the guide to the stairs. The front looks west, with north on its left.
+    const facing = <A>(art: (n: Upper, right: boolean) => A) => [art(number, s > 0), art(number, s < 0)]
+    const [track, trackBack] = facing(trackBoard), trains = upperDepartures(number, s > 0)
+    for (const x of [26.6, 9.35, -7.1, -24.35, -41.6, -64.6]) {
+      hang(g, s, x, 4.75, 1.3, .439, track, trackBack, Math.PI / 2, deck + 2.75)
+    }
+    for (const x of [17.6, 2.2, -16.2, -32.6, -56.4]) {
+      const y = deck + 2.75
+      const led = group(g, x, y, s * 6.47, Math.PI / 2), time = group(g, x, y, s * 7.6, Math.PI / 2)
+      departureBoard(led, trains)
+      strap(led, board.w, board.h, roofY(6.47, s) - .1 - y)
+      clock(time, false, roofY(7.6, s) - .1 - y)
+    }
+    for (const x of [29.9, 6.9, -4.6, -21.9, -44.9, -62.1]) {
       hang(g, s, x, 6.7, 2.3, .715, upperName(number, true), upperName(number, false), 0, deck + 2.62)
     }
-    for (const x of [16.6, -23.2, -43]) hang(g, s, x, 6.9, .58, .58, clockFace(), clockFace(), Math.PI / 2, deck + 2.75)
     for (const [x, n] of [[27.2, 5], [9.6, 4], [-11.6, 5], [-32, 4], [-49.8, 5], [-63, 4]]) furnish(g, x, s * 7.8, o => seating(o, 0, n, seat, tint))
     for (const x of columnLines) {
       stand(x, s * first, .4, .4, 3)
@@ -345,7 +358,7 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
     for (const [i, x] of vending.entries()) {
       furnish(g, x, s * (at(x) - .62), o => machine(o, art, 0, s < 0 ? -1 : 1, i % 2 === 0))
     }
-    const bills = s < 0 ? [1.5, -.2, -14, -15.7, -17.4, -28.2, 23.6, 25.4, -56, -58] : [2.4, .6, -8.6, -10.4, -15.4, -29, -30.8, 36, -40, -42, -60]
+    const bills = s < 0 ? [1.5, -.2, -14, -15.7, -17.4, -28.2, 23.6, 25.4, -56, -58] : [2.4, .6, -8.6, -10.4, -15.4, -29, -32.2, 36, -38.4, -40.2, -60]
     for (const [i, x] of bills.entries()) {
       box(g, steel, x, deck + 1.45, s * (at(x) - .02), 1.02, 1.38, .05)
       sheet(g, prints[(i + (s > 0 ? 1 : 0)) % prints.length], x, deck + 1.45, s * (at(x) - .048), .94, 1.29, face(s))

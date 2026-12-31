@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { across, climb, sobu, stairs, type Island } from './layout'
 import { ball, block, box, label, once, paint, random, rod } from './parts'
+import { arrow } from './sobuArt'
 import { badge, lines } from './stationArt'
 import { concrete, paving } from './surface'
 
@@ -123,15 +124,20 @@ function markings(root:T.Group) {
   }
 }
 
-// The way down, shared by the exits and the other platform.
-function wayfinding({tracks,inner}:Island) {
+// The way down, shared by the exits and the other platform. Whoever comes from
+// the south passes the stairs and has to turn back.
+function wayfinding({tracks,inner}:Island,way:'down'|'back') {
   const other=tracks[inner].number===2?[3,4]:[1,2]
-  return once('stairs/'+other[0],()=>label(1024,256,c=>{
+  return once('stairs/'+other[0]+way,()=>label(1024,256,c=>{
     c.fillStyle='#fbbd00'
     c.fillRect(0,0,470,256)
     c.fillStyle='#181815'
     c.font='bold 118px "Yu Gothic",sans-serif'
-    c.fillText('↓ 出口',28,122)
+    c.fillText(way==='down'?'↓ 出口':'　 出口',28,122)
+    if(way==='back')arrow(c,92,84,112,way)
+    c.fillStyle='#181815'
+    c.textAlign='left'
+    c.textBaseline='alphabetic'
     c.font='bold 38px "Yu Gothic",sans-serif'
     c.fillText('電気街口・昭和通り口',36,182)
     c.font='bold 32px Arial'
@@ -223,11 +229,12 @@ function stairwell(root:T.Group,island:Island) {
   block(0,head-7.72,2.12,.16,1.1)
   box(root,ledge,0,.49,head-7.72,2.12,1,.12)
   box(root,steel,0,1,head-7.72,2.19,.068,.157)
-  const exit=wayfinding(island)
+  const exit=wayfinding(island,'down')
   box(root,black,0,2.68,head+.21,2.1,.55,.16)
   box(root,exit,0,2.68,head+.299,2.05,.515,.012)
+  box(root,wayfinding(island,'back'),0,2.68,head+.121,2.05,.515,.012,0,Math.PI)
   box(root,exit,0,-.95,head-7.64,1.821,.466,.067)
-  for(const s of [-1,1]) rod(root,steel,.72*s,2.9,head+.21,.72*s,4.3,head+.21,.021)
+  for(const s of [-1,1]) rod(root,steel,.42*s,2.9,head+.21,.42*s,4.36,head+.21,.021)
 }
 
 function ends(root:T.Group) {
