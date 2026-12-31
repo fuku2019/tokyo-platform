@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { stairs, type Island } from './layout'
+import { across, climb, sobu, stairs, type Island } from './layout'
 import { ball, block, box, label, once, paint, random, rod } from './parts'
 import { badge, lines } from './stationArt'
 import { concrete, paving } from './surface'
@@ -42,12 +42,21 @@ function tactile(root:T.Group,seed:number) {
       box(root,tileMats[i%4],2.997*sign,.002,z,.062,.01,.298)
       box(root,tileMats[i%4],2.992*sign,.009,z,.028,.005,.278)
     }
-    for(let i=0;i<7;i++) {
-      const x=sign*(1.047+.295*i)
-      box(root,tileMats[0],x,.002,-11.25,.293,.01,.298)
-      for(let j=-2;j<2;j++) box(root,tileMats[4],x,.009,-11.217+j*.069,.271,.005,.034)
+    // Guidance branches off to the foot of each flight, up and down.
+    const foot=climb.foot+.6
+    for(const [head,towards,half] of [[stairs.head+.75,-1,3],[sobu.z-foot,1,5],[sobu.z+foot,-1,5]]) {
+      for(let i=0;i<7;i++) {
+        const x=sign*(1.047+.295*i)
+        box(root,tileMats[0],x,.002,head,.293,.01,.298)
+        for(let j=-2;j<2;j++) box(root,tileMats[4],x,.009,head+.033+j*.069,.271,.005,.034)
+      }
+      for(const z of [head,head+towards*.3]) for(let i=0;i<half;i++) {
+        // The strip already crosses the outermost of the wider rows.
+        const x=.15+.3*i
+        if(z===head && x>.9)continue
+        plate(sign*x,z)
+      }
     }
-    for(const z of [-11.25,-11.55]) for(const x of [.15,.45,.75]) plate(sign*x,z)
     flush()
   }
 }
@@ -163,9 +172,10 @@ function stairwell(root:T.Group,island:Island) {
   const below=new T.Group()
   below.name='subway'
   root.add(sealed,below)
+  const {head}=stairs
   for(let i=0;i<stairs.steps;i++) {
     const g=i<24?root:below
-    const y=-stairs.rise*(i+1), z=-12-stairs.tread*(i+.5)
+    const y=-stairs.rise*(i+1), z=stairs.head-stairs.tread*(i+.5)
     box(g,paint(0x79766c),0,y-.097,z,2,.194,.304)
     box(g,steel,0,y,z-.125,1.994,.009,.048)
     box(g,caution,0,y+.004,z-.08,1.994,.008,.033)
@@ -179,45 +189,45 @@ function stairwell(root:T.Group,island:Island) {
       c.fillRect(x*128+1,y*64+1,126,62)
     }
   },.25))
-  box(sealed,wall,0,-1.94,-19.5,2,3.8,.25)
-  box(sealed,oxide,0,-.676,-19.274,1.99,.148,.245)
+  box(sealed,wall,0,-1.94,head-7.5,2,3.8,.25)
+  box(sealed,oxide,0,-.676,head-7.274,1.99,.148,.245)
   for(let i=0;i<5;i++) {
-    box(sealed,steel,0,-3.448+i*.068,-19.299,1.91,.027,.16)
+    box(sealed,steel,0,-3.448+i*.068,head-7.299,1.91,.027,.16)
   }
   // Lintel where the stairs pass below the slab.
-  box(root,oxide,0,-1.7,-19.59,1.9,.148,.2)
-  box(root,paint(0xf3edc6,.5,0,3),0,-1.79,-19.56,1.7,.05,.115)
+  box(root,oxide,0,-1.7,head-7.59,1.9,.148,.2)
+  box(root,paint(0xf3edc6,.5,0,3),0,-1.79,head-7.56,1.7,.05,.115)
   const depth=stairs.floor-.08
   for(const s of [-1,1]) {
-    box(root,ledge,s*1,(.88+depth)/2,-15.82,.1,.88-depth,7.72)
-    box(below,ledge,s*1,(-1.7+depth)/2,(stairs.foot-19.68)/2,.1,-1.7-depth,-19.68-stairs.foot)
+    box(root,ledge,s*1,(.88+depth)/2,head-3.82,.1,.88-depth,7.72)
+    box(below,ledge,s*1,(-1.7+depth)/2,(stairs.foot+head-7.68)/2,.1,-1.7-depth,head-7.68-stairs.foot)
     for(let i=0;i<13;i++) {
-      const z=-12.25-.596*i
+      const z=head-.25-.596*i
       box(root,offwhite,s*1.052,.501,z,.026,.815,.586)
       box(root,steel,s*1.05,.075,z,.05,.15,.596)
     }
-    for(const y of [.87,1.04]) rod(root,steel,s*1.02,y,-11.97,s*1.02,y,-19.69,.044,12)
-    rod(root,steel,s*.852,.91,-11.8,s*.852,-2.95,-19.3,.035,14)
-    rod(below,steel,s*.852,-2.95,-19.3,s*.852,.91+(stairs.foot+11.8)*.5147,stairs.foot,.035,14)
-    rod(root,steel,s*.852,.91,-11.8,s*1.022,.91,-11.996,.035,14)
+    for(const y of [.87,1.04]) rod(root,steel,s*1.02,y,head+.03,s*1.02,y,head-7.69,.044,12)
+    rod(root,steel,s*.852,.91,head+.2,s*.852,-2.95,head-7.3,.035,14)
+    rod(below,steel,s*.852,-2.95,head-7.3,s*.852,.91+(stairs.foot-head-.2)*.5147,stairs.foot,.035,14)
+    rod(root,steel,s*.852,.91,head+.2,s*1.022,.91,head+.004,.035,14)
     for(let i=0;i<7;i++) {
-      const z=-12.03-i*1.52
+      const z=head-.03-i*1.52
       if(i<6)rod(root,steel,s*1.02,.04,z,s*1.02,1.04,z,.031)
-      const y=.91+(z+11.8)*.5147
+      const y=.91+(z-head-.2)*.5147
       rod(i<5?root:below,steel,s*.852,y,z,s*.852,y-.104,z,.018)
       rod(i<5?root:below,steel,s*.852,y-.104,z,s*.977,y-.104,z,.018)
     }
     // Leave the head of the stairs open between the two parapets.
-    block(s*1.03,-15.85,.12,7.95,1.1)
+    block(s*1.03,head-3.85,.12,7.95,1.1)
   }
-  block(0,-19.72,2.12,.16,1.1)
-  box(root,ledge,0,.49,-19.72,2.12,1,.12)
-  box(root,steel,0,1,-19.72,2.19,.068,.157)
+  block(0,head-7.72,2.12,.16,1.1)
+  box(root,ledge,0,.49,head-7.72,2.12,1,.12)
+  box(root,steel,0,1,head-7.72,2.19,.068,.157)
   const exit=wayfinding(island)
-  box(root,black,0,2.68,-11.79,2.1,.55,.16)
-  box(root,exit,0,2.68,-11.701,2.05,.515,.012)
-  box(root,exit,0,-.95,-19.64,1.821,.466,.067)
-  for(const s of [-1,1]) rod(root,steel,.72*s,2.9,-11.79,.72*s,4,-11.79,.021)
+  box(root,black,0,2.68,head+.21,2.1,.55,.16)
+  box(root,exit,0,2.68,head+.299,2.05,.515,.012)
+  box(root,exit,0,-.95,head-7.64,1.821,.466,.067)
+  for(const s of [-1,1]) rod(root,steel,.72*s,2.9,head+.21,.72*s,4.3,head+.21,.021)
 }
 
 function ends(root:T.Group) {
@@ -245,6 +255,10 @@ function ends(root:T.Group) {
   }
 }
 
+// The middle of the platform taken up by stairs, up or down.
+const covered=(z:number)=>(across(z)>sobu.lane-.2 && across(z)<climb.foot+.2) ||
+  (z>stairs.opening-.2 && z<stairs.top)
+
 // Debris collects at posts and drainage channels, more rarely on the footway.
 function traces(root:T.Group,seed:number) {
   const rnd=random(7530+seed)
@@ -259,9 +273,11 @@ function traces(root:T.Group,seed:number) {
   const geo=new T.ShapeGeometry(leaf)
   for(let i=0;i<285;i++) {
     const x=(rnd()<.5?-1:1)*(rnd()<.75?3.47+rnd()*.16:.32+rnd()*2.5)
+    const z=rnd()*105-52
+    if(Math.abs(x)<1.6&&covered(z))continue
     const m=new T.Mesh(geo,colors[i%4])
     m.rotation.set(-1.54,0,rnd()*tau)
-    m.position.set(x,.003,rnd()*105-52)
+    m.position.set(x,.003,z)
     m.scale.setScalar(.32+rnd()*.95)
     root.add(m)
   }
@@ -274,7 +290,7 @@ function traces(root:T.Group,seed:number) {
     c.font='20px sans-serif'
     c.fillText('当日限り有効   下車前途無効',17,119)
   }))
-  for(const [x,z] of seed?[[-.62,9.34],[1.31,-23.2]]:[[.51,6.78],[-1.196,-14.6],[2.81,25.6]]) {
+  for(const [x,z] of seed?[[-.62,-12.34],[1.31,-33.2]]:[[.51,-9.4],[-1.196,-32.4],[2.81,7.8]]) {
     box(root,ticket,x,.002,z,.086,.046,.001,-Math.PI/2,0,-.57)
     ball(root,black,x+.019,.003,z+.002,.0016,.0007,.0016)
   }
@@ -288,14 +304,17 @@ export function buildDeck(root:T.Group,island:Island) {
     m.color.multiplyScalar(2.35)
     return m
   })
-  for(const [x,w,z,d] of [[0,8.5,21,66],[0,8.5,-36.84,34.32],[2.625,3.25,-15.84,7.68],[-2.625,3.25,-15.84,7.68]]) {
+  const {head}=stairs
+  const slabs=[[0,8.5,(head-61.68)/2,head+46.32],[0,8.5,(head+54)/2,54-head],
+    [2.625,3.25,head-3.84,7.68],[-2.625,3.25,head-3.84,7.68]]
+  for(const [x,w,z,d] of slabs) {
     box(root,base,x,-.892,z,w,1.754,d)
     const side=Math.sign(x)
     paving(root,deck,x?side*1.985:0,z,x?1.97:5.94,d,3.54)
   }
   for(const s of [-1,1]) {
     paving(root,edge,s*3.61,0,1.28,108,2.32)
-    for(const z of [-41.25,-28,-11.97,3.8,18.01,38.4,49]) {
+    for(const z of [-41.25,-28,-11.97,3.8,18.01,33.4,49]) {
       box(root,oxide,s*2.01,.0008,z,1.91,.001,.013)
     }
     box(root,black,s*3.58,.001,0,.052,.002,108)

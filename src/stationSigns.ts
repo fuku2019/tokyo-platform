@@ -1,6 +1,8 @@
 import { type Group, type Material } from 'three'
-import type { Island, Side, Track } from './layout'
+import { columnRows, columnX } from './canopy'
+import { roofed, roofHeight, sobu, stairs, type Island, type Side, type Track } from './layout'
 import { box, rod, slab, once, paint, label, signFaceDepth } from './parts'
+import { columnSign } from './sobuArt'
 import { badge, bound, group, lines, sheet, txt, rect, ink, white } from './stationArt'
 
 const silver = paint(0xa9aeab, .41, .65)
@@ -119,13 +121,17 @@ function exitSign() {
 }
 
 function suspend(parent: Group, x: number, z: number, w: number, h: number,
-    front: Material, back = front, { casing = trim, y = 2.42, yaw = 0, roof = 4.03 } = {}) {
+    front: Material, back = front, { casing = trim, y = 2.42, yaw = 0 } = {}) {
   const g = group(parent, x, y + h / 2, z, yaw)
-  const roofHeight = (offset: number) => roof + .051*Math.abs(x + offset*Math.cos(yaw)) - g.position.y
+  // Hung from the roof, or from the girders of the line overhead.
+  const reach = (offset: number) => {
+    const at = x + offset * Math.cos(yaw)
+    return (roofed(z) ? Math.abs(at) < .15 ? 4.37 : roofHeight(at) : sobu.underside + .02) - g.position.y
+  }
   slab(g, casing, 0, 0, 0, w, h, .17, .015)
   for (const dir of [-1, 1]) {
     const offset = dir * w * .35
-    const ceiling = roofHeight(offset)
+    const ceiling = reach(offset)
     rod(g, silver, offset, h/2, 0, offset, ceiling, 0, .017)
     rod(g, trim, offset, h/2, 0, offset, h/2 + .074, 0, .03)
     box(g, casing, offset, ceiling - .046, 0, .17, .096, .21)
@@ -143,19 +149,19 @@ function suspend(parent: Group, x: number, z: number, w: number, h: number,
     for (let i = 0; i < 5; i++) box(g, seal, dir * (w/2+.001), i*.021-h*.33, 0, .003, .008, .103)
   }
   // The power lead is strapped to the right hanger.
-  const top = roofHeight(w * .35)
+  const top = reach(w * .35)
   rod(g, seal, w * .35 - .032, h / 2, 0, w * .35 - .032, top, 0, .008)
 }
 
 // Both platforms have a local centre line at x = 0. Hang the two faces along
 // the tracks, with Kanda always toward -Z, regardless of the viewing side.
-function suspendName(g: Group, z: number, beam: number, west: Material, east: Material) {
-  suspend(g, 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2, roof: beam })
+function suspendName(g: Group, z: number, west: Material, east: Material) {
+  suspend(g, 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2 })
 }
 
 function clock(g: Group, z: number, dial: Material) {
   const body = group(g, 0, 2.78, z)
-  rod(body, silver, 0, .24, 0, 0, 1.21, 0, .023)
+  rod(body, silver, 0, .24, 0, 0, (roofed(z) ? 4.37 : sobu.underside + .02) - 2.78, 0, .023)
   rod(body, trim, 0, 0, -.104, 0, 0, .104, .284, 48)
   for (const sign of [-1, 1]) {
     rod(body, frame, 0, 0, sign*.092, 0, 0, sign*.123, .27, 48)
@@ -187,10 +193,16 @@ function columns(g: Group, island: Island) {
     txt(c, '非常停止ボタン', 200, 197, 45)
     txt(c, 'EMERGENCY STOP BUTTON', 200, 237, 23)
   }))
-  for (let i = -6; i <= 6; i++) {
-    if (i === -2) continue
+  for (const [i, z] of columnRows.entries()) {
+    // The faces towards the stairs up carry the number of the track above.
+    const ahead = Math.sign(sobu.z - z)
+    if (Math.abs(z - sobu.z) < 34) for (const sign of [-1, 1]) {
+      const strip = group(g, columnX * sign, 0, z - ahead * .165, ahead > 0 ? Math.PI : 0)
+      box(strip, trim, 0, 1.62, 0, .27, 1.16, .03)
+      sheet(strip, columnSign(ahead > 0 ? 5 : 6, '↑'), 0, 1.62, .017, .25, 1.143)
+    }
     for (const sign of [-1, 1] as Side[]) {
-      const side = group(g, .201 * sign, 0, i * 8, Math.PI*.5*sign)
+      const side = group(g, (columnX + .164) * sign, 0, z, Math.PI*.5*sign)
       if (i % 3 !== 0 || sign < 0) {
         box(side, trim, 0, 1.745, 0, .218, 1.141, .032)
         sheet(side, plate(island.tracks[sign]), 0, 1.745, .017, .211, 1.127)
@@ -206,6 +218,8 @@ function columns(g: Group, island: Island) {
     }
   }
 }
+
+export const nameBoards = [-44.5, -28.1, -12.1, 8.5, 48.6]
 
 export function installSigns(g: Group, island: Island) {
   const {tracks} = island
@@ -227,16 +241,16 @@ export function installSigns(g: Group, island: Island) {
   }, .47))
   dial.alphaTest = .5
   const west = stationName(tracks[1], 1), east = stationName(tracks[-1], -1)
-  for (const z of [-37.7, -21.7, -5.7, 5.7, 21.7, 37.7]) {
-    suspendName(g, z, 3.96, west, east)
+  for (const z of nameBoards) {
+    suspendName(g, z, west, east)
   }
   for (const sign of [-1, 1] as Side[]) {
     const destinationBoard = destination(tracks[sign])
     const led = departure(tracks[sign])
-    for (const z of [-26.4, 13.7, 45.7]) suspend(g, sign*1.83, z, 2.19, .655, destinationBoard)
-    for (const z of [-9.3, 25.9]) suspend(g, sign*1.66, z, 2.34, .70, led)
+    for (const z of [-36.2, 22, 46.9]) suspend(g, sign*1.83, z, 2.19, .655, destinationBoard)
+    for (const z of [-20.2, 15.2]) suspend(g, sign*1.66, z, 2.34, .70, led)
   }
-  suspend(g,0,-19.82,1.78,.54,exit)
-  for (const z of [-9.3, 25.9]) clock(g, z, dial)
+  suspend(g,0,stairs.head+.5,1.78,.54,exit)
+  for (const z of [-20.2, 15.2]) clock(g, z, dial)
   columns(g, island)
 }

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { channelEdge, deckEdge, localXTSL } from './layout'
+import { channelEdge, deckEdge, localXTSL, stairs } from './layout'
 import { avatarVisibility } from './avatarShadow'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import {
@@ -157,8 +157,8 @@ export function createShallowsTSL(inp:WaterPassInputs){
     const loc:any=vec2(abs(localXTSL(xz.x)),abs(xz.y)).toVar()
     // Sample bank texture outside non-uniform branch for WGSL uniformity.
     const puddleMargin=waterMarginTSL(bank,xz)
-    const stairs=loc.x.lessThan(.96).and(hit.z.lessThan(-12)).and(hit.z.greaterThan(-19.5))
-    const inChannel=loc.x.lessThan(channelEdge).and(loc.y.lessThan(177)).and(loc.x.greaterThan(deckEdge).or(loc.y.greaterThan(54)).or(stairs))
+    const flight=loc.x.lessThan(.96).and(hit.z.lessThan(stairs.head)).and(hit.z.greaterThan(stairs.head-7.5))
+    const inChannel=loc.x.lessThan(channelEdge).and(loc.y.lessThan(177)).and(loc.x.greaterThan(deckEdge).or(loc.y.greaterThan(54)).or(flight))
     const inPuddle=bottom.y.lessThan(level).and(bottom.y.greaterThan(-.014)).and(loc.x.lessThan(deckEdge)).and(loc.y.lessThan(54))
     const wet=select(flooded,select(inChannel,float(1),float(0)),select(inPuddle,smoothstep(-.018,.026,puddleMargin),float(0))).toVar()
 

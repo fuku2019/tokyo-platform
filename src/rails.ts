@@ -1,5 +1,5 @@
 import { Group } from 'three'
-import { islandSpan, midline, trackX, type Island, type Side } from './layout'
+import { islandSpan, midline, sobu, trackX, type Island, type Side } from './layout'
 import { box, label, once, paint, rod, slab } from './parts'
 import { face } from './railsArt'
 import { buildGates } from './railsGates'
@@ -102,6 +102,9 @@ function suspension(g: Group, x: number, side: number, z: number, near: boolean,
 function span(g: Group, x: number, to: number, side: number, z: number, inner: boolean) {
   rod(g, conductor, x, 4, z, to, 4, z + 30, .012, 6)
   const sag = (s: number) => 4 * s * (1 - s)
+  // The feeders dip below the girders of the line that crosses overhead.
+  const under = z < sobu.z && z + 30 > sobu.z
+  const feeder = (s: number) => under && s > 0 && s < 1 ? 5.14 : 6.85 - (under ? 0 : .417 * sag(s))
   for (let i = 0; i < 6; i++) {
     const s = i / 6, t = (i + 1) / 6
     const x1 = x + (to - x) * s, x2 = x + (to - x) * t
@@ -111,7 +114,8 @@ function span(g: Group, x: number, to: number, side: number, z: number, inner: b
     if (i) rod(g, conductor, x1, 4, z1, x1, y1, z1, .008, 4)
     if (inner) continue
     for (const lx of [6.723, 7.58]) {
-      rod(g, cable, side * lx, 6.85 - .417 * sag(s), z1, side * lx, 6.85 - .417 * sag(t), z2, .023, 6)
+      rod(g, cable, side * lx, feeder(s), z1, side * lx, feeder(t), z2, .023, 6)
+      if (under && i) rod(g, cable, side * lx, 5.14, z1, side * lx, 5.4, z1, .045, 8)
     }
     const u = 8.178 * side
     rod(g, cable, u, 3.473 - .369 * sag(s), z1, u, 3.473 - .369 * sag(t), z2, .019, 6)

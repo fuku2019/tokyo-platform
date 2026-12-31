@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { buildCanopy } from './canopy'
+import { buildClimb, ruinClimb } from './climb'
 import { buildDeck } from './deck'
 import { buildStation } from './station'
 import { buildPortals, buildRails } from './rails'
@@ -27,6 +28,7 @@ export async function buildModel() {
     const first=obstacles.length
     buildDeck(root,island)
     buildCanopy(root,island)
+    buildClimb(root)
     await yieldPage()
     buildRails(root,island)
     await yieldPage()
@@ -54,6 +56,7 @@ export async function futureModel(raw:T.Group) {
       if(o.name==='sealed')o.visible=true
     }
     damageRoof(root,island)
+    ruinClimb(root,island)
     afterStation(root,island)
     await yieldPage()
     afterRails(root,island)

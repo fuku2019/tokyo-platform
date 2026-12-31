@@ -8,9 +8,9 @@ Mobile devices run in first person without loading VRM avatars to reduce memory 
 
 On desktop, click to start in first person. Press **V** or click the view button to cycle through **FPS → TPS → Stream → FPS**. Look around with the **mouse** and use the **wheel** to zoom in third-person or stream mode. Use **WASD** to move relative to the camera, hold **Shift** to run or **C** to crouch, and press **T** to switch years.
 
-Both island platforms are open. In 2026, take the stairs and the subway below the tracks to reach the other one. By 2126 the subway has flooded, so cross on the steel plates between the platforms near the Okachimachi end. You can’t switch years on the way across.
+Both island platforms are open. In 2026, reach the other one through the subway below the tracks, or climb the stairs to platforms 5 and 6 of the Chūō-Sōbu Line, which crosses overhead, and walk down on the other side. By 2126 the subway has flooded and the stairs have collapsed, so cross on the steel plates between the platforms near the Okachimachi end. You can’t switch years on the way across.
 
-Tracks 1–4, their directions, line colors and station numbers follow the real station. The platforms are shortened, the subway is simplified, the Chūō-Sōbu Line viaduct is scenery only, and all shops and advertisements are fictional.
+Tracks 1–6, their directions, line colors and station numbers follow the real station, as do the position of the Chūō-Sōbu Line above the middle of the lower platforms and the stairs that turn towards it. The platforms are shortened, escalators and lifts are left out, only the part of platforms 5 and 6 around the stairs is open, the subway is simplified, no trains run on tracks 5 and 6, and all shops and advertisements are fictional.
 
 The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the mouse, then drop a self-contained `.vrm` file anywhere on the page to replace it. Dropped models stay in the browser. **R** restarts the walk with the current avatar. Reload the page to restore the default.
 

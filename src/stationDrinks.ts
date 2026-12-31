@@ -74,7 +74,7 @@ function stock() {
   })
 }
 
-function machineGraphics() {
+export function machineGraphics() {
   const prices = [false,true].map(hot => label(1550,51,c => {
     rect(c,hot ? '#bd1e16' : '#1177ce',0,0,1550,51)
     for(let i=0;i<12;i++) {
@@ -171,7 +171,7 @@ function drinks(g: Group, art: ReturnType<typeof machineGraphics>, blue: boolean
   }
 }
 
-function machine(parent: Group, art: ReturnType<typeof machineGraphics>, z: number, sign: number, blue: boolean) {
+export function machine(parent: Group, art: ReturnType<typeof machineGraphics>, z: number, sign: number, blue: boolean) {
   block(.28*sign,z,.928,1.237,1.95)
   const g=group(parent,.28*sign,0,z,sign*Math.PI*.5)
   const body=blue ? aqua:chalk
@@ -259,25 +259,25 @@ export function installVending(g: Group, second: boolean) {
   const art = once('vending', machineGraphics)
   const poster = once('coffee', coffee)
   if(second) {
-    machine(g,art,20.55,-1,true)
-    sheet(g,poster,-.24,1.43,21.166,.568,.681)
-    machine(g,art,19.21,-1,false)
+    machine(g,art,17.55,-1,true)
+    sheet(g,poster,-.24,1.43,18.166,.568,.681)
+    machine(g,art,16.21,-1,false)
     machine(g,art,-36.36,1,true)
-    recycle(g,21.57,-1)
+    recycle(g,18.57,-1)
     recycle(g,-37.38,1)
     return
   }
-  machine(g,art,4.55,1,false)
-  sheet(g,poster,.24,1.43,5.166,.568,.681)
-  machine(g,art,3.21,1,true)
+  machine(g,art,10.55,1,false)
+  sheet(g,poster,.24,1.43,11.166,.568,.681)
+  machine(g,art,9.21,1,true)
   machine(g,art,-28.36,-1,false)
-  recycle(g,5.57,1)
+  recycle(g,11.57,1)
   recycle(g,-29.38,-1)
   // A crushed can near the waste bin.
   const can = new Mesh(art.stock[9].bottle,art.stock[9].print)
   can.rotation.set(.17,.4,1.58)
-  can.position.set(.501,.029,5.17)
+  can.position.set(.501,.029,11.17)
   can.scale.set(.89,.72,.92)
   g.add(can)
-  rod(g,silver,.464,.029,5.187,.539,.029,5.154,.026,12)
+  rod(g,silver,.464,.029,11.187,.539,.029,11.154,.026,12)
 }

@@ -1,14 +1,15 @@
 import * as T from 'three'
-import type { Island } from './layout'
+import { roofHeight, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
 
+// Lost bays of each roof, clear of the wells over the stairs.
 const gaps = [
-  [1,-44,-32], [1,-25,-15], [1,-12,10.8], [1,14,24], [1,29,45],
-  [-1,-39,-33], [-1,-30,-21], [-1,-8,6], [-1,9,16], [-1,23,36], [-1,42,50],
+  [[1,-49,-41], [1,-36,-27], [1,-23.5,-3], [1,36,47],
+    [-1,-46,-38], [-1,-31,-21], [-1,-16,-4], [-1,38,49]],
+  [[1,-45,-33], [1,-28,-19], [1,-12,-3], [1,38,49],
+    [-1,-49,-40], [-1,-34,-24], [-1,-19,-7], [-1,36,44]],
 ]
-
-// The second roof has lost the same bays, counted from its other end.
-export const roofGaps = ({seed}:Island) => seed ? gaps.map(([side,from,to])=>[side,-to,-from]) : gaps
+export const roofGaps = ({seed}:Island) => gaps[seed?1:0]
 
 function missing(holes:number[][],x:number,z:number) {
   return holes.some(([side,from,to])=>side*x>0 && z>from && z<to)
@@ -24,10 +25,11 @@ export function damageRoof(root:T.Group,island:Island) {
   const rust=paint(0x914626,.8,.32)
   for(const mesh of [...root.children]){
     if(!(mesh instanceof T.Mesh))continue
+    const {name}=mesh
+    if(!name)continue
     const {x,y,z}=mesh.position
-    if(y<3.12||y>4.36||Math.abs(x)>4.24) continue
     const s=mesh.scale
-    if(y>4.1 && mesh.geometry.type==='BoxGeometry' && s.x>4.19 && s.y<.06){
+    if(name==='sheet'){
       if(missing(holes,x,z)||rng()<.19){
         mesh.visible=false
       }else if(rng()<.31){
@@ -37,20 +39,19 @@ export function damageRoof(root:T.Group,island:Island) {
     }
     const side=Math.sign(x)
     // The exposed purlin survives even where the gutter tore away.
-    const broken= Math.abs(x)>4.1 || Math.abs(Math.abs(x)-2.24)<.001
-    if(broken&&s.z>90 && mesh.geometry.type==='BoxGeometry'){
+    if((name==='edge'||name==='purlin') && s.z>10){
       mesh.visible=false
-      for(let k=-49;k<50;k+=2){
+      for(let k=Math.ceil(z-s.z/2)+1;k<z+s.z/2;k+=2){
         if(missing(holes,x,k))continue
         box(root,mesh.material,x,y,k,s.x,s.y,1.998)
       }
     }
     // Fixture rods, sockets and tubes are individual pieces in the source.
-    if(Math.abs(x)>2.77&&Math.abs(x)<3.15&&y<3.76 && s.z<5 && s.y<3){
+    if(name==='lamp'){
       const span=Math.floor(z/4)*4+2
       if(missing(holes,x,span)||Math.sin(span*19+side*63)>.35)mesh.visible=false
     }
-    if(y>3.94 && s.x>4 && s.z<.06 && missing(holes,x,z) && rng()<.89)mesh.visible=false
+    if(name==='tie' && missing(holes,x,z) && rng()<.89)mesh.visible=false
   }
   for(const [side,from,to] of holes){
     const start=side*3.27
@@ -62,9 +63,10 @@ export function damageRoof(root:T.Group,island:Island) {
       const angle=.36+rng()*.89
       const h=drop/Math.sin(angle)
       const edge=z+h*Math.cos(angle)
-      box(root,j===3?rust:iron,x,4.01-drop/2,(z+edge)/2,.45+rng()*.23,.031,h,angle,0,side*.053)
+      const top=roofHeight(x)-.04
+      box(root,j===3?rust:iron,x,top-drop/2,(z+edge)/2,.45+rng()*.23,.031,h,angle,0,side*-.153)
       for(let i=-2;i<=2;i++)
-        rod(root,iron,x+i*.102,4.032,z,x+i*.102,4.032-drop,edge,.016,5)
+        rod(root,iron,x+i*.102,top+.02,z,x+i*.102,top+.02-drop,edge,.016,5)
     }
     // A tilted twin tube hangs by different lengths of conduit.
     const mid=from+span*.56
@@ -78,7 +80,7 @@ export function damageRoof(root:T.Group,island:Island) {
     rod(fixture,paint(0xaeab95,.72),-.055,-.065,-1.206,-.055,-.065,1.206,.022)
     for(const s of [-1,1]){
       const p=new T.Vector3(0,.025,s*1.12).applyEuler(fixture.rotation).add(fixture.position)
-      rod(root,cable,p.x,p.y,p.z,start,4.067,p.z+.18,.014)
+      rod(root,cable,p.x,p.y,p.z,start,roofHeight(start),p.z+.18,.014)
       box(fixture,rust,0,-.051,1.218*s,.19,.089,.046)
     }
     for(let k=0;k<4;k++){
@@ -88,7 +90,7 @@ export function damageRoof(root:T.Group,island:Island) {
       const sag=.46+rng()*(k<2?2.09:.72)
       const points=Array.from({length:8},(_,i)=>{
         const t=i/7
-        return new T.Vector3(x+.35*Math.sin(t*3.1+k)*4*t*(1-t), (k<2?4.06:3.31)-sag*t*(1-t)*4,z+length*t)
+        return new T.Vector3(x+.35*Math.sin(t*3.1+k)*4*t*(1-t), (k<2?3.95:3.31)-sag*t*(1-t)*4,z+length*t)
       })
       root.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),14,.009+.009*rng(),5),cable))
     }

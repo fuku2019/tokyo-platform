@@ -48,7 +48,7 @@ function display(parent: Group,z: number, papers: Material[], index: number) {
 
 // Sweep a closed side profile across a shallow bowl, turning the edges of
 // the moulded seat forward along the backrest and up along the cushion.
-function shell() {
+export function shell() {
   const path = [
     [.337,.537], [.37,.552], [.427,.547], [.447,.514], [.451,.447],
     [.422,.244], [.43,.171], [.469,.13], [.525,.128], [.613,.105],
@@ -97,7 +97,7 @@ function shell() {
   return geo
 }
 
-function seating(parent: Group, z: number, count: number, seat: BufferGeometry, tint: Material) {
+export function seating(parent: Group, z: number, count: number, seat: BufferGeometry, tint: Material) {
   const length=count*.53
   block(0,z,1.28,length+.11,1)
   const g=group(parent,0,0,z,Math.PI/2)
@@ -135,6 +135,7 @@ function seating(parent: Group, z: number, count: number, seat: BufferGeometry, 
   }
 }
 
+export const paperZ=-13.87
 function newspaper(g: Group) {
   const print = label(480,680,c=>{
     rect(c,'#cec7b3',0,0,480,680)
@@ -156,8 +157,8 @@ function newspaper(g: Group) {
       }
     }
   })
-  box(g,paint(0xaf9d7e),.374,.449,-3.97,.22,.012,.165,0,.17,.142)
-  sheet(g,print,.374,.458,-3.97,.165,.22,Math.PI/2+.17,-Math.PI/2-.142)
+  box(g,paint(0xaf9d7e),.374,.449,paperZ,.22,.012,.165,0,.17,.142)
+  sheet(g,print,.374,.458,paperZ,.165,.22,Math.PI/2+.17,-Math.PI/2-.142)
 }
 
 function umbrella(g: Group,x: number,z: number, rotation: number) {
@@ -192,14 +193,15 @@ export async function buildStation(root: Group,island: Island) {
   installVending(g,second)
   await yieldPage()
   const seat=once('seat',shell)
-  // Leave room between the 8 m columns, the stairs and the vending machines.
-  const benches=second ? [-44.2,-28.1,-4.2,12.1,28.3,44.1] : [-43.84,-34.8,-4,20.33,35.7,45.6]
+  // Everything stands between the two rows of columns, clear of the stairs
+  // that rise to the line overhead and those down to the subway.
+  const benches=second ? [-48.5,-41.6,-30.5,-20.4,-10.3,8.2,22.6,51] : [-47.2,-37,-23.9,-13.9,15.2,21.9,50.6]
   for (const z of benches) seating(g,z,5,seat,z<0===second ? amber:straw)
   if(!second) {
     newspaper(g)
-    umbrella(g,.394,7.917,-.3)
-    umbrella(g,-.171,-2.483,-Math.PI/2)
+    umbrella(g,2.114,-16.083,-.3)
+    umbrella(g,-.171,-12.383,-Math.PI/2)
   }
-  const locations=second ? [-34.1,-21.5,-8.7,4.4,25.3,36.3] : [-38.12,-21.67,-6.56,1.52,12.68,27.4,42.41]
+  const locations=second ? [-45.9,-25.4,-15.4,12.4] : [-42.1,-33,-18.9,18.6]
   locations.forEach((z,i)=>display(g,z,prints,(i*3+(second?1:2))%4))
 }

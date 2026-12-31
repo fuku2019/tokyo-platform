@@ -8,7 +8,7 @@ import {
   pow4, roughness, select, sign, sin, smoothstep, step, texture, texture3D, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import { cells, origin, pitch, trains, sunDir, summerSun } from './daylight'
-import { localXTSL, stairs, subway, type Line } from './layout'
+import { climb, localXTSL, sobu, stairs, subway, type Line } from './layout'
 import { reflectionFloor } from './waterline'
 import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
@@ -73,12 +73,50 @@ function subwayLightTSL(p:any,n:any){
   return vec3(.97,1,.93).mul(facing).mul(corner).mul(pool)
 }
 
+// The probes end just above the canopies. Around the line overhead, estimate
+// how much of the sky is left between the roofs, decks and stair walls.
+// x: share of this estimate, y: openness, z: share inside the first flight,
+// which the probes on the platform reach but cannot resolve.
+const aloftTSL=Fn(([p,n]:[any,any])=>{
+  const out=vec3(0).toVar()
+  const u=abs(p.z.sub(sobu.z)).toVar()
+  If(p.y.greaterThan(-.05).and(u.lessThan(climb.foot+.2)).and(p.x.greaterThan(sobu.east-1)).and(p.x.lessThan(sobu.west+1)),()=>{
+    // Faces on the outside of the building see the whole street.
+    const outward=n.z.mul(sign(p.z.sub(sobu.z)))
+    const facade=smoothstep(sobu.side-.12,sobu.side+.02,u).mul(smoothstep(.2,.7,outward))
+    const hall=smoothstep(sobu.rail-.3,sobu.rail+.4,p.y)
+    const between=smoothstep(4.4,1.6,u).mul(.5)
+    const edge=smoothstep(9.6,12.6,u).mul(.3)
+    const upper=float(.3).add(between).add(edge).mul(smoothstep(11.4,12.6,p.y).mul(.5).add(1))
+    const under=float(.1).add(smoothstep(8,12.4,u).mul(.24))
+    const well=abs(localXTSL(p.x)).lessThan(climb.half+.06)
+    const slope=clamp(float(climb.foot).sub(u).mul(climb.rise/climb.tread),0,climb.landing)
+    const flight=select(well.and(u.greaterThan(sobu.lane)).and(p.y.greaterThan(slope.sub(.24))),smoothstep(climb.foot-3.2,climb.foot+.2,u).oneMinus(),float(0))
+    const inside=select(u.greaterThan(sobu.side),float(.3),mix(under,upper,hall))
+    const beside=smoothstep(sobu.side,sobu.side+3.4,u).oneMinus()
+    const covered=select(well.and(u.greaterThan(sobu.side)),float(1),facade.oneMinus().mul(beside)).mul(smoothstep(1,4.6,p.y)).mul(step(u,climb.shaft+.1))
+    // Above the roofs nothing shades the sheets.
+    out.assign(vec3(max(covered.mul(smoothstep(12.2,12.9,p.y).oneMinus()),flight),inside,flight))
+  })
+  return out
+})
+
 function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean, below:boolean){
   const outdoors=smoothstep(origin.x-.25,origin.x+1.35,p.x).oneMinus()
     .add(smoothstep(6.4,8,p.x)).add(smoothstep(51,56,abs(p.z)))
     .add(smoothstep(3.9,5,p.y)).add(smoothstep(.3,1.8,p.y.negate())).toVar()
   const ny=n.y.mul(.5).add(.5)
-  const extFront=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny)
+  const open=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny)
+  const extFront=open.toVar()
+  if(below){
+    const aloft=aloftTSL(p,n).toVar()
+    If(aloft.x.greaterThan(0),()=>{
+      // Tubes under the roof light the floor, which warms the ceiling.
+      const lamps=mix(vec3(.13,.115,.1),vec3(.2,.215,.2),ny)
+      extFront.assign(mix(open,open.mul(aloft.y).add(lamps),aloft.x))
+      outdoors.assign(max(outdoors,aloft.z))
+    })
+  }
   const front=extFront.toVar()
   const extBack=needBack?mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny.oneMinus()):null
   const back=needBack?extBack!.toVar():null

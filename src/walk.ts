@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { footing } from './footing'
-import { localX } from './layout'
+import { localX, start as origin } from './layout'
 import { Soundscape } from './audio'
 import { waterMargin, splash } from './waterline'
 import { transit, tremor, reveal, collapse } from './transit'
@@ -10,7 +10,7 @@ import { chaseCamera } from './chase'
 import { StepCycle, paceScale, runSpeed, walkSpeed } from './steps'
 
 const {damp,clamp}=T.MathUtils
-const start={x:2.36,z:10.26,yaw:.046,pitch:-.17}
+const start={...origin,yaw:.046,pitch:-.17}
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
 const isRunKey=(code:string)=>code==='ShiftLeft'||code==='ShiftRight'
 

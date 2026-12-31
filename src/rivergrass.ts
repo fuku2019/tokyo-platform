@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { cos, positionLocal, sin, uv, vec3 } from 'three/tsl'
-import { islands, trackX } from './layout'
+import { islands, trackX, wreckFront } from './layout'
 import { random } from './parts'
 import { yieldPage } from './startup'
 import { addCoarse } from './visibility'
@@ -65,7 +65,7 @@ export async function riverGrass(root:T.Group){
     if(side===1||!wreck)await yieldPage()
     for(let j=0;j<196;j++){
       const z=range(-57,57)
-      if(wreck && side<0 && z< -2.5)continue
+      if(wreck && side<0 && z<wreckFront)continue
       const outer=rng()<.49
       const x=outer?range(6.96,7.89):range(4.44,5.06)
       const h=range(.22,.71)
@@ -74,7 +74,7 @@ export async function riverGrass(root:T.Group){
       }
     }
     for(let j=-86;j<87;j++){
-      if(wreck&&side<0&&j< -4)continue
+      if(wreck&&side<0&&j*.625<wreckFront)continue
       // The centres of the sleepers lie half a pitch away from each joint.
       if(rng()<.49)continue
       const x=trackX+range(-.35,.35),z=j*.625

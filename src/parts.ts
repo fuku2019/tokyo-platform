@@ -46,6 +46,25 @@ export function rod(parent: T.Object3D, mat: T.Material, x1: number, y1: number,
   return m
 }
 
+// A flat bar in a plane across the platform, for arches and trusses.
+export function strut(parent: T.Object3D, mat: T.Material, x1: number, y1: number, x2: number, y2: number,
+                      z: number, height: number, depth: number) {
+  return box(parent,mat,(x1+x2)/2,(y1+y2)/2,z,Math.hypot(x2-x1,y2-y1)+height*.4,height,depth,0,0,Math.atan2(y2-y1,x2-x1))
+}
+
+// A flat panel with an arbitrary outline, given as [z, y] and standing on a
+// plane of constant x, or as [x, y] at a constant z.
+export function panel(parent: T.Object3D, mat: T.Material, outline: number[][], at: number, thickness: number, plane: 'x'|'z') {
+  const shape = new T.Shape(outline.map(([a,b])=>new T.Vector2(plane==='x'?-a:a,b)))
+  const m = new T.Mesh(new T.ExtrudeGeometry(shape,{depth:thickness,bevelEnabled:false}),mat)
+  if(plane==='x'){
+    m.rotation.y=Math.PI/2
+    m.position.x=at-thickness/2
+  }else m.position.z=at-thickness/2
+  parent.add(m)
+  return m
+}
+
 export function ball(parent: T.Object3D, mat: T.Material, x: number, y: number, z: number,
                      rx: number, ry: number, rz: number) {
   const m = new T.Mesh(sphere, mat)
@@ -87,6 +106,9 @@ export function once<A>(key: string, make: () => A): A {
 }
 
 export const obstacles: {x: number,z: number,w: number,d: number,height:number}[] = []
+
+// Furniture on the platforms of the line overhead, in world coordinates.
+export const upperObstacles: typeof obstacles = []
 
 export function block(x: number, z: number, width: number, depth: number,height=4) {
   obstacles.push({x,z,w:width/2,d:depth/2,height})

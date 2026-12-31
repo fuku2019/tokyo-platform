@@ -1,5 +1,5 @@
 import { CylinderGeometry, Group, Mesh, Vector3 } from 'three'
-import { bridge, trackX, type Island } from './layout'
+import { bridge, trackX, wreckFront, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
 import { opening, seam } from './railsGates'
 import { group } from './stationArt'
@@ -12,7 +12,7 @@ const dead = paint(0x263031, .63, .36)
 // The unbatched gate modules have a local +Z axis facing the platform.
 // Pivot a whole subassembly so its screws, printed faces and seals stay put.
 function gates(g: Group, dice: () => number, wreck: boolean) {
-  const besideCar = wreck && g.position.x < 0 && g.position.z <= 0
+  const besideCar = wreck && g.position.x < 0 && g.position.z <= wreckFront + 2.5
   const end = Math.abs(g.position.z) >= 50
   const failure = dice()
   const collapse = !end && failure < .22
@@ -132,8 +132,8 @@ function droppedSpan(root: Group, side: number, start: number, wreck: boolean) {
 // Runs of platform doors swept into the water, listed as [west, east]. The
 // wreckage between the platforms crosses where both edges stand open.
 const gaps = [
-  [[-40, -35, -20, 0, 5, 10, 25, 30, 35], [-35, -15, 0, 5, 10, 25, 30, 45]],
-  [[-45, -30, -10, -5, 10, 25, 30, 40], [-40, -25, -20, 0, 15, 20, 35]],
+  [[-40, -35, -20, -15, -10, 0, 10, 30, 35], [-45, -35, -15, -10, -5, 10, 35, 40]],
+  [[-45, -30, -15, -10, 5, 20, 35, 40], [-40, -25, -20, 0, 15, 20, 35]],
 ]
 
 // A lattice beam from the overhead line has come down across tracks 2 and 3.

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { channelEdge, deckEdge, islands } from './layout'
+import { channelEdge, deckEdge, islands, stairs } from './layout'
 import { bankX, trackLevel, puddleLevel, ripples } from './waterline'
 
 // Rectangles covering every possible reflecting surface. Read the actual
@@ -14,7 +14,7 @@ export function reflectionBounds(bank:T.DataTexture) {
     channels.push(bounds(east-channelEdge,z,east-edge,z+3,trackLevel),
       bounds(east+edge,z,west-edge,z+3,trackLevel),bounds(west+edge,z,west+channelEdge,z+3,trackLevel))
   }
-  for(const {x} of islands)channels.push(bounds(x-.96,-19.5,x+.96,-12,trackLevel))
+  for(const {x} of islands)channels.push(bounds(x-.96,stairs.head-7.5,x+.96,stairs.head,trackLevel))
   const {width:w,height:h,data}=bank.image
   if(!data)throw Error('水たまりのマスクを読み込めません')
   for(let y=0;y<h;y+=48)for(let x=0;x<w;x+=w/4){

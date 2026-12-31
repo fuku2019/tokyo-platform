@@ -1,5 +1,7 @@
 import * as T from 'three'
 import type { Island } from './layout'
+import { paperZ } from './station'
+import { nameBoards } from './stationSigns'
 import { box, paint, random, rod } from './parts'
 import { group } from './stationArt'
 import { black, rust, iron, wire, torn, derelictVendor, derelictBin, type Rand } from './relics'
@@ -244,8 +246,9 @@ function umbrella(g:T.Group,rand:Rand) {
   // The cloth disappeared long ago. Ribs and the corroded stick lie beneath
   // the nearest post, inside the footprint of the existing obstacle.
   g.clear()
-  g.position.set(g.position.z>0 ? .405 : -.184,.017,g.position.z>0 ? 7.5 : -2.337)
-  g.rotation.set(0,g.position.z>0 ? .094 : Math.PI*.5,0)
+  const byColumn=g.position.x>1
+  g.position.set(byColumn ? 2.12 : -.184,.017,byColumn ? -16.5 : -12.237)
+  g.rotation.set(0,byColumn ? .094 : Math.PI*.5,0)
   rod(g,iron,0,0,0,0,0,.771,.007)
   for(let i=0;i<6;i++){
     const x=(rand()-.5)*.224
@@ -262,7 +265,7 @@ function furniture(g:T.Group,seed:number) {
     if(part instanceof T.Group) {
       if(y>2.3) {
         if(y===2.78) stoppedClock(part,rand)
-        else suspended(part,rand,seed?21.7:5.7)
+        else suspended(part,rand,nameBoards[seed?1:2])
       } else if(Math.abs(x)===.28) derelictVendor(part,rand)
       else if(Math.abs(x)===.258) derelictBin(part,rand)
       else if(y===.016) umbrella(part,rand)
@@ -271,7 +274,7 @@ function furniture(g:T.Group,seed:number) {
         else seating(part,rand)
       }
     } else if(part instanceof T.Mesh) {
-      if(z===-3.97 || y===.029) part.visible=false
+      if(z===paperZ || y===.029) part.visible=false
       if(y===1.43) torn(part,.083,.51,rand,.012)
     }
   }

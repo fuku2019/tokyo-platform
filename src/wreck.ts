@@ -2,6 +2,7 @@ import {
   Color, DoubleSide, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial,
   PlaneGeometry, Shape, ShapeGeometry,
 } from 'three'
+import { trackX, wreckFront } from './layout'
 import { box, label, paint, random, rod, slab } from './parts'
 import { group, sheet, txt } from './stationArt'
 
@@ -393,7 +394,7 @@ function vestibule(g: Group, dice: Dice, d: number) {
 
 export function wreck(root: Group) {
   const dice = random(217033)
-  const train = group(root, -5.99, 0, -12.25)
+  const train = group(root, -trackX, 0, wreckFront - 9.7)
   for (let car = 0; car < 3; car++) {
     const g = group(train, 0, -.06 * car, -20 * car)
     g.rotation.z = [0, -.017, .042][car]

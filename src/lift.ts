@@ -6,7 +6,7 @@ import {
   max, mix, normalize, positionGeometry, pow, select, sin, smoothstep, texture, uv,
   varyingProperty, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
-import { islands, islandSpan, localXTSL, midline } from './layout'
+import { islands, islandSpan, localXTSL, midline, start } from './layout'
 import { random } from './parts'
 import { collapse, transit } from './transit'
 
@@ -61,7 +61,7 @@ function tickets() {
     const z=i*105/count-52.5+rng()
     a.set([x,z,rng(),rng()],i*4)
   }
-  a.set([2.38,9.46,.78,.95],0)
+  a.set([start.x+.02,start.z-.8,.78,.95],0)
   geometry.setAttribute('seed',new T.InstancedBufferAttribute(a,4))
   geometry.instanceCount=count
   const pass=print()

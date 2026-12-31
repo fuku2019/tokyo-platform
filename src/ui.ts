@@ -5,8 +5,8 @@ const messages={
   ja:{
     controls:{reflectionTitle:'水面反射',planar:'平面反射',ratioAuto:'自動'},
     touch:{crouch:'かがむ',mute:'消音',restart:'最初から',perf:'負荷表示'},
-    touchCanvas:'秋葉原駅、山手線・京浜東北線のホーム。左のスティックで移動、画面をドラッグして見回します。反対側のホームへは、現代は階段と地下通路、2126年は鋼板の橋で渡れます。',
-    canvas:'秋葉原駅、山手線・京浜東北線のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。2126年は F で水面反射を切り替え。反対側のホームへは、現代は階段と地下通路、2126年は鋼板の橋で渡れます。渡る途中は時代を切り替えられません。',
+    touchCanvas:'秋葉原駅、山手線・京浜東北線のホーム。左のスティックで移動、画面をドラッグして見回します。反対側のホームへは、現代は地下通路か総武線ホームへの階段、2126年は鋼板の橋で渡れます。',
+    canvas:'秋葉原駅、山手線・京浜東北線のホーム。クリックして開始。マウスで視点を回転。TPS と配信ではホイールでズーム。WASD で移動、Shift で走る、C でかがむ、V で FPS、TPS、配信の順に視点を切り替え、N で顔の正面を設定、T で時代を切り替え、R で最初から、M で消音、P で負荷表示、H で操作表示、Esc でマウスを解放。VRM ファイルをドロップしてアバターを変更。2126年は F で水面反射を切り替え。反対側のホームへは、現代は地下通路か総武線ホームへの階段、2126年は鋼板の橋で渡れます。渡る途中は時代を切り替えられません。',
     nowTitle:'秋葉原　17時24分 ｜ Akihabara, Tokyo',futureTitle:'秋葉原　2126年の夏 ｜ Akihabara, Tokyo',
     now:'現代',future:'100年後',station:'秋葉原',forward:'100年後へ',back:'現代に戻る',
     webgpu:'WebGPU を起動できません。WebGPU 対応ブラウザとハードウェア アクセラレーションを有効にしてください。',
@@ -18,8 +18,8 @@ const messages={
   en:{
     controls:{reflectionTitle:'Water reflections',planar:'Planar',ratioAuto:'Auto'},
     touch:{crouch:'Crouch',mute:'Mute',restart:'Restart',perf:'Stats'},
-    touchCanvas:'Yamanote and Keihin-Tōhoku Line platforms at Akihabara Station. Move with the left stick and drag to look around. Cross to the other platform by the stairs and subway today, or over a bridge of steel plates in 2126.',
-    canvas:'Yamanote and Keihin-Tōhoku Line platforms at Akihabara Station. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars. In 2126, press F to switch water reflections. Cross to the other platform by the stairs and subway today, or over a bridge of steel plates in 2126. You cannot switch years on the way across.',
+    touchCanvas:'Yamanote and Keihin-Tōhoku Line platforms at Akihabara Station. Move with the left stick and drag to look around. Cross to the other platform through the subway or up the stairs to the Sōbu Line today, or over a bridge of steel plates in 2126.',
+    canvas:'Yamanote and Keihin-Tōhoku Line platforms at Akihabara Station. Click to start. Look around with the mouse. Zoom with the wheel in third-person and stream modes. Use WASD to move, Shift to run, C to crouch, V to cycle through first-person, third-person and stream modes, N to recenter your face, T to switch years, R to restart, M to mute, P to toggle stats, H to show controls, and Esc to release the mouse. Drop a VRM file to change avatars. In 2126, press F to switch water reflections. Cross to the other platform through the subway or up the stairs to the Sōbu Line today, or over a bridge of steel plates in 2126. You cannot switch years on the way across.',
     nowTitle:'Akihabara Station at 17:24 | Tokyo',futureTitle:'Akihabara Station in Summer 2126 | Tokyo',
     now:'Present day',future:'100 years later',station:'Akihabara',forward:'Travel to 2126',back:'Back to 2026',
     webgpu:'WebGPU could not start. Use a WebGPU-capable browser with hardware acceleration enabled.',

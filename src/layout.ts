@@ -55,15 +55,51 @@ export const localXGLSL = /*glsl*/`
   float localX(float x) { return x < ${midline.toFixed(3)} ? x + ${islandSpan.toFixed(3)} : x; }
 `
 
-// The stairs share one footprint on both platforms and meet in a subway
+// Where a visit begins, south of the Sōbu Line. The sun sets over the plaza
+// from here, and the abandoned train and the pools are laid out around it.
+export const start = {x: 2.36, z: -7.54}
+export const wreckFront = start.z - 12.8
+
+// The Chūō-Sōbu Line crosses above both platforms at right angles. Tracks 5 and
+// 6 lie side by side between two platforms, and the southern one begins 57 m from
+// the south end of the platforms below, as in the real station.
+// Distances across the line are measured from halfway between its tracks.
+export const sobu = {
+  z: 15.2, underside: 5.4, rail: 6.95, deck: 8.007,
+  track: 1.95, edge: 3.55, lane: 9.9, side: 12.1,
+  // The upper station building, and the part of it open to visitors.
+  west: 27, east: -42, open: [-34, 9.4],
+}
+
+// From the middle of each lower platform a flight climbs towards the line,
+// south for track 5 and north for track 6. It turns east on a landing and
+// comes out on the upper platform above the neighbouring tracks.
+export const climb = {
+  half: 1.36, rise: .157, tread: .3, lower: 26, upper: 25, turn: -1.4,
+  get landing() { return this.lower * this.rise },
+  get foot() { return sobu.side + this.lower * this.tread },
+  // Where the canopy opens to leave headroom over the flight.
+  get shaft() { return this.foot - 2.77 },
+  get arrival() { return this.turn - this.upper * this.tread },
+}
+export const across = (z: number) => Math.abs(z - sobu.z)
+
+// The canopies stop short of the line overhead.
+export const canopies = [[-50, sobu.z - sobu.side - .1], [sobu.z + sobu.side + .1, 50]]
+export const roofed = (z: number) => canopies.some(([from, to]) => z > from && z < to)
+export const roofHeight = (x: number) => 4.6 - .155 * Math.abs(x)
+
+// The stairs down share one footprint on both platforms and meet in a subway
 // below the tracks. The bridge of wreckage only exists in 2126.
 export const stairs = {
-  half: .852, top: -11.97, opening: -19.72, rise: .157, tread: .304, steps: 32,
-  get foot() { return -12 - this.steps * this.tread },
+  head: 45.6, half: .852, rise: .157, tread: .304, steps: 32,
+  get top() { return this.head + .03 },
+  get opening() { return this.head - 7.72 },
+  get foot() { return this.head - this.steps * this.tread },
   get floor() { return -this.steps * this.rise },
 }
 export const subway = {
   south: stairs.foot - 3.02, north: stairs.foot, height: 2.46,
   west: 1.36, east: -islandSpan - 1.36,
 }
-export const bridge = {z: 27.5, half: .78, west: -3.72, east: -islandSpan + 3.72}
+export const bridge = {z: 37.5, half: .78, west: -3.72, east: -islandSpan + 3.72}

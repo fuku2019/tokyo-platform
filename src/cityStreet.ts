@@ -1,5 +1,5 @@
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
-import { edges, midline, type Side } from './layout'
+import { across, edges, midline, sobu, start, type Side } from './layout'
 import { box, label, paint, rod } from './parts'
 import { concrete, paving } from './surface'
 import { texture } from './cityAtlas'
@@ -85,6 +85,12 @@ function distribution(scene: Group, x: number, rand: Random) {
   let last: { z: number, h: number } | undefined
   for (let z = -108; z < 130; z += 22 + rand() * 6) {
     const h = 5.4 + rand() * 1.7
+    // The circuits go underground where the line crosses overhead.
+    if (across(z) < sobu.side + 2) {
+      last = undefined
+      continue
+    }
+    if (last && last.z < sobu.z && z > sobu.z) last = undefined
     const near = Math.abs(z) < 82
     rod(scene, pole, x, -7.5, z, x, h + .4, z, .148, 9)
     box(scene, arm, x, h, z + .16, 2.84, .12, .09)
@@ -192,7 +198,7 @@ export function streets(scene: Group, rand: Random) {
       tree(px, -7.36, z + 5.4, 6.61 + rand() * 3.14)
     }
   }
-  for (const [x, z] of [[21, 4.35], [22, -9.83], [25, -10.4], [26, 3.95]]) {
-    tree(x, -7.5, z, 8.9 + rand() * 2.34)
+  for (const [x, z] of [[21, -5.91], [22, -20.09], [25, -20.66], [26, -6.31]]) {
+    tree(x, -7.5, start.z + z, 8.9 + rand() * 2.34)
   }
 }

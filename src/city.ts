@@ -3,7 +3,7 @@ import { box, rod, paint, label, random } from './parts'
 import { cityAtlas, texture, walls } from './cityAtlas'
 import { storeSigns, visionScreen } from './cityScreens'
 import { streets } from './cityStreet'
-import { midline } from './layout'
+import { midline, sobu, start } from './layout'
 import { buildOverpass } from './overpass'
 import { yieldPage } from './startup'
 
@@ -226,7 +226,7 @@ export async function buildCity(scene: Group) {
     if (detailed && shop) {
       const index = boardNumber++ % 12
       const roofBoard = h < 14 && rand() < .62
-      if ((roofBoard && !(side > 0 && z < -8 && z > -45)) || (side > 0 && z > -20 && z < -12)) {
+      if ((roofBoard && !(side > 0 && z < start.z - 18 && z > start.z - 55)) || (side > 0 && z > start.z - 30 && z < start.z - 22)) {
         billboard(g, w, h, index)
       } else {
         const width = Math.min(w - .32, 6)
@@ -265,8 +265,8 @@ export async function buildCity(scene: Group) {
       while (z < 129) {
         const w = row ? range(10, 18) : side > 0 ? range(5.2, 10.6) : range(8, 15)
         // Leave room for the plaza, the big store and the line overhead.
-        const plaza = !row && (side > 0 ? z < 6 && z + w > -14 : z < 28.5 && z + w > -20.5)
-        const crossing = z < -40 && z + w > -54
+        const plaza = !row && (side > 0 ? z < start.z - 4.3 && z + w > start.z - 24.3 : z < 71 && z + w > 22)
+        const crossing = z < sobu.z + 14 && z + w > sobu.z - 14
         if (!plaza && !crossing) {
           const x = (side > 0 ? 19 : 34.6) + range(.2, 3.6) + row * 23
           const northRise = side > 0 && z < 6 && z > -122
@@ -280,7 +280,7 @@ export async function buildCity(scene: Group) {
     for (let row = 0; row < 3; row++) {
       for (let z = -196; z < 196; z += range(18, 27)) {
         const x = (side > 0 ? 76 : 93) + row * 38 + range(0, 9)
-        if (Math.abs(z + 47) < 15) continue
+        if (Math.abs(z - sobu.z) < 15) continue
         const h = side > 0 ? range(12, .397 * x) : range(17, 46 + 13 * row)
         const tower = new Mesh(prism, towers[sample(towers.length)])
         tower.position.set(side * x, ground + h / 2, z)
@@ -307,13 +307,13 @@ export async function buildCity(scene: Group) {
     m.position.set(x, y, z)
     g.add(m)
   }
-  const hall = building(1, 33, -4, 17.5, 5, true, {style: 6, story: 3.5, depth: 12})
+  const hall = building(1, 33, start.z - 14.3, 17.5, 5, true, {style: 6, story: 3.5, depth: 12})
   face(hall.g, visionScreen(), -1.6, hall.h - 5.2, 11.2, 6.3)
   for (const [i, index] of [0, 9, 10, 11].entries()) {
     box(hall.g, metal, 6.6, 5.2 + i * 1.9, .42, 3.7, 1.5, .24)
     sign(hall.g, index, 6.6, 5.2 + i * 1.9, .56, 3.6, .9)
   }
-  const store = building(-1, 37, 4, 46, 8, true, {style: 3, story: 4, depth: 22})
+  const store = building(-1, 37, 46.5, 46, 8, true, {style: 3, story: 4, depth: 22})
   const [banner, column] = storeSigns()
   face(store.g, banner, -4, store.h - 4.6, 27, 6.75, .7)
   face(store.g, column, 18.6, store.h * .53, 4.4, 17.6, .7)

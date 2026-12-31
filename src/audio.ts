@@ -4,7 +4,7 @@ import { islands, type Line } from './layout'
 import { score } from './score'
 import { transit } from './transit'
 
-const vendors=[[.48,4],[-.48,-28.3],[islands[1].x-.48,20],[islands[1].x+.48,-36.4]]
+const vendors=[[.48,10],[-.48,-28.3],[islands[1].x-.48,17],[islands[1].x+.48,-36.4]]
 
 // Spatially quiet layers of traffic, overhead air and fluorescent ballast.
 // Sound only starts on user interaction.
@@ -242,8 +242,8 @@ export class Soundscape {
       pan=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.hypot(dx,dz)
     }
     this.direction!.pan.setTargetAtTime(pan*.72,this.ctx.currentTime,.052)
-    // The slab muffles passing trains on the way down to the subway.
-    this.train!.gain.setTargetAtTime(level*(1+.12*height),this.ctx.currentTime,.082)
+    // The slabs muffle passing trains below the platforms and above them.
+    this.train!.gain.setTargetAtTime(level*(height<0?1+.12*height:1-.04*height),this.ctx.currentTime,.082)
   }
   toggle(){
     this.muted=!this.muted

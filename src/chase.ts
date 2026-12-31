@@ -1,14 +1,15 @@
 import * as T from 'three'
 import { footing } from './footing'
-import { islandAt, islands, localX } from './layout'
-import { obstacles } from './parts'
+import { islandAt, islands, localX, sobu } from './layout'
+import { obstacles, upperObstacles } from './parts'
 
 const {clamp,damp,lerp,smoothstep}=T.MathUtils
 
 export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera){
-  const walls=obstacles.map(({x,z,w,d,height})=>new T.Box3(
-    new T.Vector3(x-w-.09,0,z-d-.09),new T.Vector3(x+w+.09,height+.09,z+d+.09)
+  const boxes=(list:typeof obstacles,y:number)=>list.map(({x,z,w,d,height})=>new T.Box3(
+    new T.Vector3(x-w-.09,y,z-d-.09),new T.Vector3(x+w+.09,y+height+.09,z+d+.09)
   ))
+  const walls=boxes(obstacles,0),upperWalls=boxes(upperObstacles,sobu.deck)
   const rails:T.Box3[]=[]
   for(const {x} of islands)for(const side of [-1,1]){
     rails.push(new T.Box3().setFromCenterAndSize(new T.Vector3(x+3.9*side,.68,0),new T.Vector3(.56,1.36,108)))
@@ -35,14 +36,19 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
   function availableDistance(radius:number){
     const {origin:pivot,direction:dir}=ray
     let limit=Infinity
-    if(footing.area==='below'){
+    const {area}=footing
+    if(area==='below' || area==='above'){
       // The flights and the passage form one bent tunnel: feel along it.
       for(limit=0;limit<radius;limit+=.04)
         if(!footing.contains(probe.copy(pivot).addScaledVector(dir,limit+.04)))break
       if(limit>=radius)limit=Infinity
     }
+    if(area==='above'){
+      for(const wall of upperWalls)if(ray.intersectBox(wall,hit))limit=Math.min(limit,hit.distanceTo(pivot))
+      return limit
+    }
     if(dir.y>0)limit=Math.min(limit,(2.96-pivot.y)/dir.y)
-    if(dir.y<0 && footing.area!=='below')limit=Math.min(limit,(.18-pivot.y)/dir.y)
+    if(dir.y<0 && area!=='below')limit=Math.min(limit,(.18-pivot.y)/dir.y)
     if(dir.x && footing.solid){
       const edge=(islandAt(pivot.x).x+Math.sign(dir.x)*4.22-pivot.x)/dir.x
       if(!footing.overBridge(pivot.x+dir.x*edge,pivot.z+dir.z*edge))limit=Math.min(limit,edge)
@@ -52,7 +58,7 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
     }
     // A lens above the platform gates can see the face over them even
     // when the ray from a lower, full-body pivot crosses the railing.
-    if(footing.area!=='below' && pivot.y+dir.y*radius<1.45){
+    if(area!=='below' && pivot.y+dir.y*radius<1.45){
       for(const rail of rails){
         if(ray.intersectBox(rail,hit) && !footing.overBridge(hit.x,hit.z))limit=Math.min(limit,hit.distanceTo(pivot))
       }

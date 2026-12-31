@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { across, climb, sobu, stairs } from './layout'
 import { box, paint, random, rod } from './parts'
 
 export function detritus(root:T.Group,seed:number) {
@@ -19,7 +20,7 @@ export function detritus(root:T.Group,seed:number) {
   })
   for(let j=0;j<315;j++){
     const x=sample(-4.02,4.02),z=sample(-53,53)
-    if(Math.abs(x)<1.6&&z> -21&&z< -11)continue
+    if(Math.abs(x)<1.6&&(z>stairs.opening-1.3&&z<stairs.top+1||across(z)>sobu.lane-.3&&across(z)<climb.foot+.5))continue
     const stack=Math.abs(x)>3||Math.abs(x)<.62
     const scale=stack?sample(.12,.34):sample(.034,.12)
     for(let i=0;i<13;i++){
@@ -38,7 +39,7 @@ export function detritus(root:T.Group,seed:number) {
       for(let j=0;j<4;j++)box(root,rust,x+j*.058,.053+j*.005,z,.061,.017,length,sample(-.056,.086),turn,j%2?.43:-.43)
     }
   }
-  for(const z of [-45,-26,-6.82,2.08,18,37]){
+  for(const z of [-45,-26,-13.8,2.08,18,34]){
     const side=z%2?1:-1
     box(root,rust,side*3.06,.12,z,.11,.14,2.45,.036,.28)
     rod(root,rust,side*3.29,.03,z-1.05,side*2.53,.24,z+.83,.018)

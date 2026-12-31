@@ -209,7 +209,7 @@ function door(g:T.Group,body:T.Material,rand:Rand) {
 }
 
 export function derelictVendor(g:T.Group,rand:Rand) {
-  const wreck=g.position.z===4.55
+  const wreck=g.position.z===10.55
   const original=g.children.slice()
   let enamel:T.Material=faded
   // Keep the chassis and rear service panel. Work on components in cabinet

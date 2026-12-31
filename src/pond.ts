@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { random } from './parts'
-import { islands, localX } from './layout'
+import { islands, localX, start, wreckFront } from './layout'
 import { addCoarse } from './visibility'
 import { trackLevel, waterMargin } from './waterline'
 
@@ -103,13 +103,13 @@ export function pondPlants(root:T.Group){
 
   for(const {x,wreck} of islands)for(const s of [-1,1]){
     for(let z=-53;z<53;z+=range(1.8,4.5)){
-      if(wreck&&s<0&&z< -1.5)continue
+      if(wreck&&s<0&&z<wreckFront+1)continue
       colony(x+s*range(7.08,7.74),z,21,true)
       if(rng()<.53)colony(x+s*range(4.49,4.95),z+1.36,13,false)
     }
   }
-  for(const [x,z] of [[-5.16,.2],[-6.96,1.06],[4.75,6.85],[6.94,3.33],[7.27,9.75]]){
-    colony(x,z,18,false)
+  for(const [x,z] of [[-5.16,-10.06],[-6.96,-9.2],[4.75,-3.41],[6.94,-6.93],[7.27,-.51]]){
+    colony(x,start.z+z,18,false)
   }
   // Tangles of small summer flowers trace the wet limit of the grass. They
   // come last, so distant ones can be left out.

@@ -9,7 +9,7 @@ import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
 import { gpuReady, uploadCanvases } from './startup'
 import { isMobile } from './device'
-import { midline } from './layout'
+import { midline, start } from './layout'
 
 // Directional shadows here are opaque depth-only (PCFShadowMap, no transmitted color),
 // so omit the unused 8192x4096 RGBA8 color attachment (128 MiB per scene).
@@ -131,7 +131,7 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
   // for the view-dependent reflections in glass and brushed metal.
   const cube=new CubeRenderTarget(384,{type:T.HalfFloatType})
   const capture=new T.CubeCamera(.05,385,cube)
-  capture.position.set(2,1.57,8.4)
+  capture.position.set(2,1.57,start.z-1.86)
   const radiance=reflectionTarget()
   renderer.initRenderTarget(radiance)
   scene.environment=radiance.texture
