@@ -141,6 +141,13 @@ export class Soundscape {
     source.connect(gain).connect(pan).connect(this.canopy!)
     source.start(ctx.currentTime,index*length,length)
   }
+  // Up to the waist in water, every stride and every jump pushes it aside.
+  wade(speed:number,side:number){
+    if(!this.master || this.muted)return
+    const v=Math.min(speed,2.65)
+    this.impact(this.master,112,0,.5*v,.3,3)
+    if(this.puddles)this.waterStep(this.puddles,1.2+v,1,side)
+  }
   step(speed:number,tile:boolean,water:number,side:number) {
     if(!this.master || this.muted)return
     const v=Math.min(speed,2.65)

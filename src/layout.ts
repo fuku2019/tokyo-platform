@@ -114,21 +114,19 @@ export const subway = {
 }
 
 // Runs of platform doors swept into the water by 2126, as the positions of
-// their openings along the [west, east] edge. Where both edges beside tracks 2
-// and 3 stand open, the water between the platforms can be jumped.
+// their openings along the [west, east] edge. The flooded tracks can be
+// reached through them.
 export const swept = [
   [[-40, -35, -20, -15, -10, 0, 10, 30, 35], [-45, -35, -15, -10, -5, 10, 35, 40]],
   [[-45, -30, -15, -10, 5, 20, 35, 40], [-40, -25, -20, 0, 15, 20, 35]],
 ]
-// A tree has grown up between the rails in the northern one.
-export const sapling = {x: -7.11, z: 34.05}
 // Each door takes along the casings beside it and the wide one on its right.
-export const openings = islands.map(({inner}, i) => {
+export const openings = swept.map(edges => edges.map((doors, i) => {
   const runs: [number, number][] = []
-  for (const z of swept[i][inner > 0 ? 0 : 1]) {
-    const from = z - (inner > 0 ? 1.75 : 3.25), to = from + 5
+  for (const z of doors) {
+    const from = z - (i ? 3.25 : 1.75), to = from + 5
     if (runs.length && runs[runs.length - 1][1] === from) runs[runs.length - 1][1] = to
     else runs.push([from, to])
   }
   return runs
-})
+}))

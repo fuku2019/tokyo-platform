@@ -58,6 +58,8 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
       const q=camera.quaternion
       mirror.quaternion.set(-q.x,q.y,-q.z,q.w)
       function reflectPass(level:number,target:T.RenderTarget){
+        // From the tracks the eye can sink below the puddles on the platforms.
+        if(camera.position.y<level+.01)return
         mirror.position.y=2*level-camera.position.y
         if(!visible(mirror,target,level,time))return
         reflectionFloor.value=level

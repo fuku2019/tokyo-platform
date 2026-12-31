@@ -1,7 +1,7 @@
-import { Color, Group, type Material, type Object3D } from 'three'
+import { Box3, Color, Group, type Material, type Object3D } from 'three'
 import { pierLines } from './climb'
 import { eastEdge, hallDepth, islands, midline, sobu, westEdge, type Side } from './layout'
-import { box, label, paint, random, rod } from './parts'
+import { box, label, paint, random, rod, sunken } from './parts'
 import { buildSobuGates, layCurb, layTape } from './sobuGates'
 import { bay, furnishHalls, rearBay, stripBay, stripFloor } from './sobuHall'
 import { group, rect, sheet, txt } from './stationArt'
@@ -158,6 +158,7 @@ export async function buildOverpass(root: Group) {
     rod(g, beam, midline, -1.4, s * u, midline, 6.7, s * u, .19, 14)
     box(g, plate, midline, 6.82, s * u, 1.3, .26, .5)
     box(g, cast, midline, -1.2, s * u, .7, .6, .7)
+    sunken.push({x: midline, z: sobu.z + s * u, w: .35, d: .35, height: 6.7})
   }
   for (const x of [47, 62, 77, 92, east - 8, east - 23, east - 38]) {
     for (const s of [-1, 1]) box(g, cast, x, -1.3, s * 3.4, 1.25, 12.4, 1.25)
@@ -212,6 +213,7 @@ export function ruinOverpass(root: Object3D) {
   if (!g) return
   const rand = random(40917)
   const corroded = paint(0x5a3a26, .84, .44)
+  const bounds = new Box3()
   for (const part of g.children) {
     if (part.name === 'fittings') {
       for (const o of part.children) {
@@ -262,8 +264,11 @@ export function ruinOverpass(root: Object3D) {
       // What fell lies tilted across the track below.
       for (let i = 0; i < 9; i++) {
         const w = 1 + rand() * 1.7, d = .8 + rand() * 1.5
-        box(part, i % 3 ? pale : soffit, -.9 + rand() * 1.5, -1.3 + rand() * .35, -1 + i * 1.15 + rand() * .5, w, .3, d,
+        const piece = box(part, i % 3 ? pale : soffit, -.9 + rand() * 1.5, -1.3 + rand() * .35, -1 + i * 1.15 + rand() * .5, w, .3, d,
           rand() * .7 - .35, rand() * 3, rand() * .8 - .4)
+        const reach = .36 * Math.min(w, d) + .1 * Math.max(w, d)
+        sunken.push({x: x + piece.position.x, z: sobu.z + piece.position.z, w: reach, d: reach,
+          height: bounds.setFromObject(piece).max.y})
       }
       for (let i = 0; i < 26; i++) {
         const z = rand() < .5 ? -.2 + rand() * 3 : 4.4 + rand() * 5, x1 = (rand() < .5 ? -1 : 1) * bay / 2

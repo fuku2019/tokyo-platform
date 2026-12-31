@@ -1,6 +1,6 @@
 import { Group } from 'three'
 import { islandSpan, midline, sobu, trackX, type Island, type Side } from './layout'
-import { box, label, once, paint, rod, slab } from './parts'
+import { box, label, once, paint, rod, slab, sunken } from './parts'
 import { face } from './railsArt'
 import { buildGates } from './railsGates'
 import { buildTrack } from './railsTrack'
@@ -35,6 +35,7 @@ function portal(g: Group, z: number, near: boolean) {
   rod(g, alloy, midline, -1.55, z, midline, 5.62, z, .105, 12)
   box(g, pole, midline, -1.2, z, .46, .52, .5)
   if (near) {
+    sunken.push({x: midline, z, w: .23, d: .25, height: 5.6})
     box(g, angleIron, midline, -.925, z, .31, .03, .31)
     for (const y of [.4, 2.1, 3.27, 4.39]) rod(g, angleIron, midline, y, z, midline, y + .06, z, .122, 12)
     rod(g, dark, midline + .118, -.9, z, midline + .118, 4.3, z, .017, 6)

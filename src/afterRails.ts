@@ -1,6 +1,6 @@
 import { Box3, CylinderGeometry, Group, Mesh, Vector3, type Object3D } from 'three'
 import { deckEdge, islands, swept, trackX, wreckFront, type Island } from './layout'
-import { box, paint, random, rod } from './parts'
+import { box, paint, random, rod, sunken } from './parts'
 import { opening, seam } from './railsGates'
 import { group } from './stationArt'
 import { wreck } from './wreck'
@@ -26,7 +26,9 @@ function lay(part: Object3D, lean: number, height: number, depth: number, y: num
 const tilt = (part: Object3D, lean: number) => lay(part, lean, 0, -.155, 0, -.155)
 // Tipped over with the kerb underneath and the far end in the water
 function topple(part: Object3D, hold: number, reach: number) {
-  lay(part, Math.PI / 2 + Math.asin(reach / (1.3 - hold)), hold, -.18, 0, kerb)
+  const steep = Math.asin(reach / (1.3 - hold))
+  lay(part, Math.PI / 2 + steep, hold, -.18, 0, kerb)
+  return (1.3 - hold) * Math.cos(steep) + .36 * Math.sin(steep)
 }
 // Bolts left in the paving
 function anchor(g: Group, x: number, z = 0) {
@@ -38,7 +40,7 @@ function anchor(g: Group, x: number, z = 0) {
 // Pivot a whole subassembly so its screws, printed faces and seals stay put.
 // Whatever remains has to stand on the platform, lie across the kerb or hang
 // from something that does.
-function gates(g: Group, dice: () => number, wreck: boolean) {
+function gates(g: Group, dice: () => number, wreck: boolean, kept: boolean) {
   const besideCar = wreck && g.position.x < 0 && g.position.z <= wreckFront + 2.5
   const end = Math.abs(g.position.z) >= 50
   const failure = dice()
@@ -48,6 +50,13 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
   const lean = collapse ? .24 : dice() ** 2 * .14
   const hold = .3 + dice() * .1, reach = .58 + dice() * .16
   const original = g.children.slice()
+  // What reaches out over the water is in the way of anybody wading below.
+  const overhang = (x: number, width: number, reach: number, height: number) => {
+    if (!kept) return
+    const side = Math.sign(g.position.x)
+    sunken.push({x: g.parent!.position.x + side * (deckEdge + reach / 2), z: g.position.z + side * x,
+      w: reach / 2, d: width / 2, height})
+  }
   let flat = false
   for (const d of [-1, 1]) {
     const free = dice()
@@ -88,7 +97,9 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
       }
     }
     if (fallen) {
-      topple(post, hold, reach + d * .03)
+      const out = topple(post, hold, reach + d * .03)
+      overhang(d * casing, seam - opening, out, .5)
+      if (!missing) overhang(d * opening / 2, opening, out, .5)
       anchor(g, d * casing)
     } else tilt(post, lean)
     post.updateMatrix()
@@ -104,6 +115,7 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
         flat = true
         leaf.position.set(d * opening, .06, .2)
         leaf.rotation.set(-Math.PI / 2, d * .12 * dice(), 0, 'YXZ')
+        overhang(d * .5, 1.1, .5, .08)
       }
     }
     if (missing || loose) {
@@ -127,7 +139,7 @@ function gates(g: Group, dice: () => number, wreck: boolean) {
     middle.visible = false
     for (const d of [-1, 1]) anchor(g, 2.5 + d * .5)
   } else if (fallen) {
-    topple(middle, hold, reach)
+    overhang(2.5, 1.5, topple(middle, hold, reach), .5)
     for (const d of [-1, 1]) anchor(g, 2.5 + d * .5)
   } else tilt(middle, Math.min(.27, lean + dice() ** 3 * (besideCar ? .094 : .3)))
 }
@@ -186,7 +198,7 @@ export function afterRails(root: Group, island: Island) {
     const { x, y, z } = o.position
     if (o instanceof Group && Math.abs(x) === 3.9 && y === 0 &&
         z % 5 === 0 && Math.abs(o.rotation.y) === Math.PI / 2) {
-      gates(o, dice, island.wreck)
+      gates(o, dice, island.wreck, !open[x > 0 ? 0 : 1].includes(z))
       // Entire runs have washed away. Bolt plates still mark the edge
       // of the island, leaving a long view down the submerged rails.
       if(open[x>0 ? 0 : 1].includes(z)){

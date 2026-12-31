@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { channelEdge, deckEdge, islands, stairs } from './layout'
+import { channelEdge, deckEdge, islands, localX, stairs } from './layout'
 import { bankX, trackLevel, puddleLevel, ripples } from './waterline'
 
 // Rectangles covering every possible reflecting surface. Read the actual
@@ -50,8 +50,8 @@ export function reflectionBounds(bank:T.DataTexture) {
       // Reflection direction moves by at most twice the wave slope. Include
       // canopy drops and the full displacement of any nearby footfall.
       let slope=(flooded?1:.33)*.093*Math.SQRT1_2+.023*1.44
-      if(!flooded)for(const s of ripples){
-        if(time-s.z>=1.68)continue
+      for(const s of ripples){
+        if(time-s.z>=1.68 || Math.abs(localX(s.x))>deckEdge!==flooded)continue
         corner.set(s.x,level,s.y)
         slope+=.13*1.44*Math.exp(-6*Math.max(0,box.distanceToPoint(corner)-1.52))
       }

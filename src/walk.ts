@@ -12,6 +12,8 @@ import { StepCycle, paceScale, runSpeed, walkSpeed } from './steps'
 const {damp,clamp,smoothstep}=T.MathUtils
 const start={...origin,yaw:.046,pitch:-.17}
 const gravity=9.8
+// Just enough to get from the flooded tracks back onto a platform
+const jumpHeight=1.5
 // A key pressed just before touching down still counts.
 const patience=.14
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
@@ -34,8 +36,8 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let aim=yaw,tilt=pitch,crouch=0
   // Height above the floor and vertical speed, and the knees giving on landing
   let lift=0,rising=0,jump=0,squat=0,bend=0
-  // A jump between the platforms follows a fixed arc.
-  let leap:{from:T.Vector2,to:T.Vector2,time:number,duration:number,height:number}|undefined
+  // How far the water slows the viewer down
+  let wade=0
   let dragging=false, crouchToggle=false
   let lookPointerId:number|null=null, lookX=0, lookY=0
   let stickPointerId:number|null=null, stickX=0, stickY=0
@@ -96,8 +98,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     jump=0
   }
   function restart(){
-    leap=undefined
-    lift=rising=squat=bend=0
+    lift=rising=squat=bend=wade=0
     pos.set(start.x,start.z)
     footing.restart()
     aim=yaw=start.yaw
@@ -278,6 +279,11 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   })
   const down=(code:string)=>Number(keys.has(code))
   function footfall(side:number,force:number,t:number){
+    if(footing.area==='track'){
+      splash(pos.x+side*Math.cos(facing),pos.y-side*Math.sin(facing),t)
+      audio.wade(force,side)
+      return
+    }
     const x=pos.x+side*Math.cos(facing)-.17*Math.sin(facing)
     const z=pos.y-side*Math.sin(facing)-.17*Math.cos(facing)
     const wet=transit.age.value>.5?smoothstep(waterMargin(x,z),0,.21):0
@@ -286,43 +292,27 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   function takeOff(t:number){
     jump=0
-    const to=target.lengthSq()>0?footing.landing(pos,target):undefined
-    if(to){
-      const duration=clamp(pos.distanceTo(to)/7.2,1.2,1.36)
-      leap={from:pos.clone(),to,time:0,duration,height:.98*duration*duration}
-      footing.area='water'
-    }else{
-      // Stay clear of the ceiling over the stairs and in the subway.
-      rising=Math.sqrt(2*gravity*(footing.solid||footing.upstairs?.46:.24))
-    }
     footfall(Math.floor(steps.cycle/Math.PI)%2?.111:-.111,1.6,t)
+    // Stay clear of the ceiling over the stairs and in the subway.
+    const low=footing.area==='below' || footing.area==='above' && !footing.upstairs
+    rising=Math.sqrt(2*gravity*(low?.24:jumpHeight))
   }
   function touchDown(speed:number,t:number){
     lift=rising=0
     squat=clamp(speed*.07,.08,.34)
     for(const side of [-.111,.111])footfall(side,.62*speed,t)
   }
+  // Moves the viewer over the ground, or off the edge of it. The floor changes
+  // smoothly along the stairs, and suddenly at the kerb above the tracks.
+  function travel(dt:number){
+    const {height,area}=footing
+    pos.addScaledVector(velocity,dt)
+    if(velocity.lengthSq()>0 || footing.adrift(pos))footing.constrain(pos,last,lift)
+    return area==='platform' && footing.area==='track' || lift>0 || rising>0?height-footing.height:0
+  }
   // Moves the viewer through the air for one frame.
   function fly(dt:number,t:number){
-    if(leap){
-      leap.time+=dt
-      const u=Math.min(1,leap.time/leap.duration)
-      // Slightly faster in the middle, so that both ends blend into a run
-      pos.lerpVectors(leap.from,leap.to,u*(.76+u*(.72-.48*u)))
-      lift=4*leap.height*u*(1-u)
-      if(dt)velocity.subVectors(pos,last).divideScalar(dt)
-      if(u<1)return
-      velocity.clampLength(0,4.2)
-      footing.area='platform'
-      const speed=4*leap.height/leap.duration
-      leap=undefined
-      touchDown(speed,t)
-      return
-    }
-    const height=footing.height
-    pos.addScaledVector(velocity,dt)
-    if(velocity.lengthSq()>0)footing.constrain(pos,last)
-    lift+=height-footing.height+(rising-.5*gravity*dt)*dt
+    lift+=travel(dt)+(rising-.5*gravity*dt)*dt
     rising-=gravity*dt
     // Running upstairs, the steps come up to meet the feet.
     if(dt && lift<=0)touchDown(Math.max(1,-rising),t)
@@ -352,9 +342,12 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     yaw=damp(yaw,aim,26,dt)
     pitch=damp(pitch,tilt,25,dt)
-    crouch=damp(crouch,streaming?0:Math.max(down('KeyC'),crouchToggle?1:0),10,dt)
+    const wading=footing.area==='track'
+    wade=damp(wade,wading && !lift?1:0,wading?9:4,dt)
+    // Crouching would put the head under water.
+    crouch=damp(crouch,streaming || wading?0:Math.max(down('KeyC'),crouchToggle?1:0),10,dt)
     const fast=down('ShiftLeft')||down('ShiftRight')||stickMag>.85
-    const pace=(fast?runSpeed:walkSpeed)*(1-crouch*.58)
+    const pace=(fast?runSpeed:walkSpeed)*(1-crouch*.58)*(1-.4*wade)
     const moveScale=Math.min(1,Math.hypot(strafe,forward))
     const viewYaw=heldYaw??(streaming?chase.viewYaw:yaw)
     const sin=Math.sin(viewYaw),cos=Math.cos(viewYaw)
@@ -378,17 +371,14 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
       if(!chase.firstPerson)brake=T.MathUtils.smoothstep(Math.abs(angle),.38,1.92)
       target.multiplyScalar(1-.96*brake)
     }
-    if(jump>0 && !leap && !lift && !rising)takeOff(t)
+    if(jump>0 && !lift && !rising)takeOff(t)
     jump-=dt
-    const airborne=!!leap || lift>0 || rising>0
+    const airborne=lift>0 || rising>0
     // There is little to push against in the air.
-    velocity.lerp(target,1-Math.exp(-dt*(airborne?2.4:target.lengthSq()?10+2*brake:14)))
+    velocity.lerp(target,1-Math.exp(-dt*(airborne?2.4:wading?6:target.lengthSq()?10+2*brake:14)))
     last.copy(pos)
     if(airborne)fly(dt,t)
-    else{
-      pos.addScaledVector(velocity,dt)
-      if(velocity.lengthSq()>0)footing.constrain(pos,last)
-    }
+    else lift=travel(dt)
     const traveled=pos.distanceTo(last)
     const speed=traveled/Math.max(.0001,dt)
     if(fixedFacing && traveled>.00001)steps.direction=Math.atan2(pos.x-last.x,pos.y-last.y)-(facing+Math.PI)
@@ -410,7 +400,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     const blend=chase.blend
     if(avatar){
       avatar.opacity=opacity
-      avatar.update(dt,t,steps,knees,air,blend>0?{
+      avatar.update(dt,t,steps,knees,air,wade,blend>0?{
         capture:avatar.cam.capture,lens:camera.position,blend
       }:undefined)
     }

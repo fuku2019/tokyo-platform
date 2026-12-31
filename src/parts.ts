@@ -110,6 +110,10 @@ export const obstacles: {x: number,z: number,w: number,d: number,height:number}[
 // Furniture on the platforms of the line overhead, in world coordinates.
 export const upperObstacles: typeof obstacles = []
 
+// Whatever stands in the flooded tracks in 2126, in world coordinates. The
+// height is that of the top, measured from the platforms.
+export const sunken: typeof obstacles = []
+
 export function block(x: number, z: number, width: number, depth: number,height=4) {
   obstacles.push({x,z,w:width/2,d:depth/2,height})
 }

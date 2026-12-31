@@ -3,6 +3,7 @@ import {
   If, Loop, abs, cos, dot, exp, float, floor, fract, length, max, mod,
   select, smoothstep, texture, uniformArray, vec2
 } from 'three/tsl'
+import { deckEdge, localXTSL } from './layout'
 import { random } from './parts'
 import { yieldPage } from './startup'
 
@@ -84,14 +85,14 @@ export function createRippleTSL(waves:T.Texture, steps:T.Vector3[], timeNode:any
     const age=mod(timeNode.add(seed.mul(24)),4.8)
     const origin=cell.add(.3).add(vec2(seed,noise2D(cell.add(16))).mul(.4)).div(.48)
     slope.addAssign(ring(p.sub(origin),age,.47).mul(.023))
-    // A footfall in a puddle cannot disturb the channel below the platform.
-    If(flooded.not(),()=>{
-      Loop(6,({i})=>{
-        const s:any=stepArr.element(i)
-        const t=timeNode.sub(s.z)
-        If(t.lessThan(1.68),()=>{
-          slope.addAssign(ring(p.sub(s.xy),t,.9).mul(.13))
-        })
+    // A footfall in a puddle cannot disturb the channel below the platform,
+    // nor the other way round.
+    Loop(6,({i})=>{
+      const s:any=stepArr.element(i)
+      const t=timeNode.sub(s.z)
+      const below=abs(localXTSL(s.x)).greaterThan(deckEdge)
+      If(t.lessThan(1.68).and(select(flooded,below,below.not())),()=>{
+        slope.addAssign(ring(p.sub(s.xy),t,.9).mul(.13))
       })
     })
     return slope

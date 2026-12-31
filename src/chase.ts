@@ -1,7 +1,8 @@
 import * as T from 'three'
 import { footing } from './footing'
 import { islandAt, islands, localX, sobu } from './layout'
-import { obstacles, upperObstacles } from './parts'
+import { obstacles, sunken, upperObstacles } from './parts'
+import { trackLevel } from './waterline'
 
 const {clamp,damp,lerp,smoothstep}=T.MathUtils
 
@@ -10,12 +11,16 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
     new T.Vector3(x-w-.09,y,z-d-.09),new T.Vector3(x+w+.09,y+height+.09,z+d+.09)
   ))
   const walls=boxes(obstacles,0),upperWalls=boxes(upperObstacles,sobu.deck)
+  const wrecks=sunken.map(({x,z,w,d,height})=>new T.Box3(
+    new T.Vector3(x-w-.09,-2,z-d-.09),new T.Vector3(x+w+.09,height+.09,z+d+.09)
+  ))
   const rails:T.Box3[]=[]
   for(const {x} of islands)for(const side of [-1,1]){
     rails.push(new T.Box3().setFromCenterAndSize(new T.Vector3(x+3.9*side,.68,0),new T.Vector3(.56,1.36,108)))
     rails.push(new T.Box3().setFromCenterAndSize(new T.Vector3(x,.68,53.72*side),new T.Vector3(8,1.36,.26)))
   }
   const ray=new T.Ray(),hit=new T.Vector3(),probe=new T.Vector3()
+  const before=new T.Vector3(),stride=new T.Vector3(),hold=new T.Vector3()
   const initial=2.75
   let target=initial,zoom=target,clearance=1
   let framing=.81,view=framing
@@ -37,18 +42,24 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
     const {origin:pivot,direction:dir}=ray
     let limit=Infinity
     const {area}=footing
-    if(area==='below' || area==='above'){
+    // Also from the bare edge of a platform, where the lens may swing out
+    const afloat=area==='track' || footing.waterOpen && Math.abs(localX(pivot.x))>3.5
+    if(area==='below' || area==='above' || afloat){
       // The flights and the passage form one bent tunnel: feel along it.
       for(limit=0;limit<radius;limit+=.04)
-        if(!footing.contains(probe.copy(pivot).addScaledVector(dir,limit+.04)))break
+        if(!(afloat?footing.afloat(probe.copy(pivot).addScaledVector(dir,limit+.04)):
+          footing.contains(probe.copy(pivot).addScaledVector(dir,limit+.04))))break
       if(limit>=radius)limit=Infinity
     }
     if(area==='above'){
       for(const wall of upperWalls)if(ray.intersectBox(wall,hit))limit=Math.min(limit,hit.distanceTo(pivot))
       return limit
     }
-    // No canopy covers the tracks. Stay below the overhead line.
-    if(dir.y>0)limit=Math.min(limit,((area==='water'?4.2:2.96)-pivot.y)/dir.y)
+    if(afloat){
+      for(const list of [walls,wrecks])for(const wall of list)if(ray.intersectBox(wall,hit))limit=Math.min(limit,hit.distanceTo(pivot))
+      return limit
+    }
+    if(dir.y>0)limit=Math.min(limit,(Math.max(2.96,pivot.y+.1)-pivot.y)/dir.y)
     if(dir.y<0 && area!=='below')limit=Math.min(limit,(.18-pivot.y)/dir.y)
     if(dir.x && footing.solid){
       const edge=(islandAt(pivot.x).x+Math.sign(dir.x)*4.22-pivot.x)/dir.x
@@ -64,6 +75,22 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
         if(ray.intersectBox(rail,hit) && !footing.overWater(hit.x,hit.z))limit=Math.min(limit,hit.distanceTo(pivot))
       }
     }
+    return limit
+  }
+
+  // Draw the lens in ahead of time where the next steps lead behind something,
+  // at 7 m/s at most, instead of with a jolt when it gets in the way.
+  function foreseen(radius:number){
+    let limit=availableDistance(radius)
+    const {origin:pivot}=ray
+    hold.copy(pivot)
+    for(let i=1;i<=12 && stride.lengthSq()>.01;i++){
+      const wait=.03*i
+      if(7*wait>=Math.min(limit,radius))break
+      pivot.copy(hold).addScaledVector(stride,wait)
+      limit=Math.min(limit,availableDistance(radius)+7*wait)
+    }
+    pivot.copy(hold)
     return limit
   }
 
@@ -119,6 +146,9 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       height=damp(height,1.563-.603*crouch+walk*(bob*.026+beat*.004)+breath,39,dt)
       roll=damp(roll,clamp(turn*.087,-.048,.048)-.013*strafe-.014*walk*shift,12,dt)
       zoom=damp(zoom,target,16,dt)
+      if(dt)stride.subVectors(root.position,before).setY(0).divideScalar(dt)
+      if(stride.lengthSq()>64)stride.set(0,0,0)
+      before.copy(root.position)
       const focusLift=.28*clamp((2.5-zoom)/1.35,0,1)
       const span=2*Math.tan(T.MathUtils.degToRad(camera.fov*.5))
       view=damp(view,framing,16,dt)
@@ -152,6 +182,8 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       const fps=smoothstep(eye,0,1)*(1-blend)
       const pivotHeight=lerp(ground+1.045+focusLift,portraitHeight-view*.37,blend)-.32*crouch
       pivot.y=lerp(pivotHeight,ground+height,fps)
+      // Neither the eye nor the pivot of the orbit may go under water.
+      if(footing.area==='track')pivot.y=Math.max(pivot.y,trackLevel+.3)
       const eyePitch=pitch+.134+walk*(bob*.005+.0037*beat)+breath*.41
       camera.rotation.set(lerp(lerp(pitch,portraitPitch,blend),eyePitch,fps),
         viewYaw+fps*(.007*shift*walk+.0014*Math.sin(t*1.22)),fps*(roll+.0018*Math.cos(t*.84)),'YXZ')
@@ -166,7 +198,7 @@ export function chaseCamera(canvas:HTMLCanvasElement,camera:T.PerspectiveCamera)
       }
       ray.direction.set(0,0,1).applyQuaternion(camera.quaternion)
       // Only damp the recovery from occlusion, not the requested zoom.
-      clearance=Math.min(damp(clearance,1,9,dt),availableDistance(radius)/radius)
+      clearance=Math.min(damp(clearance,1,9,dt),(blend?availableDistance(radius):foreseen(radius))/radius)
       if(blend && clearance<1){
         pivot.y+=blend*(1-fps)*.37*view*(1-clearance)
         clearance=Math.min(clearance,availableDistance(radius)/radius)

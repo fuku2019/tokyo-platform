@@ -150,14 +150,14 @@ export function createAvatar(){
   return {
     root,ready,key,softenOcclusion,previousPosition,opacity:1,cam:webcam(),
     restart(){reset=true},
-    update(dt:number,t:number,steps:StepCycle,crouch:number,air:number,stream?:StreamPose){
+    update(dt:number,t:number,steps:StepCycle,crouch:number,air:number,wade:number,stream?:StreamPose){
       root.visible=!!current && this.opacity>0
       if(!current)return
       const {vrm,pose}=current
       const age=transit.age.value
       const dark=transit.field.value.y*(1-age)
       fill.intensity=1.15*(1-.73*dark)
-      pose(t,steps,crouch,root,air,stream?.blend)
+      pose(t,steps,crouch,root,air,wade,stream?.blend)
       current.perform(stream,dt,steps.weight)
       if(reset){
         vrm.humanoid.update()

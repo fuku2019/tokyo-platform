@@ -3,7 +3,7 @@ import {
   PlaneGeometry, Shape, ShapeGeometry,
 } from 'three'
 import { trackX, wreckFront } from './layout'
-import { box, label, paint, random, rod, slab } from './parts'
+import { box, label, paint, random, rod, slab, sunken } from './parts'
 import { group, sheet, txt } from './stationArt'
 
 const scale = paint(0x5d3426, .83, .2)
@@ -395,6 +395,7 @@ function vestibule(g: Group, dice: Dice, d: number) {
 export function wreck(root: Group) {
   const dice = random(217033)
   const train = group(root, -trackX, 0, wreckFront - 9.7)
+  sunken.push({x: -trackX, z: wreckFront - 29.7, w: 1.56, d: 30.6, height: 2.5})
   for (let car = 0; car < 3; car++) {
     const g = group(train, 0, -.06 * car, -20 * car)
     g.rotation.z = [0, -.017, .042][car]

@@ -82,7 +82,7 @@ export function gait(vrm:VRM){
   })
   const size=limbs[0].length/.8
   const inverse=new Quaternion()
-  return (t:number,steps:StepCycle,crouch:number,root:Object3D,air=0,portrait=0)=>{
+  return (t:number,steps:StepCycle,crouch:number,root:Object3D,air=0,wade=0,portrait=0)=>{
     const {cycle,weight,direction,lateral,forward,heading}=steps
     const side=lateral*lateral
     const scale=vrm.scene.scale.y
@@ -202,9 +202,10 @@ export function gait(vrm:VRM){
       // The elbow trails the shoulder, folding more as the hand comes forward.
       const pump=sign*strideWave(-.16+.79*run)*(1-.34*side)
       const trail=sign*strideWave(-.49+.79*run)
-      const spread=side*(.07*walk-sign*pump*lateral*.15)+.31*air
+      const spread=side*(.07*walk-sign*pump*lateral*.15)+.31*air+.42*wade
       const swingArm=.11+.045*walk-.155*drive+(.34+.4*run)*pump-.45*crouch
-      const bend=.26+.19*walk+1.04*drive-(.13+.14*run)*trail+.44*crouch
+      // Keep the hands out of the water.
+      const bend=.26+.19*walk+1.04*drive-(.13+.14*run)*trail+.44*crouch+.95*wade*(1-drive)
       if(shoulder)shoulder.rotation.set(0,.066*twist,front*(sign*(tps*.025*breath-.035*idle)+.017*side*sway))
       arm.rotation.set(front*(swingArm+.032*idle*sin(1.39*t+sign)),-sign*.14*run,-sign*front*(1.4-.05*run-.08*crouch-spread),'YXZ')
       elbow.rotation.set(0,-sign*(bend+.028*idle*sin(1.73*t+sign)),0)

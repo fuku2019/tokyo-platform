@@ -2,10 +2,10 @@ import {
   BufferGeometry, ExtrudeGeometry, Float32BufferAttribute,
   Group, Mesh, MeshStandardMaterial, Shape, Vector3,
 } from 'three'
-import { eastEdge, hallDepth, islandSpan, midline, sapling, sobu, start, westEdge, type Side } from './layout'
+import { eastEdge, hallDepth, islandSpan, midline, sobu, start, westEdge, type Side } from './layout'
 import { fallen, torn } from './overpass'
 import { wells } from './sobuHall'
-import { box, paint, random, rod } from './parts'
+import { box, paint, random, rod, sunken } from './parts'
 import { woodland } from './wildTrees'
 
 type Grove = ReturnType<typeof woodland>
@@ -215,8 +215,11 @@ export function afterCity(root: Group) {
   const forest = new Group()
   const grove = woodland(forest)
   const rand = random(991877)
-  grove.trackTree(7.84, start.z - 11.11, 1, 1)
-  grove.trackTree(7.91, start.z - 23.1, 1.15, -1)
+  const stand = (x: number, z: number, r: number) => sunken.push({x, z, w: r, d: r, height: 6})
+  for (const [x, z, scale, dir] of [[7.84, start.z - 11.11, 1, 1], [7.91, start.z - 23.1, 1.15, -1]]) {
+    grove.trackTree(x, z, scale, dir)
+    stand(x, z, .45 * scale)
+  }
   for (const item of root.children) {
     if (item instanceof Group && item.position.y === -7.5 && Math.abs(item.position.x) > 17) {
       reclaim(item, grove, rand)
@@ -226,12 +229,15 @@ export function afterCity(root: Group) {
   crossingLine(grove, rand)
   for (const [x, z, height] of [
     [7.5, -47.25, 8.56], [7.72, -41.08, 5.6], [7.89, 33.63, 8.92],
-    [7.14, 41.45, 6.45], [-7.47, 11.52, 5.4], [sapling.x, sapling.z, 8.04],
+    [7.14, 41.45, 6.45], [-7.47, 11.52, 5.4], [-7.11, 34.05, 8.04],
     [2.6, -60.3, 12.04], [-3.27, -62.6, 9.34], [.35, -73, 15.5],
     [3.87, 58, 9.58], [-4.63, 63.2, 11.32], [.08, 70.1, 14.5],
     [-islandSpan - 7.4, -38.6, 7.1], [-islandSpan - 7.6, -9.2, 6.3], [-islandSpan - 7.5, 31.4, 8.2],
     [-islandSpan + 2.1, -61.4, 10.6], [-islandSpan - 3.3, -70.2, 12.8],
     [-islandSpan + 1.2, 59.3, 9.2], [-islandSpan - 2.8, 67.5, 13.1],
-  ]) grove.tree(x, -1.47, z, height)
+  ]) {
+    grove.tree(x, -1.47, z, height)
+    stand(x, z, .02 * height + .08)
+  }
   root.add(forest)
 }
