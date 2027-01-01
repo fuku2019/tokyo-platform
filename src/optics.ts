@@ -13,9 +13,6 @@ import { createShallowsTSL, reflectionView } from './water'
 import { ripples } from './waterline'
 import { gpuReady, uploadCanvases } from './startup'
 import type { AgeMaps } from './patina'
-import type { createAvatar } from './avatar'
-import { avatarShadowPass } from './avatarShadow'
-import { avatarFade } from './avatarFade'
 
 function makeTarget(useRG11B10:boolean, depthBuffer=false, alpha=false) {
   const rg11=!alpha && useRG11B10
@@ -39,7 +36,7 @@ const HALTON:readonly [number,number][]=[
 ]
 
 type World={scene:T.Scene,sun:T.DirectionalLight}
-export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, current:World, future:World, weather:AgeMaps,avatar?:ReturnType<typeof createAvatar>) {
+export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, current:World, future:World, weather:AgeMaps) {
   const useRG11B10=renderer.hasFeature('rg11b10ufloat-renderable')
   const frame=makeTarget(useRG11B10,true,true)
   frame.depthTexture=new T.DepthTexture(1,1,T.FloatType)
@@ -80,9 +77,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   const sunDirU=uniform(sunDir.clone())
   const shadowTex=texture(current.sun.shadow.map!.depthTexture!)
   const worldToSun=uniform(current.sun.shadow.matrix.clone())
-  const player=avatar?.root
-  const drawAvatarShadow=avatar && avatarShadowPass(renderer,avatar,shadowTex,worldToSun)
-  const fade=player && avatarFade(renderer,camera,player)
   const abandoned=uniform(0)
   const toSRGB=uniform(1)
 
@@ -155,9 +149,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
         occ.addAssign(horizon.mul(max(0,float(1).sub(dist2.mul(3)))))
         dir.assign(turn.mul(dir))
       })
-      const ao=clamp(float(1).sub(occ.mul(.128)),.34,1)
-      const world=cameraWorld.mul(vec4(p,1)).xyz
-      out.assign(avatar?mix(ao,1,avatar.softenOcclusion(world,.85,.78)):ao)
+      out.assign(clamp(float(1).sub(occ.mul(.128)),.34,1))
     })
     return out
   })
@@ -273,7 +265,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
 
   // Use the same object motion for history lookup and shutter blur.
   const previousClip=Fn(([world]:[any])=>{
-    const prior=(avatar?avatar.previousPosition(world):world).toVar()
+    const prior=world.toVar()
     for(const train of Object.values(trains)){
       const onCar=abandoned.lessThan(.5)
         .and(abs(world.x.sub(train.x)).lessThan(1.55))
@@ -535,11 +527,6 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     shadowTex.value=world.sun.shadow.map!.depthTexture!
     worldToSun.value.copy(world.sun.shadow.matrix)
     abandoned.value=after?1:0
-    drawAvatarShadow?.(after)
-    // During a fade, leave the VRM in its shadow scene until the
-    // unobstructed station has been drawn from this same viewpoint.
-    const fading=avatar && player?.visible && fade && avatar.opacity<1
-    if(player && !fading)world.scene.add(player)
     transitU.value.copy(after?still:transit.field.value)
     exposureU.value=after?1.15:1.08
     toSRGB.value=output===null?1:0
@@ -576,21 +563,7 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     renderer.render(world.scene,camera)
     pe[8]=0; pe[9]=0
     if(after)reflected.draw(renderer,world.scene,camera,timeU.value)
-    if(fading){
-      // Finish the unobstructed background before the VRM changes depth,
-      // so even AO, water and shafts fade with the character.
-      finish(after,fade.background)
-      world.scene.add(player)
-      pe[8]=jx; pe[9]=jy
-      renderer.setRenderTarget(frame)
-      try{fade.drawPlayer(world.scene)}finally{pe[8]=0; pe[9]=0}
-    }
-    finish(after,output,resetTAA)
     taaLastEra=singleEra?eraId:-1
-    if(fading)fade.composite(avatar.opacity)
-  }
-
-  function finish(after:boolean,output:T.RenderTarget|null,resetTAA=false){
     renderer.setRenderTarget(linearZ)
     resolveZ.render(renderer)
     renderer.setRenderTarget(aoRT)
@@ -639,10 +612,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
       aoMaxCoord.value.set(aoW-1,aoH-1)
       aoRT.setSize(aoW,aoH)
       for(const rt of [frame,linearZ,present,ruins,flooded,...taaHistory])rt.setSize(width,height)
-      fade?.background.setSize(width,height)
       taaLastEra=-1
-      reflected.track.setSize(Math.ceil(width*.75),Math.ceil(height*.75))
-      reflected.puddle.setSize(Math.ceil(width*.54),Math.ceil(height*.54))
+      reflected.resize(width,height)
       const raysW=Math.ceil(width/4), raysH=Math.ceil(height/4)
       raysRes.value.set(raysW,raysH)
       raysMaxCoord.value.set(raysW-1,raysH-1)
@@ -652,16 +623,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
     async prepare(progress:(step:number)=>void){
       renderer.setRenderTarget(frame)
       const canvases=uploadCanvases(renderer,current.scene)
-      // Warm up the VRM shaders even though the initial FPS view hides it.
-      const visible=player?.visible
-      if(player){
-        player.visible=true
-        current.scene.add(player)
-      }
       await renderer.compileAsync(current.scene,camera)
-      if(player)future.scene.add(player)
       await renderer.compileAsync(future.scene,camera)
-      if(player)player.visible=!!visible
       renderer.setRenderTarget(null)
       await canvases
       progress(1)
@@ -671,16 +634,8 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
       renderWorld(future,ruins)
       await gpuReady(renderer)
       progress(3)
-      // Prime the fade target and both output formats during loading.
-      if(fade){
-        renderer.setRenderTarget(fade.background)
-        film.render(renderer)
-        renderer.setRenderTarget(ruins)
-        fade.composite(1)
-      }
       renderer.setRenderTarget(null)
       crossing.render(renderer)
-      fade?.composite(1)
       previous.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
       await gpuReady(renderer)
     },

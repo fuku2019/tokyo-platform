@@ -2,7 +2,7 @@ import * as T from 'three'
 import { across, climb, sobu, stairs, type Island } from './layout'
 import { ball, block, box, label, once, paint, random, rod } from './parts'
 import { arrow } from './sobuArt'
-import { badge, lines } from './stationArt'
+import { badge, lines, rect, txt } from './stationArt'
 import { concrete, paving } from './surface'
 
 const steel=paint(0x999997,.3,.78)
@@ -171,7 +171,8 @@ function wayfinding({tracks,inner}:Island,way:'down'|'back') {
 function stairwell(root:T.Group,island:Island) {
   const ledge=paint(0x9fa4a3,.45,.38)
   // The water of 2126 stands just below the platform. The wall only seals
-  // the flooded stairs, everything below the slab belongs to the subway.
+  // the flooded stairs, which hides everything below the slab. The fence of
+  // 2026 is gone by then as well.
   const sealed=new T.Group()
   sealed.name='sealed'
   sealed.visible=false
@@ -223,18 +224,46 @@ function stairwell(root:T.Group,island:Island) {
       rod(i<5?root:below,steel,s*.852,y,z,s*.852,y-.104,z,.018)
       rod(i<5?root:below,steel,s*.852,y-.104,z,s*.977,y-.104,z,.018)
     }
-    // Leave the head of the stairs open between the two parapets.
     block(s*1.03,head-3.85,.12,7.95,1.1)
   }
   block(0,head-7.72,2.12,.16,1.1)
   box(root,ledge,0,.49,head-7.72,2.12,1,.12)
   box(root,steel,0,1,head-7.72,2.19,.068,.157)
+  barrier(below,island)
   const exit=wayfinding(island,'down')
   box(root,black,0,2.68,head+.21,2.1,.55,.16)
   box(root,exit,0,2.68,head+.299,2.05,.515,.012)
   box(root,wayfinding(island,'back'),0,2.68,head+.121,2.05,.515,.012,0,Math.PI)
   box(root,exit,0,-.95,head-7.64,1.821,.466,.067)
   for(const s of [-1,1]) rod(root,steel,.42*s,2.9,head+.21,.42*s,4.36,head+.21,.021)
+}
+
+// Tells whoever wants to change platforms to walk on to the other stairs.
+function closure({tracks,inner}:Island) {
+  const upstairs=tracks[inner].number===2?'3・4':'1・2'
+  return label(1024,512,c=>{
+    rect(c,'#f6f6ee',0,0,1024,512)
+    rect(c,'#fbbd00',0,0,1024,176)
+    txt(c,'階段閉鎖中',512,76,104,'#181815',800)
+    txt(c,'Stairs closed',512,148,38,'#181815')
+    txt(c,upstairs+'番線へは この先の階段から',512,250,62,'#181815',800)
+    txt(c,'5・6番線ホームをお通りください',512,334,58,'#181815',800)
+    txt(c,'For tracks '+upstairs.replace('・',' & ')+', take the stairs ahead',512,410,38,'#3c3c38')
+    txt(c,'and walk across platforms 5 & 6.',512,458,38,'#3c3c38')
+  })
+}
+
+// Stands on the platform between the two handrails and keeps clear of both.
+function barrier(root:T.Group,island:Island) {
+  const z=stairs.head+.11
+  for(const x of [-.74,0,.74]) {
+    rod(root,steel,x,0,z,x,1.25,z,.043,12)
+    box(root,oxide,x,.04,z,x?.18:.21,.08,.19)
+  }
+  for(let j=0;j<=3;j++) rod(root,steel,-.74,.163+j*.36,z,.74,.163+j*.36,z,.036,12)
+  for(let j=-5;j<=5;j++) if(j)rod(root,steel,j*.125,.14,z,j*.125,1.22,z,.012,6)
+  box(root,black,0,.84,z,1.14,.58,.12)
+  box(root,closure(island),0,.84,z+.069,1.1,.55,.012)
 }
 
 function ends(root:T.Group) {

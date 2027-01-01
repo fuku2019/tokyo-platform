@@ -16,8 +16,6 @@
     "capture": "node scripts/capture.mjs"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "^1.4.0",
-    "@pixiv/three-vrm": "^3.6.1",
     "gputex": "^0.16.0",
     "ktx-parse": "1.1.0",
     "three": "0.187.0"

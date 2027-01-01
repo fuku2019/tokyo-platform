@@ -1,6 +1,5 @@
 import * as T from 'three'
 import { channelEdge, deckEdge, localXTSL, stairs } from './layout'
-import { avatarVisibility } from './avatarShadow'
 import type { Node, WebGPURenderer } from 'three/webgpu'
 import {
   Fn, If, abs, clamp, cubeTexture, dot, exp, float, length,
@@ -25,11 +24,16 @@ export function reflectionView(bank:T.DataTexture, _useRG11B10:boolean){
   const puddle=track.clone()
   const trackMirror=texture(track.texture)
   const puddleMirror=texture(puddle.texture)
+  let width=1,height=1
   return {
     track,puddle,
     trackMirror,puddleMirror,
+    resize(w:number,h:number){width=w;height=h},
     draw(renderer:WebGPURenderer, scene:T.Scene, camera:T.PerspectiveCamera,time:number){
       if(waterSSR.value) return
+      // Take no memory for the mirrors until they are switched on.
+      track.setSize(Math.ceil(width*.75),Math.ceil(height*.75))
+      puddle.setSize(Math.ceil(width*.54),Math.ceil(height*.54))
       const visible=bounds??=reflectionBounds(bank)
       if(!clipCache || clipCache.scene!==scene){
         const items:ReflItem[]=[]
@@ -120,7 +124,7 @@ export function createShallowsTSL(inp:WaterPassInputs){
 
   const sampleShadow=(worldPos:any)=>{
     const sc=worldToSun.mul(vec4(worldPos,1)).xyz.toVar()
-    return shadowTex.sample(vec2(sc.x,sc.y.oneMinus())).compare(sc.z).mul(avatarVisibility(worldPos))
+    return shadowTex.sample(vec2(sc.x,sc.y.oneMinus())).compare(sc.z)
   }
 
   // Trace both water levels against the same pre-water HDR frame. The summer

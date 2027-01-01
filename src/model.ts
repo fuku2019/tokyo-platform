@@ -36,7 +36,7 @@ export async function buildModel() {
     // Furniture is placed around the centre line of its own platform.
     for(let i=first;i<obstacles.length;i++)obstacles[i].x+=island.x
   }
-  await buildUnderpass(raw)
+  buildUnderpass(raw)
   buildPortals(raw)
   await yieldPage()
   await buildCity(raw)
@@ -47,7 +47,7 @@ export async function buildModel() {
 // reposition whole assemblies while retaining exactly the same walking space.
 export async function futureModel(raw:T.Group) {
   const platforms=raw.children.filter(o=>o.name==='platform') as T.Group[]
-  // The subway has filled with water and is walled off below the stairs.
+  // The stairs down have filled with water and are walled off at the slab.
   for(const o of raw.children)if(o.name==='subway')o.visible=false
   for(const [i,island] of islands.entries()){
     const root=platforms[i]

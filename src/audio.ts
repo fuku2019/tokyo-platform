@@ -249,8 +249,8 @@ export class Soundscape {
       pan=(dx*Math.cos(yaw)-dz*Math.sin(yaw))/Math.hypot(dx,dz)
     }
     this.direction!.pan.setTargetAtTime(pan*.72,this.ctx.currentTime,.052)
-    // The slabs muffle passing trains below the platforms and above them.
-    this.train!.gain.setTargetAtTime(level*(height<0?1+.12*height:1-.04*height),this.ctx.currentTime,.082)
+    // The slab muffles passing trains on the platforms overhead.
+    this.train!.gain.setTargetAtTime(level*(1-.04*height),this.ctx.currentTime,.082)
   }
   toggle(){
     this.muted=!this.muted

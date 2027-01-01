@@ -100,8 +100,8 @@ export const canopies = [[-50, sobu.z - sobu.side - .1], [sobu.z + sobu.side + .
 export const roofed = (z: number) => canopies.some(([from, to]) => z > from && z < to)
 export const roofHeight = (x: number) => 4.6 - .155 * Math.abs(x)
 
-// The stairs down share one footprint on both platforms and meet in a subway
-// below the tracks.
+// The stairs down share one footprint on both platforms. They met in a subway
+// below the tracks and are closed now. Only its ends at their foot remain.
 export const stairs = {
   head: 45.6, half: .852, rise: .157, tread: .304, steps: 32,
   get top() { return this.head + .03 },

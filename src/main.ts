@@ -60,8 +60,6 @@ async function boot() {
   }
   renderer.onDeviceLost=onLost
   checkTextureSupport(renderer)
-  // Keep the VRM loader, model and tracking code out of mobile startup.
-  const avatar=isMobile?undefined:(await import('./avatar')).createAvatar()
   const maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
   setMaxAtlasSize(isMobile?Math.min(4096,maxTexDim):maxTexDim)
   const compressionReady=prewarmCompression(renderer)
@@ -115,7 +113,7 @@ async function boot() {
   const sun=await illuminate(scene,renderer,sky,await sectionStation(model),filter,i=>ui.progress(62+4*i))
   ui.progress(72)
   await yieldPage()
-  const futureSun=await illuminate(later,renderer,summer,await sectionStation(ruins),filter,i=>ui.progress(76+4*i),true)
+  const futureSun=await illuminate(later,renderer,summer,await sectionStation(ruins,true),filter,i=>ui.progress(76+4*i),true)
   filter.dispose()
   ui.progress(86)
   await yieldPage()
@@ -126,13 +124,12 @@ async function boot() {
   const lift=suspendedDebris(scene)
   ui.progress(88)
   await yieldPage()
-  await avatar?.ready
-  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:futureSun},weather,avatar)
+  const film=optics(renderer,camera,{scene,sun},{scene:later,sun:futureSun},weather)
   const perf=perfMonitor(renderer,showPerf,layout)
   ui.bindPerf(()=>perf.toggle())
   document.getElementById('toggleStats')!.onclick=()=>ui.togglePerf()
   ui.syncPerf(showPerf)
-  const walk=walker(canvas,camera,ui,avatar)
+  const walk=walker(canvas,camera,ui)
   if(startInFuture){
     transit.travel()
     transit.age.value=1
@@ -156,8 +153,6 @@ async function boot() {
   walk.update(0,0)
   ui.progress(90)
   await film.prepare(i=>ui.progress(91+2*i))
-  // Keep the skinned model's CPU attributes intact.
-  avatar?.root.removeFromParent()
   releaseUploadedCpuMemory(
     renderer,
     [scene,later],
@@ -177,7 +172,7 @@ async function boot() {
       return
     }
     elapsed+=dt
-    transit.advance(dt,walk.x,walk.z,walk.ready)
+    transit.advance(dt,walk.x,walk.z,walk.solid)
     breeze.value=elapsed
     ui.display(elapsed,transit.age.value,transit.future)
     dustTime+=dt*(transit.running?transit.velocity.value/trainSpeed:1)

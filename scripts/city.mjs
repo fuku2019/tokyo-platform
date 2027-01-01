@@ -294,7 +294,7 @@ function cross(b,ox,oz,dx,dz) {
 const ceiling=list=>Math.min(...list.flatMap(b=>floor.map(([x,z])=>cross(b,x,z,sun[0],sun[2])).filter(Boolean).map(([t])=>street+t*sun[1])))
 
 // Everything that can be seen from the lower platforms, from head height and
-// from the camera behind an avatar. The walls beside the outer tracks and the
+// from a raised camera. The walls beside the outer tracks and the
 // railways further east hide the streets.
 const eyes=centres.flatMap(c=>[-3.8,0,3.8].flatMap(x=>Array.from({length:14},(_,i)=>[1.6,2.7].map(y=>[c+x,y,-52+8*i])).flat()))
 const walls=[[8.5,.05],[-24.6,1.2],[-34.2,.3],[-48.9,.9]]

@@ -1,9 +1,8 @@
-import { MathUtils, Vector2, type Vector3 } from 'three'
-import { lowerSlope, shaftCeiling, upperSlope } from './climb'
-import { across, climb, deckEdge, eastEdge, hallDepth, islandAt, islands, islandSpan, localX, openings, sobu, stairs, subway, westEdge, wreckFront, type Side } from './layout'
+import { MathUtils, type Vector2 } from 'three'
+import { lowerSlope, upperSlope } from './climb'
+import { across, climb, deckEdge, eastEdge, islandAt, islands, islandSpan, localX, openings, sobu, stairs, westEdge, wreckFront, type Side } from './layout'
 import { obstacles, sunken, upperObstacles } from './parts'
 import { transit } from './transit'
-import { trackLevel } from './waterline'
 
 const {clamp,smoothstep}=MathUtils
 const radius=.248
@@ -17,15 +16,8 @@ function bed(x:number){
   const u=Math.abs(localX(x))
   return -1.28-.06*(1-smoothstep(u,4.35,4.75))-.06*smoothstep(u,7.35,7.75)
 }
-const rail=.6
-const doorway=subway.north-radius
+// The stairs down are fenced off in 2026 and flooded in 2126.
 const shaft={x:.96,z:(stairs.top+stairs.opening)/2,d:(stairs.top-stairs.opening)/2}
-
-// The slope through the middle of each tread, down to the subway floor.
-const slope=(z:number)=>clamp(((z-stairs.head)/stairs.tread-.5)*stairs.rise,stairs.floor,0)
-// Underside of the slab, falling with the last flight to the subway ceiling.
-const soffit=(z:number)=>MathUtils.mapLinear(clamp(z,subway.north,stairs.opening),
-  subway.north,stairs.opening,stairs.floor+subway.height,-1.86)
 
 // The way up, as rectangles for the middle of the body: [x, x, u, u], where u
 // is the distance from the line overhead. Neighbours overlap where one leads
@@ -82,12 +74,12 @@ const passages=()=>gaps??=openings.map((edges,i)=>edges.map((runs,e)=>{
 const gap=(platform:number,s:Side,z:number)=>
   passages()[platform][s>0?0:1].find(([from,to])=>z>from && z<to)
 
-// The subway runs directly below the platforms, so the walking space can't be
+// The upper platforms lie above the lower ones, so the walking space can't be
 // told from x and z alone. Each era has its own way across, and neither exists
-// in the other: both are closed while the years are changing. In 2126 one wades
-// through the flooded tracks.
+// in the other: both are closed while the years are changing. In 2026 it leads
+// over the Sōbu Line, in 2126 one wades through the flooded tracks.
 export const footing={
-  area:'platform' as 'platform'|'below'|'track'|'above',
+  area:'platform' as 'platform'|'track'|'above',
   height:0,
   // On the upper floor rather than on the stairs that lead there.
   upstairs:false,
@@ -102,11 +94,10 @@ export const footing={
 
   // `lift` is how high the feet are above the floor.
   constrain(p:Vector2,last:Vector2,lift:number){
-    if(this.area==='below')this.descend(p,last)
-    else if(this.area==='above')this.climb(p,last)
+    if(this.area==='above')this.climb(p,last)
     else if(this.area==='track')this.wade(p,last,this.height+lift>=0)
     else this.cross(p,last)
-    this.height=this.area==='below'?slope(p.y):this.area==='track'?bed(p.x):
+    this.height=this.area==='track'?bed(p.x):
       this.area!=='above'?0:this.upstairs?sobu.deck:rise(p.x,across(p.y))
   },
 
@@ -125,20 +116,6 @@ export const footing={
     p.x=clamp(p.x,from,to)
     // Between two obstacles that both push there is no way through.
     if(stuck(p))p.copy(last)
-  },
-
-  descend(p:Vector2,last:Vector2){
-    if(p.y>=stairs.top){
-      this.area='platform'
-      return
-    }
-    const centre=islandAt(p.x).x
-    p.y=Math.max(p.y,subway.south+radius)
-    p.x=clamp(p.x,subway.east+radius,subway.west-radius)
-    if(p.y<=doorway)return
-    // Walk along the wall until the foot of a flight, then between its rails.
-    if(last.y>doorway || Math.abs(p.x-centre)<=rail)p.x=clamp(p.x,centre-rail,centre+rail)
-    else p.y=doorway
   },
 
   climb(p:Vector2,last:Vector2){
@@ -182,11 +159,6 @@ export const footing={
         return
       }
     }
-    if(p.y<stairs.top && p.y>stairs.opening && Math.abs(p.x-centre)<.8 && this.stairsOpen){
-      this.area='below'
-      p.x=clamp(p.x,centre-rail,centre+rail)
-      return
-    }
     const u=across(p.y)
     if(u>sobu.side && u<foot && Math.abs(p.x-centre)<climb.half-margin+.15 && across(last.y)>foot-.5 && this.stairsOpen){
       this.area='above'
@@ -195,35 +167,11 @@ export const footing={
       return
     }
     for(const {x,z,w,d} of obstacles)push(p,x,z,w,d)
-    // Neither flight can be entered while the years change, or in 2126.
+    push(p,centre,shaft.z,shaft.x,shaft.d)
+    // The flights up can't be entered while the years change, or in 2126.
     if(!this.stairsOpen)for(const s of [-1,1]){
       push(p,centre,sobu.z+s*(foot+sobu.lane)/2,climb.half,(foot-sobu.lane)/2)
     }
-    if(!this.stairsOpen)push(p,centre,shaft.z,shaft.x,shaft.d)
-  },
-
-  // Space available to a camera that follows the viewer up or down the stairs.
-  contains(at:Vector3){
-    const {x,y,z}=at
-    if(this.area==='track')return this.afloat(at)
-    if(this.area==='above')return this.overhead(x,y,across(z),z<sobu.z?-1:1)
-    if(z>stairs.top || y>.18)return y>.18 && y<2.96 && Math.abs(localX(x))<4.22
-    if(z<=subway.north){
-      return y>stairs.floor+.18 && y<stairs.floor+subway.height-.12 &&
-        z>subway.south+.12 && x>subway.east+.12 && x<subway.west-.12
-    }
-    return Math.abs(localX(x))<.86 && y>slope(z)+.18 && (z>stairs.opening || y<soffit(z)-.12)
-  },
-
-  overhead(x:number,y:number,u:number,side:Side){
-    if(y>sobu.deck+.18){
-      return u<hallDepth(side,x)-.15 && x>sobu.east+.45 && x<sobu.west-.45 && y<11.25
-    }
-    const local=Math.abs(localX(x))
-    // Back on the platform, behind somebody on the lowest steps.
-    if(u>climb.foot-.2 && y<2.96)return y>.18 && local<4.22
-    if(u>sobu.side-.05)return local<climb.half-.1 && y>lowerSlope(u)+.18 && y<shaftCeiling(u)-.1
-    return u>sobu.lane-.02 && wells.some(({from,to})=>x>from-.1&&x<to-.2) && y>rise(x,u)+.18
   },
 
   // Off limits without having moved: between the kerb and the water, or in the
@@ -232,21 +180,6 @@ export const footing={
     const u=Math.abs(localX(p.x))
     return this.area==='track'?u<shore:this.solid && u>side && !this.waterOpen
   },
-
-  // The lens may follow over the water wherever no doors are in the way.
-  overWater(x:number,z:number){
-    return this.waterOpen && !!gap(islands.indexOf(islandAt(x)),Math.sign(localX(x)) as Side,z)
-  },
-
-  // Space for a lens that follows somebody in the water. It stays above the
-  // surface, and above the paving where it reaches over a platform.
-  afloat({x,y,z}:Vector3){
-    const u=Math.abs(localX(x))
-    if(Math.abs(z)>53.6)return false
-    if(u>4.22)return y>trackLevel+.16 && y<3.9 && x>eastEdge+.35 && x<westEdge-.35
-    if(y<.18 || y>2.96)return false
-    return u<3.55 || y>1.45 || this.overWater(x,z)
-  }
 }
 
 const stuck=(p:Vector2)=>sunken.some(({x,z,w,d})=>

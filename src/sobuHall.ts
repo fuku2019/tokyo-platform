@@ -7,11 +7,31 @@ import { downSign, endSign, guideBoard, liftDoors, lockers, milkStand, restroom,
   trackBoard, upperDepartures, upperName, type Upper } from './sobuArt'
 import { curb } from './sobuGates'
 import { seating, shell } from './station'
-import { group, rect, sheet } from './stationArt'
+import { group, rect, sheet, txt, white } from './stationArt'
 import { machine, machineGraphics } from './stationDrinks'
 import { posters } from './stationPrint'
 import { paving } from './surface'
-import { shutter } from './underpass'
+
+// The way out of the hall is shut for the works.
+function shutter(ja: string, en: string) {
+  return label(1536, 1230, c => {
+    rect(c, '#9da19d', 0, 0, 1536, 1230)
+    for (let y = 214; y < 1230; y += 17) {
+      rect(c, '#c4c7c0', 0, y, 1536, 6)
+      rect(c, '#6d716e', 0, y + 12, 1536, 5)
+    }
+    rect(c, '#ffc400', 0, 0, 1536, 198)
+    rect(c, '#1b1b18', 0, 198, 1536, 16)
+    txt(c, ja, 768, 82, 112, '#1b1b18', 800)
+    txt(c, en, 768, 164, 42, '#1b1b18')
+    rect(c, '#fbfaf2', 448, 520, 640, 372, 8)
+    rect(c, '#c7331f', 448, 520, 640, 74, 8)
+    txt(c, '改良工事中', 768, 559, 50, white, 800)
+    txt(c, 'この先 通り抜けできません', 768, 667, 46)
+    txt(c, 'Closed for construction', 768, 735, 38)
+    txt(c, 'のりかえは階段をご利用ください', 768, 827, 32, '#4c4c48')
+  })
+}
 
 // Platforms 5 and 6: an open strip along the tracks below the main roof and,
 // around the crossing, a hall as deep again behind the stairs. Distances u are

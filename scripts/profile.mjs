@@ -21,12 +21,11 @@ const plugin={name:'measure',enforce:'pre',transform(src,id){
     .replace(/^(  const (?:raw|model|ruins|sun|futureSun|train|film|walk)=.+)$/gm,(_,line)=>
       "  performance.mark('"+line.split('=')[0].trim().slice(6)+"')\n"+line)
     .replace('frame(prev)',
-      'window.bench={camera,avatar,film,renderer,scene,later,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR};frame(prev)')
+      'window.bench={camera,film,renderer,scene,later,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR};frame(prev)')
     .replaceAll('requestAnimationFrame(frame)','void 0')
 }}
 const server=await createServer({plugins:[plugin],server:{host:'127.0.0.1',port:5379,strictPort:true,watch:null,hmr:false}})
 const views=[
-  ['avatarDusk',0,2.84,-4.83,.046,-.17],['avatarSummer',1,2.84,-4.83,.046,-.17],
   ['dusk',0,2.36,-7.54,.046,-.036],['garden',1,2.36,-7.54,.046,-.036],
   ['water',1,-3.433,-9,.39,-.274],['crossing',.5,-3.433,-11.7,.38,-.14],
   ['train',0,-3.433,-11.7,.38,-.14],['track',1,3.1,-11.4,-1.3,-.64],
@@ -34,7 +33,7 @@ const views=[
   ['planar',1,-3.433,-9,.39,-.274],
   ['platformB',0,-13.4,-5.8,.3,-.04],['gardenB',1,-13.4,-5.8,.3,-.1],
   ['viaduct',0,-2.7,3,2.6,.12],['viaductAfter',1,2.9,11,3,.15],['upper',0,-10,6.9,-1.9,-.02,9.571],['hall',0,4,2,1.3,0,9.571],
-  ['subway',0,-2,34.4,1.57,-.05,-3.46],['channel',1,-7.8,37.5,.4,-.2]
+  ['fence',0,.3,49.2,.05,-.12],['channel',1,-7.8,37.5,.4,-.2]
 ]
 let browser
 try{
@@ -107,15 +106,9 @@ try{
   await page.addStyleTag({content:'body > :not(canvas) { display: none !important; }'})
   const results={}
   for(const shot of views){
-    if(mobile && shot[0].startsWith('avatar'))continue
     await page.evaluate(async([name,age,x,z,yaw,pitch,y=1.564])=>{
       const {camera,film,renderer,transit,train,pollen,leaves,fish,breeze,particles,lift,waterSSR}=window.bench
       waterSSR.value=name!=='planar'
-      const {avatar}=window.bench
-      if(avatar){
-        avatar.opacity=Number(name.startsWith('avatar'))
-        avatar.root.visible=!!avatar.opacity
-      }
       renderer.backend.trackTimestamp=false
       transit.age.value=age
       window.bench.draw=i=>{
@@ -162,8 +155,7 @@ try{
       backend.beginRender=function(context){
         begin.call(this,context)
         const target=context.renderTarget
-        const label=target?.depthTexture?.name==='Avatar shadow'?'avatarShadow':
-          target?film.targets.get(target):age>0&&age<1?'crossing':'film'
+        const label=target?film.targets.get(target):age>0&&age<1?'crossing':'film'
         if(!label)throw Error('Unknown target in '+name)
         passes.push({label:label==='crossing'?label:film.era+'.'+label,uid:this.getTimestampUID(context),
           calls:info.render.drawCalls,triangles:info.render.triangles})

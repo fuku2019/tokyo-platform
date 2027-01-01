@@ -3,21 +3,31 @@ import { smallPart } from './batch'
 import { reflectionFloor, trackLevel } from './waterline'
 import { yieldPage } from './startup'
 import { stationOccluders } from './occluders'
-import { deckEdge, eastEdge, islandSpan, midline, westEdge } from './layout'
+import { climb, deckEdge, eastEdge, islandSpan, midline, sobu, westEdge } from './layout'
 
 // Diameter of a stud on the tactile paving
 const studWidth=.026
 
-type Span={box:T.Box3, start:number, end:number, backFacing:boolean}
+// `away`: how many steps of `reach` only see the back of these faces
+type Span={box:T.Box3, start:number, end:number, away:number}
 // Detail is drawn up to a distance, or replaced by a coarse version beyond it.
 type Stream={mesh:T.Mesh, box:T.Box3, spans:Span[], range?:'near'|'far'}
 const frustum=new T.Frustum()
 const clip=new T.Matrix4()
 const crop=new T.Matrix4()
 
-// Include head motion and both reflected eyes, below either platform. The
-// subway lies outside, where every face is drawn.
-const eyes=new T.Box3(new T.Vector3(-islandSpan-4,-3,-54),new T.Vector3(4,2,54))
+const zone=(x0:number,y0:number,z0:number,x1:number,y1:number,z1:number)=>
+  new T.Box3(new T.Vector3(x0,y0,z0),new T.Vector3(x1,y1,z1))
+// Where the eyes can be, each step including the one before: on either platform
+// with head motion and both reflected eyes, in a jump, and anywhere at all. In
+// 2026 that is upstairs and on the way there, in 2126 in the flooded tracks.
+const platforms=(top:number)=>zone(-islandSpan-4,-3,-54,4,top,54)
+const {west,east,deck,halls,z:line}=sobu
+const reach=(future:boolean)=>[[platforms(2)],[platforms(3.4)],future?[zone(eastEdge,-3,-54,westEdge,3.4,54)]:[
+  platforms(3.4),
+  zone(east,deck+.8,line-halls[-1].depth,west,deck+3.4,line+halls[1].depth),
+  zone(climb.arrival-islandSpan-.2,.8,line-climb.foot-.5,climb.half,deck+3.4,line+climb.foot+.5),
+]]
 const columnEdges=[eastEdge,-islandSpan-deckEdge,-islandSpan,-islandSpan+deckEdge,midline,-deckEdge,0,deckEdge,westEdge]
 
 // Append a simplified version of all triangles over the same vertices. Call
@@ -29,7 +39,7 @@ export function addCoarse(g:T.BufferGeometry,full:number[],coarse:number[]){
 
 // Test the corner of the eye box furthest along the triangle normal.
 // A negative result means even that corner only sees the back of the face.
-function facesAway(p:ArrayLike<number>,a:number,b:number,c:number){
+function facesAway(eyes:T.Box3,p:ArrayLike<number>,a:number,b:number,c:number){
   const x=p[a],y=p[a+1],z=p[a+2]
   const ux=p[b]-x,uy=p[b+1]-y,uz=p[b+2]-z
   const vx=p[c]-x,vy=p[c+1]-y,vz=p[c+2]-z
@@ -41,11 +51,11 @@ function facesAway(p:ArrayLike<number>,a:number,b:number,c:number){
 
 // Keep one shared set of vertex buffers. Sort only the indices so the part of
 // a long platform visible to a camera is a contiguous range in each strip.
-function strips(mesh:T.Mesh):Stream[]{
+function strips(mesh:T.Mesh,zones:T.Box3[][]):Stream[]{
   const g=mesh.geometry, material=mesh.material as T.MeshStandardMaterial
   const ix=g.index!, p=g.attributes.position.array
   // Small parts and coarse versions repeat the same cells in their own streams.
-  const n=ix.count/3, rows=129, sets=columnEdges.length+4, columns=sets*3
+  const n=ix.count/3, rows=131, sets=columnEdges.length+4, columns=sets*3
   const smallFrom=(g.userData.smallFrom??Infinity)/3
   const coarseFrom=(g.userData.coarseFrom??Infinity)/3
   const solid=material.side===T.FrontSide && material.userData.finish==='paint'
@@ -57,8 +67,10 @@ function strips(mesh:T.Mesh):Stream[]{
     const x=(p[a]+p[b]+p[c])/3
     const z0=Math.min(p[a+2],p[b+2],p[c+2])
     const z1=Math.max(p[a+2],p[b+2],p[c+2])
-    // The last row stays in the initial shadow and probe draws.
-    const row=solid && facesAway(p,a,b,c)?rows-1:Math.max(0,Math.min(rows-2,64-Math.floor((z0+z1)/8)))
+    // The last three rows stay in the initial shadow and probe draws.
+    let away=0
+    while(solid && away<3 && zones[away].every(eyes=>facesAway(eyes,p,a,b,c)))away++
+    const row=away?rows-4+away:Math.max(0,Math.min(rows-4,64-Math.floor((z0+z1)/8)))
     const below=Math.max(p[a+1],p[b+1],p[c+1])<trackLevel-.02
     // Separate long beams and cables so they don't enlarge a 4 m cell.
     let col=0
@@ -102,7 +114,7 @@ function strips(mesh:T.Mesh):Stream[]{
       // Include maximum displacement of wind-driven leaves and pondweed.
       if(material.userData.organic)box.expandByScalar(.07)
       bounds.union(box)
-      spans.push({box,start,end,backFacing:id===first+rows-1})
+      spans.push({box,start,end,away:Math.max(0,id-first-rows+4)})
     }
     geometry.boundingBox=bounds
     geometry.boundingSphere=bounds.getBoundingSphere(new T.Sphere())
@@ -123,8 +135,9 @@ function intersects(box:T.Box3){
 
 // Only the two fixed, world-space station models use these bounds. Moving
 // trains, fish and falling leaves retain their own transforms and visibility.
-export async function sectionStation(root:T.Group) {
-  const occluders=stationOccluders(root)
+export async function sectionStation(root:T.Group,future=false) {
+  const zones=reach(future)
+  const occluders=stationOccluders(root,(...face)=>zones[2].every(eyes=>facesAway(eyes,...face)))
   const streams:Stream[]=[]
   const paving:{mesh:T.InstancedMesh,box:T.Box3}[]=[]
   const caps=[10,6,4].map(sides=>{
@@ -146,7 +159,7 @@ export async function sectionStation(root:T.Group) {
     const g=o.geometry
     if(g.index && g.index.count>24000 && !o.material.transparent){
       root.remove(o)
-      for(const part of strips(o)){
+      for(const part of strips(o,zones)){
         root.add(part.mesh)
         streams.push(part)
       }
@@ -158,7 +171,7 @@ export async function sectionStation(root:T.Group) {
       streams.push({mesh:o,box,spans:[]})
     }
   }
-  root.add(occluders)
+  root.add(occluders.mesh)
   root.updateMatrixWorld(true)
   root.matrixWorldAutoUpdate=false
   root.traverse(o=>{if(o instanceof T.Mesh)o.matrixWorldAutoUpdate=false})
@@ -195,7 +208,8 @@ export async function sectionStation(root:T.Group) {
     // The mirror cameras need their own floor clipping. Leave those draws
     // to the reflection materials and prime depth only in the main view.
     const mainView=reflectionFloor.value<-500
-    occluders.visible=mainView
+    if(mainView)occluders.select(frustum)
+    else occluders.mesh.visible=false
     for(const {mesh:tile,box} of paving){
       const distance=box.distanceToPoint(camera.position)
       // Less than a pixel across, a stud no longer changes the tile below it.
@@ -204,18 +218,19 @@ export async function sectionStation(root:T.Group) {
       const size=scale/distance
       tile.geometry=caps[size>.23?0:size>.077?1:2]
     }
-    const onPlatform=eyes.containsPoint(camera.position)
+    // From anywhere else, such as from a mirror in a jump, draw every face.
+    const turned=zones.findIndex(step=>step.some(eyes=>eyes.containsPoint(camera.position)))+1||4
     // Leave out the small parts once they cover less than about three pixels,
     // and sooner in the mirrors, where ripples blur them.
-    const reach=focal*smallPart/(mainView?3:9)
+    const near=focal*smallPart/(mainView?3:9)
     const shown=(box:T.Box3,range?:Stream['range'])=>intersects(box) &&
-      (!range || (box.distanceToPoint(camera.position)<reach)===(range==='near'))
+      (!range || (box.distanceToPoint(camera.position)<near)===(range==='near'))
     for(const {mesh,box,spans,range} of streams){
       // The bounds of a whole strip only tell that nothing in it is near.
       mesh.visible=range==='far'?intersects(box):shown(box,range)
       if(!mesh.visible || !spans.length)continue
       let lo=0,hi=spans.length-1
-      if(onPlatform && spans[hi].backFacing)hi--
+      while(hi>=0&&spans[hi].away>=turned)hi--
       while(lo<=hi&&!shown(spans[lo].box,range))lo++
       if(lo>hi){mesh.visible=false;continue}
       while(hi>lo&&!shown(spans[hi].box,range))hi--

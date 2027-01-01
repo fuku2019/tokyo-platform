@@ -4,31 +4,19 @@ Walk through the Yamanote and Keihin-Tōhoku Line platforms of Tokyo’s Akihaba
 
 [Play the demo](https://norio.github.io/tokyo-platform/) · [Start in 2126](https://norio.github.io/tokyo-platform/?year=2126)
 
-Mobile devices run in first person without loading VRM avatars to reduce memory usage. Move with the left stick, drag to look around and tap the arrow to jump.
+You walk in first person. On desktop, click to start and look around with the **mouse**. Use **WASD** to move, hold **Shift** to run or **C** to crouch, press **Space** to jump, **T** to switch years, **R** to restart the walk and **H** to hide or restore the controls.
 
-On desktop, click to start in first person. Press **V** or click the view button to cycle through **FPS → TPS → Stream → FPS**. Look around with the **mouse** and use the **wheel** to zoom in third-person or stream mode. Use **WASD** to move relative to the camera, hold **Shift** to run or **C** to crouch, press **Space** to jump, and press **T** to switch years.
+On mobile devices, move with the left stick, drag to look around and tap the arrow to jump.
 
-Both island platforms are open. In 2026, reach the other one through the subway below the tracks, or climb the stairs to platforms 5 and 6 of the Chūō-Sōbu Line, which crosses overhead, and walk down on the other side. By 2126 the subway has flooded and the stairs have collapsed, but the tracks can be entered wherever the platform doors are gone, as they are beside the starting point. Walk or jump off the edge, wade through the water, and jump back up with **Space** at an open edge. You can’t switch years on the way across.
+Both island platforms are open. In 2026, reach the other one by climbing the stairs to platforms 5 and 6 of the Chūō-Sōbu Line, which crosses overhead, and walking down on the other side. The stairs down to the subway are fenced off. By 2126 they have flooded and the stairs up have collapsed, but the tracks can be entered wherever the platform doors are gone, as they are beside the starting point. Walk or jump off the edge, wade through the water, and jump back up with **Space** at an open edge. You can’t switch years on the way across.
 
-Tracks 1–6, their directions, line colors and station numbers follow the real station, as do the position of the Chūō-Sōbu Line above the middle of the lower platforms, the halls on both sides of it and the stairs that turn towards it. The platforms are shortened, platforms 5 and 6 have only the stairs down to the other tracks, their lift and further exits are closed, the subway is simplified, no trains run on tracks 5 and 6, and all shops and advertisements are fictional.
+Tracks 1–6, their directions, line colors and station numbers follow the real station, as do the position of the Chūō-Sōbu Line above the middle of the lower platforms, the halls on both sides of it and the stairs that turn towards it. The platforms are shortened, platforms 5 and 6 have only the stairs down to the other tracks, their lift and further exits are closed, the subway is left out, no trains run on tracks 5 and 6, and all shops and advertisements are fictional.
 
 The buildings in view of platforms 1–4 stand where the real ones do, with their surveyed outlines and heights. `npm run city` generates them from the 3D city model of Project PLATEAU and writes `src/cityPlan.ts`. Their facades are only modelled after the originals. Twelve buildings in the southwest are lower than in reality, because the evening sun would not reach the platforms otherwise. The tracks of the Ueno–Tokyo Line and the Tōhoku Shinkansen east of platform 4 stay empty.
-
-The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the mouse, then drop a self-contained `.vrm` file anywhere on the page to replace it. Dropped models stay in the browser. **R** restarts the walk with the current avatar. Reload the page to restore the default.
 
 In 2126, press **F** to switch all water reflections between SSR and planar.
 
 Press **P** or click **Stats & quality** to see the render resolution and effective pixel ratio. Press **Esc** to release the pointer. On desktop, select **PixelRatio** to render at 0.50×–2.00× the viewport dimensions, subject to the GPU texture size limit. **Auto** follows the display up to 1.60× and about 3.5 million pixels. The browser remembers your selection.
-
-## Stream mode
-
-From TPS, press **V** or click **TPS → Stream** and allow camera access on localhost or HTTPS. Face the camera with your shoulders in view. The avatar mirrors head movement, blinking, smiles, lip shapes, arm gestures, wrist rotation and individual finger movements. Expression and finger support depend on the VRM. Keep your fingertips, wrists and elbows in frame for best results. When an elbow is out of frame, its position is estimated.
-
-Look straight ahead and press **N** to set your neutral head angle. **Left-drag** to orbit around the avatar and **double-click** to return to the front view without changing the zoom. Use **WASD** to walk relative to the current camera angle and hold **Shift** to run. Switching modes moves the camera around the avatar while preserving the avatar’s position and facing. Hold the same movement keys through a switch to keep walking or running in the original direction. Changing the WASD combination or releasing and pressing again uses the new camera angle.
-
-The avatar turns its head and eyes toward the camera while following your nods and head tilts. Eye contact fades as the camera moves behind the avatar or far above or below the face. Eye movement uses the VRM's look-at settings.
-
-Use the **wheel** to frame the shot, **T** to change the background year and **H** to hide or restore controls. Capture the browser window with OBS and add your microphone there. Tracking runs in browser workers using local models. The page requests video only and does not broadcast or record it. Press **V** again to stop the webcam and return to FPS where you are.
 
 ## Development
 

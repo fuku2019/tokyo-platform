@@ -65,25 +65,8 @@
     .methods button{justify-content:center;min-width:51px;padding:5px 9px;line-height:16px;border-radius:4px;color:#f6f3ed}
     .methods button:hover{background:#ffffff21}
     .methods button[aria-pressed=true]{color:#22170e;background:#ffce91;font-weight:600}
-    .ready.help #mode,.ready.help #centerFace:enabled{pointer-events:auto}
-    #centerFace:disabled,.ready #cross:disabled,.ready #mobileCross:disabled{color:#ffffff80;cursor:default}
+    .ready #cross:disabled,.ready #mobileCross:disabled{color:#ffffff80;cursor:default}
     .held #returnHint{display:none}
-    #mode{padding:6px 10px;background:#ffce91;color:#22170e;border-radius:4px;font-weight:600}
-    #mode:hover{background:#ffe1bc}
-    body:not(.fps) .fpsOnly,.fps .zoomHint,.fps .tpsOnly,.streaming .tpsOnly,
-    body:not(.streaming) .onAir,body.streaming .walkOnly,
-    .streaming #returnHint,.streaming:not(.help) :is(#date,#reflections,#perf,#avatarStatus),#retryCamera[hidden]{display:none}
-    #cameraPanel{display:none;position:fixed;top:28px;left:28px;align-items:center;gap:12px;background:#101713d6;border:1px solid #ffffff30;border-radius:7px;backdrop-filter:blur(12px);font-size:13px;padding:11px 15px}
-    .streaming.help #cameraPanel{display:flex}
-    .streaming.perf #cameraPanel{top:auto;bottom:110px}
-    #cameraStatus:before{content:"";display:inline-block;width:8px;height:8px;background:#ffce91;border-radius:50%;margin-right:9px}
-    #cameraStatus.tracking:before{background:#7de2b1}
-    #avatarStatus,#dropHint{position:fixed;left:50%;transform:translateX(-50%);background:#101713e6;border:1px solid #ffffff42;box-shadow:0 2px 20px #0003;border-radius:7px;padding:11px 18px;font-size:14px;pointer-events:none}
-    #avatarStatus{top:84px;max-width:90%;overflow-wrap:anywhere}
-    #avatarStatus:empty,#dropHint{display:none}
-    #dropHint{top:45%;border-color:#ffce91;color:#ffce91;font-weight:600}
-    .dropping #dropHint{display:block}
-    .dropping canvas{outline:3px solid #ffce91;outline-offset:-6px}
     #date{position:fixed;top:max(28px,calc(12px + env(safe-area-inset-top)));left:50%;display:flex;align-items:center;gap:15px;color:#fff9eb;filter:drop-shadow(0 2px 5px #000b);pointer-events:none;opacity:0;transform:translate(-50%,-5px);transition:opacity .62s,transform .75s}
     #year{font:500 28px Consolas,monospace;letter-spacing:.13em}
     #era{border-left:1px solid #fff9ebaa;padding:3px 0 3px 15px;font-size:13px;letter-spacing:.21em}
@@ -138,7 +121,7 @@
     }
   </style>
 </head>
-<body class="help fps">
+<body class="help">
   <canvas tabindex="0"></canvas>
   <div id="loading">
     <div class="sign">
@@ -185,43 +168,25 @@
     <span><kbd>F</kbd><span id="reflectionTitle"></span></span>
     <div class="methods"><button id="ssr">SSR</button><button id="planar"></button></div>
   </div>
-  <div id="cameraPanel">
-    <span role="status" id="cameraStatus"></span>
-    <button id="retryCamera" hidden><span lang="ja">再試行</span><span lang="en">Retry</span></button>
-  </div>
   <div id="guide">
-    <button id="mode" class="play" aria-keyshortcuts="V">
-      <kbd>V</kbd>
-      <span class="fpsOnly">FPS → TPS</span>
-      <span class="tpsOnly">TPS → <span lang="ja">配信</span><span lang="en">Stream</span></span>
-      <span class="onAir"><span lang="ja">配信</span><span lang="en">Stream</span> → FPS</span>
-    </button>
-    <button id="centerFace" class="onAir" aria-keyshortcuts="N" disabled>
-      <kbd>N</kbd><span lang="ja">正面を合わせる</span><span lang="en">Recenter face</span>
-    </button>
     <button id="cross" aria-keyshortcuts="T" disabled>
       <kbd>T</kbd><span class="preview" lang="ja">時代を切り替え</span><span class="preview" lang="en">Switch years</span>
       <span class="play" id="destination"></span>
     </button>
-    <span class="walkOnly mouseHint">
+    <span class="mouseHint">
       <i></i>
       <span class="preview" lang="ja">マウスで見回す</span><span class="preview" lang="en">Look around</span>
       <span class="play" lang="ja">クリックで開始</span><span class="play" lang="en">Click to start</span>
     </span>
-    <span class="onAir mouseHint"><i></i><span lang="ja">ドラッグで回転・ダブルクリックで正面</span><span lang="en">Drag to orbit · Double-click for front view</span></span>
     <span><kbd>WASD</kbd><span lang="ja">移動</span><span lang="en">Move</span></span>
     <span><kbd>Shift</kbd><span lang="ja">走る</span><span lang="en">Run</span></span>
     <span><kbd>Space</kbd><span lang="ja">ジャンプ</span><span lang="en">Jump</span></span>
-    <span class="walkOnly"><kbd>C</kbd><span lang="ja">かがむ</span><span lang="en">Crouch</span></span>
-    <span class="zoomHint"><kbd lang="ja">ホイール</kbd><kbd lang="en">Wheel</kbd><span lang="ja">ズーム</span><span lang="en">Zoom</span></span>
-    <span><kbd>VRM</kbd><span lang="ja">ドロップで変更</span><span lang="en">Drop to change</span></span>
-    <span class="walkOnly"><kbd>R</kbd><span lang="ja">最初から</span><span lang="en">Restart</span></span>
+    <span><kbd>C</kbd><span lang="ja">かがむ</span><span lang="en">Crouch</span></span>
+    <span><kbd>R</kbd><span lang="ja">最初から</span><span lang="en">Restart</span></span>
     <span><kbd>M</kbd><span lang="ja">消音</span><span lang="en">Mute</span></span>
     <button id="toggleStats" aria-controls="perf" aria-keyshortcuts="P"><kbd>P</kbd><span lang="ja">負荷・画質</span><span lang="en">Stats &amp; quality</span></button>
     <span><kbd>H</kbd><span lang="ja">操作表示</span><span lang="en">Controls</span></span>
   </div>
-  <div id="dropHint"><span lang="ja">VRM をドロップしてアバターを変更</span><span lang="en">Drop a VRM to change avatar</span></div>
-  <div id="avatarStatus" role="status"></div>
   <button id="returnHint" aria-keyshortcuts="T">
     <span lang="ja"><kbd>T</kbd>を押して現代に戻る</span>
     <span lang="en">Press <kbd>T</kbd> to return to 2026</span>

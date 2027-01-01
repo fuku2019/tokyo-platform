@@ -61,7 +61,7 @@ https://www.openstreetmap.org/copyright
 
 任意（CC0 とパブリックドメイン。感謝として載せる）：Poly Haven、Wikimedia Commons の写真、Freesound の足音、東雲フォント。作者名は `CREDITS.md` にある。
 
-持ち込まない：`AvatarSample_L.vrm` と MediaPipe のモデル。VRChat では使わないので、クレジットも要らない。
+`AvatarSample_L.vrm` と MediaPipe のモデルは、FPS 視点だけにしたときに削除した。クレジットも要らない。
 
 ## 出典
 

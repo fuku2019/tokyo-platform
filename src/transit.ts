@@ -46,7 +46,7 @@ export const transit={
     this.running=true
   },
   // Both eras need solid ground under the viewer: hold the event while they
-  // are in the subway or on the wreckage between the platforms.
+  // are on the stairs, upstairs or in the water between the platforms.
   advance(dt:number,x:number,z:number,ready:boolean) {
     if(ready && !this.triggered && this.running && this.railSeconds>0 && this.beside(x,z)) {
       this.seconds=0
