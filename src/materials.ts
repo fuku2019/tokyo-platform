@@ -60,7 +60,7 @@ const subwayTSL=Fn(([p]:[any])=>{
   If(p.y.lessThan(-.6).and(p.y.greaterThan(stairs.floor-.3)),()=>{
     for(const {x,pits,inner} of islands)for(const {head,dir,kind} of pits){
       const d=p.z.sub(head).mul(dir),inside=abs(p.x.sub(x))
-      const flight=inside.lessThan(1.01).and(d.greaterThan(-.03)).and(d.lessThan(stairs.foot+(kind==='stairs'?.2:2)))
+      const flight=inside.lessThan(stairs.half+.06).and(d.greaterThan(-.03)).and(d.lessThan(stairs.foot+(kind==='stairs'?.2:2)))
       out.assign(select(flight,smoothstep(.6,3.4,p.y.negate()),out))
       if(kind!=='stairs')continue
       const from=p.x.sub(x).mul(-inner)
@@ -168,7 +168,10 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
     const fx=select(n.x.greaterThanEqual(0),float(0),float(1))
     const fy=select(n.y.greaterThanEqual(0),float(2),float(3))
     const fz=select(n.z.greaterThanEqual(0),float(4),float(5))
-    const qF=p.add(n.mul(.185)).sub(gridMin).div(steps)
+    // The next probes above the plates of the roof already see the sky.
+    const inner=p.add(n.mul(.185)).toVar(), sheltered=p.y.lessThan(3.72).and(n.y.lessThan(.5))
+    inner.y.assign(select(sheltered,min(inner.y,2.95),inner.y))
+    const qF=inner.sub(gridMin).div(steps)
     const uvF=clamp(qF,vec3(0),gridSize.sub(1)).add(.5).div(gridSize)
     const sampleF=(face:any)=>texture3D(field,vec3(face.add(uvF.x).div(6),uvF.y,uvF.z)).level(lod0).rgb
     const radF=sampleF(fx).mul(n2.x).add(sampleF(fy).mul(n2.y)).add(sampleF(fz).mul(n2.z))
@@ -197,7 +200,7 @@ const eclipseElectricalTSL=Fn(([atStation]:[any])=>{
     const corona=transit.field.z
     const id=mod(floor(atStation.z.mul(.25)),3)
     const alive=step(1.5,id)
-    const bulb=step(3.14,atStation.y).mul(step(atStation.y,3.25))
+    const bulb=step(2.87,atStation.y).mul(step(atStation.y,2.92))
     const electrical=mix(vec3(1),vec3(.061,.118,.18),power)
     out.assign(electrical.mul(mix(vec3(1),mix(vec3(.045),vec3(1.1,2.77,3.21),alive.mul(corona)),power.mul(bulb))))
   })
@@ -319,9 +322,9 @@ class StationLightingModel extends PhysicalLightingModel {
       // A few emergency tubes retain power. Cool pools under the lights
       // contrast with the low amber light raking the platform.
       const across=localXTSL(atStation.x,atStation.z)
-      const lamp=vec3(atStation.x.sub(across).add(sign(across).mul(2.97)),3.2,floor(atStation.z.sub(4).div(12)).mul(12).add(10))
+      const lamp=vec3(atStation.x.sub(across).add(sign(across).mul(3.66)),2.9,floor(atStation.z.sub(4).div(12.5)).mul(12.5).add(10))
       const rawOffset=lamp.sub(atStation)
-      const offset=vec3(rawOffset.x,rawOffset.y,sign(rawOffset.z).mul(max(0,abs(rawOffset.z).sub(1.28))))
+      const offset=vec3(rawOffset.x,rawOffset.y,sign(rawOffset.z).mul(max(0,abs(rawOffset.z).sub(.62))))
       const lambert=max(0,dot(normalize(offset.add(.0001)),normalWorld))
       shade.addAssign(vec3(.057,.238,.385).mul(lambert).mul(diffuseColor.rgb).mul(corona).div(float(1).add(dot(offset,offset).mul(.15))))
       const lit=mix(bounce.add(key),shade,night)
@@ -459,13 +462,13 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const straight=hall?positionWorld.x:localXTSL(positionWorld.x,positionWorld.z).toVar()
       const level=positionWorld.x.sub(select(positionWorld.x.lessThan(midline),islands[1].x,islands[0].x))
       const st=vec2(finish==='floor'?level:straight,positionWorld.z).toVar()
-      const tiles=st.div(hall?vec2(.4,.4):finish==='edge'?vec2(.32,.45):vec2(.295,.59))
+      const tiles=st.div(hall?vec2(.4,.4):vec2(.3,.3))
       const square=floor(tiles)
       const g=fract(tiles).sub(.5)
       const dist=float(.5).sub(abs(g))
       const width=min(fwidth(tiles),vec2(.28))
       const t=fract(fract(dot(square,vec2(.06711,.5306))).mul(52.982))
-      const line=hall?[vec2(.006,.006),vec2(.013,.013)]:[vec2(.003,.001),vec2(.009,.005)]
+      const line=hall?[vec2(.006,.006),vec2(.013,.013)]:[vec2(.007,.007),vec2(.012,.012)]
       const grout=smoothstep(line[0].sub(width.mul(.5)),line[1].add(width.mul(.5)),dist).oneMinus()
       const bevel=smoothstep(vec2(.002),vec2(.019,.012).add(width.mul(.45)),dist).oneMinus()
         .mul(smoothstep(vec2(.024),vec2(.097),width).oneMinus())
@@ -474,15 +477,17 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const pits=texture(aggregate,st.mul(.525)).g
       const dirt=texture(aggregate,st.mul(.089)).g
       const edgeDirt=hall?float(0):smoothstep(0,.43,abs(abs(straight).sub(3))).oneMinus()
-      const grain=float(.97).add(clamp(pits.sub(.108).mul(1.12),-.13,.21))
-      const abrasion=clamp(scuffs.mul(1.05).sub(.05),.28,1)
-      diffuseColor.rgb.mulAssign(vec3(.96,.99,1).mul(float(.875).add(t.mul(.2))).mul(grain).mul(abrasion))
+      // All tiles are glazed and look wet, with little grime.
+      const grain=float(.97).add(clamp(pits.sub(.108).mul(1.12),-.13,.21).mul(.4))
+      const abrasion=mix(float(1),clamp(scuffs.mul(1.05).sub(.05),.28,1),.4)
+      diffuseColor.rgb.mulAssign(vec3(.96,.99,1).mul(float(hall?.93:.945).add(t.mul(hall?.09:.06))).mul(grain).mul(abrasion))
       diffuseColor.rgb.mulAssign(mix(.965,1.125,smoothstep(.06,.29,dirt)))
       diffuseColor.rgb.mulAssign(float(1).sub(edgeDirt.mul(.22)))
       diffuseColor.rgb.mulAssign(float(1).sub(groove.mul(.71)))
       roughVar.assign(clamp(
-        roughVar.sub(.105).add(t.mul(.072)).add(groove.mul(.35)).add(abs(pits.sub(.09)).mul(.34)).add(scuffs.oneMinus().mul(.36)),
-        .32,.94
+        float(hall?.23:.2).add(t.mul(.072)).add(groove.mul(.5)).add(abs(pits.sub(.09)).mul(.16))
+          .add(scuffs.oneMinus().mul(.2)),
+        .18,.94
       ))
       this.pavingSlope=vec3(sign(g.x).mul(bevel.x),0,sign(g.y).mul(bevel.y)).toVar()
     }else if(aged){

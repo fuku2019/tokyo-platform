@@ -1,8 +1,9 @@
 import { Group } from 'three'
+import { deckTiles } from './deck'
 import { islands, stairs, subway } from './layout'
-import { box, label, once, paint, rod } from './parts'
+import { box, label, paint, rod } from './parts'
 import { lines, rect, sheet } from './stationArt'
-import { concrete, paving } from './surface'
+import { paving } from './surface'
 
 const {length, height, reach} = subway
 const floor = stairs.floor
@@ -29,7 +30,7 @@ export function buildUnderpass(root: Group) {
   const g = new Group()
   g.name = 'subway'
   root.add(g)
-  const ground = once('deck/floor', () => concrete('concrete_floor', 0xbcd8ff, .68, .6, 'floor'))
+  const ground = deckTiles('floor')
   const white = paint(0xd9d8cf, .74, .04)
   const steel = paint(0x999997, .3, .78)
   const dark = paint(0x3d4142, .7, .3)
@@ -54,16 +55,16 @@ export function buildUnderpass(root: Group) {
     const branch = width - Math.abs(end - x)
     plate(x - outward * branch / 2, middle - .4, branch, .29)
     plate(x, (middle + north) / 2 - .06, .29, north - middle + .22)
-    plate(x, north - .16, 1.7, .29)
+    plate(x, north - .16, 2 * stairs.half - .2, .29)
     for (const z of [south + .1, north - .1]) box(g, dark, centre, floor + .003, z, width, .005, .09)
 
-    for (const s of [-1, 1]) box(g, steel, x + s * 1.01, floor + height / 2, north - .012, .13, height, .07)
+    for (const s of [-1, 1]) box(g, steel, x + s * (stairs.half + .06), floor + height / 2, north - .012, .13, height, .07)
     // The back of the sign above the last step, and the slab over the flight,
     // which slopes down to the ceiling.
-    box(g, dark, x, ceiling - .21, north - .02, 1.86, .37, .06)
-    box(g, white, x, ceiling + .09, north + .1, 2.1, .18, .4)
+    box(g, dark, x, ceiling - .21, north - .02, 2 * stairs.half - .06, .37, .06)
+    box(g, white, x, ceiling + .09, north + .1, 2 * stairs.half + .2, .18, .4)
     const rise = -1.72 - ceiling, run = head - stairs.opening + .1 - north
-    box(g, white, x, (ceiling - 1.72) / 2 + .055, north + run / 2, 1.94, .1, Math.hypot(rise, run) + .12,
+    box(g, white, x, (ceiling - 1.72) / 2 + .055, north + run / 2, 2 * stairs.half + .04, .1, Math.hypot(rise, run) + .12,
       -Math.atan2(rise, run))
   }
 }

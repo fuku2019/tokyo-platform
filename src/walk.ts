@@ -283,6 +283,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     if(!airborne || !dt)return
     lift+=(rising-.5*gravity*dt)*dt
     rising-=gravity*dt
+    if(rising>0 && lift>footing.headroom(pos))rising=0
     if(lift<=0)touchDown(Math.max(1,-rising),t)
   }
   function update(dt:number,t:number){

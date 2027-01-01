@@ -1,7 +1,7 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, Vector2, Vector3, ShapeUtils, TubeGeometry, CatmullRomCurve3,
   type Group, type Material } from 'three'
 import { furniture, islands, type Island } from './layout'
-import { box, block, rod, once, paint, slab, label, random } from './parts'
+import { box, block, rod, once, paint, panel, slab, label, random } from './parts'
 import { sheet, group, rect, txt, mincho, ink } from './stationArt'
 import { installSigns } from './stationSigns'
 import { installVending } from './stationDrinks'
@@ -12,9 +12,11 @@ const metal = paint(0x989c9a,.34,.72)
 const steel = paint(0x575b59,.55,.53)
 const enamel = paint(0xb8b6a9,.52,.31)
 const rubber = paint(0x282928,.6,.12)
-const ochre = paint(0xc47732,.34,.055)
-const amber = paint(0xd38f43,.35,.05)
-const straw = paint(0xcead79,.4,.055)
+const moulded = paint(0xb9b2a4,.32,.08)
+const legs = paint(0x44494b,.5,.4)
+const navy = paint(0x1d2f52,.35,.3)
+const stripe = paint(0x3fa9d8,.35,.2,.2)
+const board = paint(0xe6e8e4,.45,.1)
 
 function display(parent: Group,z: number, papers: Material[], index: number) {
   block(0,z,.55,1.997,2.2)
@@ -98,19 +100,15 @@ export function shell() {
   return geo
 }
 
-export function seating(parent: Group, z: number, count: number, seat: BufferGeometry, tint: Material) {
+export function seating(parent: Group, z: number, count: number, seat: BufferGeometry) {
   const length=count*.53
   block(0,z,1.28,length+.11,1)
   const g=group(parent,0,0,z,Math.PI/2)
   g.userData.rigid=true
-  for(const x of [length*.382,-length*.382]) {
-    slab(g,steel,x,.052,0,.104,.098,.955,.024)
-    for(const side of [-1,1]) {
-      box(g,rubber,x,.016,side*.425,.126,.031,.169)
-      rod(g,metal,x,.086,side*.421,x,.112,side*.421,.015,6)
-      box(g,steel,x,.211,side*.232,.069,.322,.126,-.225*side)
-    }
-    box(g,steel,x,.302,0,.067,.072,.988)
+  // Each row stands on two dark legs that widen towards the floor.
+  for(const x of [length*.382,-length*.382]) for(const side of [-1,1]) {
+    const outline=[[.15,0],[.41,0],[.33,.09],[.32,.23],[.37,.31],[.19,.31],[.24,.23],[.23,.09]]
+    panel(g,legs,outline.map(([a,b])=>[side*a,b]),x,.085,'x')
   }
   for(const side of [-1,1]) {
     const row=group(g,0,0,side*.041,side<0?Math.PI:0)
@@ -118,7 +116,7 @@ export function seating(parent: Group, z: number, count: number, seat: BufferGeo
     box(row,metal,0,.342,.373,length+.038,.019,.025)
     for(let i=0;i<count;i++) {
       const x=(i-(count-1)*.5)*.53
-      const mesh=new Mesh(seat,i===0||i===count-1?tint:((i+side)%2 ? ochre:amber))
+      const mesh=new Mesh(seat,moulded)
       mesh.position.set(x,0,0)
       row.add(mesh)
       box(row,steel,x,.386,.245,.285,.044,.199)
@@ -126,15 +124,28 @@ export function seating(parent: Group, z: number, count: number, seat: BufferGeo
         rod(row,metal,x+.135*sx,.68,.056,x+.135*sx,.68,.108,.009)
       }
     }
+    // Bent tubes between the seats
     for(let i=0;i<=count;i++) {
-      if(i!==0 && i!==count && i%2===1) continue
       const x=(i-count*.5)*.53
       box(row,steel,x,.403,.271,.039,.124,.138)
-      rod(row,metal,x,.401,.24,x,.608,.129,.019)
-      rod(row,metal,x,.421,.309,x,.614,.405,.019)
-      slab(row,rubber,x,.618,.266,.05,.045,.355,.02)
+      rod(row,legs,x,.46,.13,x,.618,.22,.012,6)
+      rod(row,legs,x,.618,.22,x,.618,.4,.012,6)
+      rod(row,legs,x,.618,.4,x,.44,.48,.012,6)
     }
   }
+}
+
+// A post with a notice at the north end of one bench, and a thin panel that
+// runs back from it between the two rows
+function benchPost(parent: Group, z: number) {
+  const g=group(parent,0,0,z)
+  g.userData.rigid=true
+  const end=1.45
+  block(0,z+end,.14,.14,2.2)
+  slab(g,navy,0,.675,end,.12,1.35,.12,.035)
+  for(const side of [-1,1]) box(g,stripe,0,.7,end+side*.062,.026,1.22,.004)
+  box(g,board,0,1.775,end,.125,.85,.05)
+  box(g,board,0,1.08,0,.024,.5,2*end-.05)
 }
 
 // Someone has left the evening paper on the bench nearest to the start.
@@ -199,10 +210,11 @@ export async function buildStation(root: Group,island: Island) {
   const seat=once('seat',shell)
   // Everything stands between the two rows of columns, clear of whatever leads
   // up or down.
-  for (const z of benches) seating(g,z,5,seat,z<0===second ? amber:straw)
+  for (const z of benches) seating(g,z,5,seat)
+  if(!second) benchPost(g,benches[benches.length-1])
   if(!second) {
     newspaper(g)
-    umbrella(g,2.114,-16.083,-.3)
+    umbrella(g,2.2,-18.24,Math.PI/2)
     umbrella(g,-.171,paperZ+1.487,-Math.PI/2)
   }
   displays.forEach((z,i)=>display(g,z,prints,(i*3+(second?1:2))%4))

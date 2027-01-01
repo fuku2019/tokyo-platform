@@ -25,18 +25,19 @@ type Style = {
   body: string
   // Heights and widths of the coloured bands
   bands: [number, number][]
-  // Glazed leaves have a slim frame and a kick plate of this height.
+  // Glazed leaves have a frame with a top rail and a kick plate of these heights.
   frame: ReturnType<typeof paint>
+  rail: number
   kick: number
 }
 // Each line has its own ordinary leaves, glazed almost to the edge. The loop line
 // uses closed ones with a small window next to the wide openings, the other
 // line a half-glazed one. Broad band on track 2, a pair of thin ones on track 3.
 const styles: Record<Track['number'], Style> = {
-  1: {body: '#c3c7c7', bands: [[1.117, .078]], frame: paint(0x1b93c9, .42, .04), kick: .1},
-  2: {body: '#c9cccb', bands: [[1.093, .126]], frame: alloy, kick: .27},
-  3: {body: '#dcdfdd', bands: [[1.134, .03], [1.071, .03]], frame: alloy, kick: .27},
-  4: {body: '#d9dcda', bands: [[1.117, .078]], frame: paint(0x2ba2da, .42, .04), kick: .1},
+  1: {body: '#c3c7c7', bands: [[1.155, .1]], frame: paint(0x1b93c9, .42, .04), rail: .11, kick: .13},
+  2: {body: '#c9cccb', bands: [[1.165, .11]], frame: alloy, rail: .074, kick: .27},
+  3: {body: '#dcdfdd', bands: [[1.22, .022], [1.16, .022]], frame: alloy, rail: .074, kick: .27},
+  4: {body: '#d9dcda', bands: [[1.155, .1]], frame: paint(0x2ba2da, .42, .04), rail: .11, kick: .13},
 }
 type Graphics = ReturnType<typeof doorArt> & ReturnType<typeof casingArt> & Style & {
   shell: ReturnType<typeof paint>
@@ -67,14 +68,15 @@ function profile(outline: [number, number][], width: number) {
   return geometry
 }
 
-// The cover slopes on both sides so that nothing can be left on it.
+// The top is nearly flat, with rounded edges and a slight fall to the track.
 const cover = (width: number) => once('doors/cover/' + width, () => profile(
-  [[front, 1.158], [front, 1.226], [.122, 1.3], [-.122, 1.3], [-front, 1.226], [-front, 1.158]], width))
+  [[front, 1.235], [front, 1.258], [front - .01, 1.28], [front - .035, 1.29], [.035 - front, 1.272],
+    [.01 - front, 1.263], [-front, 1.245], [-front, 1.235]], width))
 
 // Joint between two units, standing a millimetre proud all the way around
 const rib = () => once('doors/rib', () => profile(
-  [[front + .001, .054], [front + .001, 1.2265], [.1226, 1.3012], [-.1226, 1.3012],
-    [-front - .001, 1.2265], [-front - .001, .054]], .005))
+  [[front + .001, .054], [front + .001, 1.2585], [front - .0095, 1.281], [front - .035, 1.2912],
+    [.035 - front, 1.2732], [.0095 - front, 1.264], [-front - .001, 1.2455], [-front - .001, .054]], .005))
 
 // Steel sheet with one rounded window, which stays small on a long leaf.
 const windowed = (width: number, at: number) => once(`doors/window/${width.toFixed(3)}/${at}`, () => {
@@ -116,9 +118,9 @@ function closedLeaf(g: Group, x: number, w: number, dir: number, art: Graphics) 
   face(g, art.glass, x + at, .655, track, pane(w) + .03, .61)
 }
 function glazed(g: Group, x: number, w: number, art: Graphics) {
-  const {frame, kick} = art
-  const low = .15 + kick, high = 1.126
-  box(g, frame, x, 1.163, track, w + .004, .074, .046)
+  const {frame, rail, kick} = art
+  const low = .15 + kick, high = 1.2 - rail
+  box(g, frame, x, 1.2 - rail / 2, track, w + .004, rail, .046)
   box(g, frame, x, .15 + kick / 2, track, w + .004, kick, .046)
   for (const s of [-1, 1]) {
     box(g, frame, x + s * (w / 2 - .021), (low + high) / 2, track, .046, high - low, .046)
@@ -151,15 +153,22 @@ function leaf(g: Group, dir: number, {half, plain}: Door, meet: number, loop: bo
 // One closed unit of the casing, printed on the side of the platform.
 function unit(g: Group, x: number, width: number, art: Graphics, print: ReturnType<typeof paint>) {
   box(g, plinth, x, .027, 0, width, .054, depth - .05)
-  box(g, art.shell, x, .606, 0, width, 1.104, depth - .008)
+  box(g, art.shell, x, .6445, 0, width, 1.181, depth - .008)
   g.add(new Mesh(cover(width), white).translateX(x))
-  face(g, print, x, .606, front - .002, width, 1.1)
+  face(g, print, x, .6445, front - .002, width, 1.18)
   for (const [y, h] of art.bands) box(g, art.stripe, x, y, front - .002, width, h, .005)
 }
 
-function lock(g: Group, x: number, y: number) {
-  rod(g, chrome, x, y, front - .004, x, y, front + .006, .017, 10)
-  box(g, black, x, y, front + .0065, .004, .015, .002)
+function lock(g: Group, x: number, y: number, z = front) {
+  rod(g, chrome, x, y, z - .004, x, y, z + .006, .017, 10)
+  box(g, black, x, y, z + .0065, .004, .015, .002)
+}
+
+// Small locked hatch for maintenance, set off by the gap around it
+function flap(g: Group, x: number, art: Graphics) {
+  box(g, joint, x, .85, front - .002, .25, .25, .004)
+  box(g, art.shell, x, .85, front + .001, .238, .238, .006)
+  lock(g, x + .07, .85, front + .004)
 }
 
 function besideDoor(g: Group, dir: number, {car, door, half}: Door, art: Graphics) {
@@ -168,15 +177,16 @@ function besideDoor(g: Group, dir: number, {car, door, half}: Door, art: Graphic
   // Brush seal around the slot that swallows the leaf, raised from the casing
   box(g, black, edge + dir * .0005, .675, track, .009, 1.07, .078)
   box(g, light, edge + dir * .0005, .84, .096, .012, .034, .016)
-  lock(g, x + dir * .29, .915)
+  lock(g, x + dir * .29, art.bands[0][0])
   lock(g, x - dir * .3, .118)
   if (dir < 0) {
-    face(g, art.boards, edge - .166, .868, front + .001, .238, .306, (car - 1) * 4 + door - 1, 4, 11)
+    face(g, art.boards, edge - .166, .9, front + .001, .238, .306, (car - 1) * 4 + door - 1, 4, 11)
     // Status lamp for the train crew
-    ball(g, white, edge - .21, 1.3, .03, .062, .017, .034)
-    box(g, light, edge - .21, 1.309, .057, .044, .007, .012)
+    ball(g, white, edge - .21, 1.285, .03, .062, .017, .034)
+    box(g, light, edge - .21, 1.294, .057, .044, .007, .012)
   } else {
-    face(g, art.notice, edge + .36, 1.3015, .01, .31, .081).rotation.x = -Math.PI / 2
+    face(g, art.notice, edge + .36, 1.2856, .01, .31, .081).rotation.x = -Math.PI / 2 - .062
+    flap(g, x, art)
   }
   // Release for passengers on the track side
   box(g, red, edge + dir * .3, .86, -front, .13, .1, .008)
@@ -188,12 +198,12 @@ function middle(g: Group, x: number, width: number, n: number, art: Graphics, ma
   // Next to a wide opening only a strip is left of it.
   if (width < .2) return
   for (const s of [-1, 1]) g.add(new Mesh(rib(), joint).translateX(x + s * width / 2))
-  lock(g, x - width * .43, .73)
   if (art.route && map) face(g, art.route, x + .06, .83, front + .001, .57, .4)
+  else if (width > .5) flap(g, x - width * .2, art)
 }
 
-// Where the trains of the other line are longer, upright bars close the edge.
-// A narrow blue line runs along the rail.
+// Where the trains of the other line are longer, a fence of flat slats closes
+// the edge. A narrow blue line runs along its top rail.
 function fence(scene: Group, side: Side, [from, to]: [number, number], art: Graphics) {
   const x = side * 3.9, count = Math.round((to - from) / 2), step = (to - from) / count
   for (let i = 0; i < count; i++) {
@@ -202,15 +212,15 @@ function fence(scene: Group, side: Side, [from, to]: [number, number], art: Grap
     g.position.set(x, 0, from + (i + .5) * step)
     g.rotation.y = -side * Math.PI / 2
     scene.add(g)
-    for (const [y, r] of [[1.17, .022], [.13, .018]]) rod(g, chrome, -step / 2, y, 0, step / 2, y, 0, r, 8)
-    box(g, art.stripe, 0, 1.08, .012, step - .09, .03, .006)
-    box(g, chrome, 0, 1.08, 0, step - .08, .05, .02)
+    box(g, white, 0, 1.255, 0, step - .08, .05, .04)
+    box(g, art.stripe, 0, 1.255, .022, step - .09, .026, .006)
+    box(g, white, 0, .14, 0, step - .08, .04, .03)
     for (const s of [-1, 1]) {
-      box(g, chrome, s * (step / 2 - .03), .62, 0, .05, 1.2, .05)
+      box(g, white, s * (step / 2 - .03), .65, 0, .05, 1.26, .05)
       box(g, plinth, s * (step / 2 - .05), .012, 0, .14, .024, .2)
     }
-    const n = Math.round((step - .1) / .118)
-    for (let k = 1; k < n; k++) rod(g, chrome, (k / n - .5) * (step - .1), .13, 0, (k / n - .5) * (step - .1), 1.06, 0, .0085, 5)
+    const n = Math.floor((step - .06) / .105)
+    for (let k = 0; k < n; k++) box(g, white, (k - (n - 1) / 2) * .105, .695, 0, .055, 1.08, .012)
   }
 }
 
@@ -244,14 +254,14 @@ export function buildGates(scene: Group, island: Island) {
         leaf(g, dir, door, meet, loop, art)
         besideDoor(g, dir, door, art)
       }
-      // Slotted plates let rain drain from the threshold.
-      face(g, art.sill, 0, .0045, 0, 2 * half - .02, .31).rotation.x = -Math.PI / 2
+      // Grooved white mats from the tactile paving to the edge
+      face(g, art.sill, 0, .0045, .195, 2 * half - .02, .69).rotation.x = -Math.PI / 2
       const next = doors[i + 1], before = doors[i - 1]
       const reach = (to: number) => Math.abs(to - door.z) - half - beside
       const fill = (dir: number, width: number) => {
         // No single casing is wider than the longest one in the middle of a car.
         const parts = Math.ceil(width / 2.6)
-        for (let k = 0; k < parts; k++) middle(g, dir * (half + beside + (k + .5) * width / parts), width / parts, i, art, next !== undefined && i % 2 === 0 && parts === 1)
+        for (let k = 0; k < parts; k++) middle(g, dir * (half + beside + (k + .5) * width / parts), width / parts, i, art, next !== undefined && i % 16 === 6 && parts === 1)
       }
       const gap = next ? reach(next.z) - next.half - beside : 0
       if (next) fill(1, gap)

@@ -22,6 +22,8 @@ function trackBed() {
   const bed = new MeshStandardMaterial({
     map, normalMap: surface('ballast-normal'), normalScale: new Vector2(1.23, 1.23),
     roughness: .92, aoMap: map, aoMapIntensity: .82,
+    // Brake dust has browned the stone.
+    color: 0xdcc3b0,
   })
   bed.userData.tile = 3
   return bed
@@ -88,7 +90,7 @@ function sleepers(group: Group, x: number, seed: number, [south, north]: number[
 // keeps the number of scene nodes bounded even at close-up density.
 function ballast(group: Group, x: number, seed: number, [south, north]: number[]) {
   const dice = random(52642 + seed)
-  const palette = [0x6c6256, 0x494242, 0x88817a]
+  const palette = [0x715a4a, 0x4e3e35, 0x8a7464]
   const rock = new OctahedronGeometry()
   const index = rock.attributes.position
   for (const tone of palette) {
@@ -132,7 +134,7 @@ function equipment(group: Group, side: number, [south, north]: number[]) {
     const z = i * 2.5
     box(group, steel, x, -1.092, z, .354, .016, .038)
     box(group, oil, x, -1.179, z + .05, .391, .009, .018)
-    if (i % 3 === 0) {
+    if (i % 18 === 0) {
       const ex = 7.166 * side
       box(group, aged, ex, -1.267, z, .314, .216, .516)
       box(group, cab, ex, -1.11, z, .274, .164, .429)
@@ -143,7 +145,7 @@ function equipment(group: Group, side: number, [south, north]: number[]) {
       }
     }
   }
-  for (let z = Math.ceil(south / 15) * 15 + 2; z < north; z += 15) {
+  for (let z = Math.ceil(south / 45) * 45 + 17; z < north; z += 45) {
     const cx = trackX * side
     box(group, oil, cx, -1.242, z, .51, .082, .451)
     box(group, yellow, cx, -1.189, z, .483, .049, .414)

@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import type { Island } from './layout'
 import { paperZ } from './station'
 import { nameBoards } from './stationSigns'
-import { box, paint, random, rod } from './parts'
+import { box, once, paint, random, rod } from './parts'
 import { group } from './stationArt'
 import { black, rust, iron, wire, torn, derelictVendor, derelictBin, type Rand } from './relics'
 
@@ -117,6 +117,15 @@ function suspended(sign:T.Group,rand:Rand,heroZ:number){
   }
 }
 
+// No light behind the dial any more, and the plate has yellowed.
+const deadDial=(face:T.MeshStandardMaterial)=>once('clock/dead/'+face.uuid,()=>{
+  const dead=face.clone()
+  dead.emissiveMap=null
+  dead.emissiveIntensity=0
+  dead.color.set(0x8d8a6c)
+  return dead
+})
+
 function stoppedClock(g:T.Group,rand:Rand){
   const mount=g.children.find(o=>o.position.y>.36)
   if(!(mount instanceof T.Mesh))return
@@ -125,6 +134,7 @@ function stoppedClock(g:T.Group,rand:Rand){
     if(m===clock || m===mount)continue
     clock.add(m)
     if(m instanceof T.Group) {
+      for(const face of m.children)if(face instanceof T.Mesh && face.material.emissiveMap)face.material=deadDial(face.material)
       for(const hand of m.children) {
         if(hand.position.z!==.008)continue
         // A loose hand resting against the bottom of the dial.

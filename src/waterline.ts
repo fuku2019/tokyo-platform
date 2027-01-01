@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { abs as tslAbs, float, renderGroup, select, texture, uniform, vec2 } from 'three/tsl'
 import { yieldPage } from './startup'
-import { beyondTSL, deckEdge, hole, islandAt, islands, localX, localXTSL, midline, pull, start } from './layout'
+import { beyondTSL, deckEdge, hole, islandAt, islands, localX, localXTSL, midline, pull, stairs, start } from './layout'
 
 // The platform datum is the top of the paving. Surface runoff is separated
 // from the flooded right of way by the concrete curb.
@@ -65,7 +65,7 @@ export function waterMargin(x:number,z:number){
     .046*sin(z*13.7+sin(x*17.9)*2.6)+.033*cos(x*29.4+z*24.6)
   const across=abs(localX(x)),island=islandAt(x),[south,north]=island.range
   let margin=min(shore,3.98-across,north-.43-z,z-south-.43)
-  for(const [from,to] of pits[islands.indexOf(island)])margin=min(margin,max(across-1.19,z-to-.16,from-.21-z))
+  for(const [from,to] of pits[islands.indexOf(island)])margin=min(margin,max(across-stairs.half-.23,z-to-.16,from-.21-z))
   return margin
 }
 

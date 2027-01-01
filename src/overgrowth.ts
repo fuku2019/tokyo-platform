@@ -4,8 +4,8 @@ import { foliageMaterial } from './leafAtlas'
 import { detritus } from './rubble'
 import { trackLevel, waterMargin } from './waterline'
 import { yieldPage } from './startup'
-import { columnX, sidesOf } from './canopy'
-import { furniture, islands, isTaken, limits, roofed, stairs, start, trackX, wreckFront, type Island } from './layout'
+import { sidesOf } from './canopy'
+import { columnX, furniture, islands, isTaken, limits, roofed, roofHeight, stairs, start, trackX, twin, wreckFront, type Island } from './layout'
 import { cooling, hood, rise, roofline } from './carbody'
 import { nameBoards } from './stationSigns'
 
@@ -122,11 +122,11 @@ export async function reclaim(root:T.Group,island:Island){
     for(let j=0;j<perMetre(.43);j++){
       const z=anywhere(3)
       if(!roofed(island,z))continue
-      curtain(side*range(4.045,4.1),3.95,z,.79,range(.6,2.96),Math.floor(range(3,9)))
+      curtain(side*range(4.1,4.16),3.38,z,.79,range(.6,2.96),Math.floor(range(3,9)))
     }
     for(let j=0;j<perMetre(.31);j++){
       const z=anywhere(3)
-      if(roofed(island,z)&&!isTaken(island,z,1.3))curtain(side*1.15,3.35,z,.54,range(.48,1.18),4)
+      if(roofed(island,z)&&!isTaken(island,z,1.3))curtain(side*.96,roofHeight(island,.96,z)-.1,z,.54,range(.48,1.18),4)
     }
     await yieldPage()
     for(let i=0;i<perMetre(15);i++){
@@ -198,7 +198,7 @@ export async function reclaim(root:T.Group,island:Island){
       for(let k=0;k<50;k++){
         const t=k/50,theta=phase+t*5.2+.3*sin(10*t+j)
         const r=.242+.074*sin(t*17+j)**2
-        const next=new V(cx+r*cos(theta),t*3.55,z+r*sin(theta))
+        const next=new V(cx+r*cos(theta),t*2.95,z+r*sin(theta))
         rod(root,stem,at.x,at.y,at.z,next.x,next.y,next.z,.012*(1.7-t),5)
         if(rng()<.87)leaf(next,range(.07,.186),theta+range(-1.25,1.25),j*.2+.35*rng())
         at=next
@@ -219,12 +219,13 @@ export async function reclaim(root:T.Group,island:Island){
   // Vending machines and the sagging name board.
   for(const [z,side] of furniture[islands.indexOf(island)].machines)curtain(.48*side,1.86,z+.1,.69,1.8,7)
   const hero=nameBoards[island.seed?1:0][island.seed?2:1]
-  curtain(.05,3.09,hero+.83,.26,1.1,6)
-  for(const {head,dir} of island.pits){
-    for(const d of [stairs.opening+.08,.18,-.04]){
-      for(let j=0;j<19;j++)strand(range(-1.05,1.05),1.06,head+dir*d,range(.9,2.64))
-    }
-    for(let i=0;i<70;i++)spray(range(-.9,.9),trackLevel-.08,head+dir*range(1,stairs.opening-.32),range(.21,.77))
+  curtain(.05,3.18,hero+.83,.26,1.1,6)
+  for(const {head,dir,kind} of island.pits){
+    for(let j=0;j<27;j++)strand(range(-1.36,1.36),1.06,head+dir*(stairs.opening+.08),range(.9,2.64))
+    // At the head only the ends of the walls and balustrades are left to climb.
+    const ends=[-1.35,1.35,...twin.lanes.slice(kind==='stairs'?1:0).flatMap(x=>[x-.48,x+.48])]
+    for(const x of ends)for(let j=0;j<5;j++)strand(x+range(-.04,.04),Math.abs(x)>1.3?1.05:.95,head+dir*range(.02,.5),range(.3,1.1))
+    for(let i=0;i<100;i++)spray(range(-1.2,1.2),trackLevel-.08,head+dir*range(1,stairs.opening-.32),range(.21,.77))
   }
   await yieldPage()
   finish()

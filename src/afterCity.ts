@@ -1,6 +1,6 @@
 import {
   BufferGeometry, ExtrudeGeometry, Float32BufferAttribute,
-  Group, Mesh, MeshStandardMaterial, Shape, Vector3,
+  Group, Mesh, MeshStandardMaterial, Shape, Vector3, type Material,
 } from 'three'
 import { lots } from './cityPlan'
 import { barriers, level, lines } from './cityRails'
@@ -154,6 +154,47 @@ function reclaim(g: Group, grove: Grove, rand: Rng) {
   }
 }
 
+// The printed fronts: panes fall in, the posters peel and creepers come down
+// from the roof.
+const grimy = new Map<Material, MeshStandardMaterial>()
+function shroud(g: Group, grove: Grove, rand: Rng) {
+  const {w, top, from} = g.userData.reclaim as {w: number, top: number, from: number}
+  for (const m of [...g.children]) {
+    if (!(m instanceof Mesh) || !(m.material instanceof MeshStandardMaterial) || !m.material.map) continue
+    if (m.name === 'poster') {
+      if (rand() < .6) m.visible = false
+      continue
+    }
+    if (!grimy.has(m.material)) {
+      const dull = m.material.clone()
+      dull.color.set(0x8e8b74)
+      dull.roughness = .8
+      dull.metalness = .1
+      grimy.set(m.material, dull)
+    }
+    m.material = grimy.get(m.material)!
+  }
+  const height = top - from
+  for (let i = Math.min(70, Math.round(w * height / 40)); i > 0; i--) {
+    const size = 1.1 + rand() * 1.4
+    box(g, voidWall, (rand() - .5) * (w - 2.6), from + .9 + rand() * (height - 1.8), -.02, size, 1.3, .06)
+  }
+  const out = new Vector3(0, 0, 1).applyQuaternion(g.quaternion)
+  for (let i = Math.min(14, Math.round(w / 4)); i > 0; i--) {
+    const p = new Vector3((rand() - .5) * (w - 1), top, .15).applyQuaternion(g.quaternion).add(g.position)
+    grove.cluster(p, .9 + rand() * 1.4, false, 6)
+    const tendril = [p.clone()]
+    const count = Math.round((2 + rand() * Math.min(10, height)) / 1.4)
+    for (let j = 0; j < count && p.y > g.position.y + .5; j++) {
+      p.y -= .7
+      p.addScaledVector(out, .03)
+      tendril.push(p.clone())
+      grove.cluster(p, 1.3 - j / count, false, 4, 1.7)
+    }
+    if (tendril.length > 1) grove.vine(tendril)
+  }
+}
+
 // Whether a building leaves no room for a trunk here.
 function builtUp(x: number, z: number, margin = .9) {
   return lots.some(([, cx, cz, turn, w, d, base]) => {
@@ -263,12 +304,13 @@ export function afterCity(root: Group) {
   }
   for (const item of root.children) {
     if (item instanceof Group && item.position.y === -7.5 && Math.abs(item.position.x) > 17) {
-      reclaim(item, grove, rand)
+      if (item.userData.reclaim) shroud(item, grove, rand)
+      else reclaim(item, grove, rand)
     }
     if (!(item instanceof Group)) continue
     if (item.name === 'main lines') mainLines(item, grove, rand)
     // Most of the advertisements have peeled off their steel sheets.
-    if (item.name === 'hoardings') for (const m of item.children) {
+    if (item.name === 'hoardings') for (const board of item.children) for (const m of board.children) {
       if (m instanceof Mesh && m.geometry.type === 'PlaneGeometry' && rand() < .6) m.visible = false
     }
   }

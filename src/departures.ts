@@ -5,9 +5,12 @@ import { group, rect, sheet, txt, type Route } from './stationArt'
 // The boards with the next trains and the clocks beside them, after photographs
 // of the station. A grey plate names the track. Below it, lamps show the trains
 // on a matrix of 192 by 32 dots behind dark glass.
-export const board = {w: 1.27, h: .43}
+// Sizes over the platforms of the line overhead, and the larger ones below.
+export const board = {w: 1.27, h: .43, plate: .171}
+export const wideBoard = {w: 1.5, h: .535, plate: .222}
 export const dial = {w: .44, h: .36}
-const plate = .171, rim = .007
+export const wideDial = {w: .54, h: .47}
+const rim = .007
 
 const shell = paint(0xa9aeab, .41, .65)
 const bezel = paint(0x4b4a48, .55, .3)
@@ -159,8 +162,7 @@ export function printDepartures(route: Route, screen: Screen, right: boolean) {
   return [right, !right].map((side): Print => ({head: heading(route, side), lamps: show}))
 }
 
-export function departureBoard(g: Group, [front, rear]: Print[]) {
-  const {w, h} = board
+export function departureBoard(g: Group, [front, rear]: Print[], {w, h, plate} = board) {
   slab(g, shell, 0, 0, 0, w, h, .2, .006)
   for (const [dir, {head, lamps}] of [[1, front], [-1, rear]] as const) {
     const turn = dir > 0 ? 0 : Math.PI, high = h - 2 * rim - plate
@@ -197,8 +199,8 @@ const dialFace = (color: string, glow: number) => once('clock/' + color, () => l
   }
 }, glow))
 
-export function clock(g: Group, lit: boolean, top: number) {
-  const {w, h} = dial
+export function clock(g: Group, lit: boolean, top: number, {w, h} = dial) {
+  const size = h / dial.h
   const face = lit ? dialFace('#b2e60c', .62) : dialFace('#e9ebe4', .2)
   face.setValues(signFaceDepth)
   rod(g, bezel, 0, h / 2, 0, 0, top, 0, .02)
@@ -207,8 +209,8 @@ export function clock(g: Group, lit: boolean, top: number) {
     const front = group(g, 0, 0, dir * .099, dir > 0 ? 0 : Math.PI)
     sheet(front, face, 0, 0, 0, w - .01, h - .01)
     for (const [turn, length, wide] of [[17.4 / 12, .108, .013], [24 / 60, .16, .01]]) {
-      const a = turn * 2 * Math.PI, from = length / 2 - .022
-      box(front, hand, from * Math.sin(a), from * Math.cos(a), .008, wide, length, .004, 0, 0, -a)
+      const a = turn * 2 * Math.PI, from = (length / 2 - .022) * size
+      box(front, hand, from * Math.sin(a), from * Math.cos(a), .008, wide * size, length * size, .004, 0, 0, -a)
     }
     rod(front, hand, 0, 0, .004, 0, 0, .014, .009)
   }

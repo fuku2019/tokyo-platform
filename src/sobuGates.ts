@@ -1,7 +1,7 @@
 import { Group, type Material } from 'three'
 import { sobu, type Side } from './layout'
 import { ball, box, label, once, paint, panel, rod } from './parts'
-import { towards, type Upper } from './sobuArt'
+import { priority, towards, type Upper } from './sobuArt'
 import { ink, rect, sheet, txt, white as paper, type Page } from './stationArt'
 
 // The light doors fitted on platforms 5 and 6 in 2025. Leaves of open tubes and
@@ -211,14 +211,31 @@ const tape = (number: Upper) => once('sobu/tape/' + number, () => label(1536, 56
 }))
 const bare = paint(0xe6bb1a, .56, .02)
 
+// The label field at the head of a queue
+const field = () => once('sobu/queue field', () => label(96, 256, c => {
+  rect(c, '#f0c419', 0, 0, 96, 256)
+  rect(c, '#2f7d4f', 0, 0, 96, 92)
+  txt(c, '2列', 48, 48, 44, paper, 800)
+  for (const [i, char] of [...'整列乗車'].entries()) txt(c, char, 48, 118 + i * 38, 36, ink, 800)
+}))
+
 // Lines for the queues, one metre apart in front of every door.
 export function layTape(g: Group) {
   const from = edge + curb + .04, long = 2.05
-  for (const s of [-1, 1]) for (const {x} of doorways) {
+  // The place for wheelchairs in front of the doors that have room for them
+  for (const s of [-1, 1]) for (const at of doorways.filter(spacious)) {
+    sheet(g, priority(), at.x, deck + .0065, s * (from + .65), 1.5, 1.25, s > 0 ? Math.PI : 0, -Math.PI / 2)
+  }
+  for (const s of [-1, 1]) for (const door of doorways) {
+    const {x} = door
     const strip = (mat: Material, dx: number) =>
-      sheet(g, mat, x + dx, deck + .004, s * (from + long / 2), long, .072, -s * Math.PI / 2, -Math.PI / 2)
+      sheet(g, mat, x + dx, deck + .004, s * (from + long / 2), long, .085, -s * Math.PI / 2, -Math.PI / 2)
     strip(tape(s < 0 ? 5 : 6), -.97)
-    box(g, bare, x, deck + .002, s * (from + long / 2), .05, .004, long)
+    box(g, bare, x, deck + .002, s * (from + long / 2), .065, .004, long)
+    // The middle one would lie on the place for wheelchairs.
+    for (const dx of spacious(door) ? [-.97, .97] : [-.97, 0, .97]) {
+      sheet(g, field(), x + dx, deck + .0085, s * (from + .27), .18, .48, s > 0 ? Math.PI : 0, -Math.PI / 2)
+    }
     strip(tape(s < 0 ? 5 : 6), .97)
     box(g, bare, x + .97 - .19, deck + .002, s * (from + .025), .3, .004, .05)
   }

@@ -38,8 +38,8 @@ export function damageRoof(root:T.Group,island:Island) {
       }
     }
     const side=Math.sign(x)
-    // The exposed purlin survives even where the gutter tore away.
-    if((name==='edge'||name==='purlin') && s.z>10){
+    // The purlins survive even where the gutter tore away.
+    if(name==='edge' && s.z>10){
       mesh.visible=false
       for(let k=Math.ceil(z-s.z/2)+1;k<z+s.z/2;k+=2){
         if(missing(holes,x,k))continue
@@ -48,51 +48,52 @@ export function damageRoof(root:T.Group,island:Island) {
     }
     // Fixture rods, sockets and tubes are individual pieces in the source.
     if(name==='lamp'){
-      const span=Math.floor(z/4)*4+2
+      const span=Math.round(z/2.5)*2.5
       if(missing(holes,x,span)||lost(island,z)||Math.sin(span*19+side*63)>.35)mesh.visible=false
     }
-    if(name==='tie' && missing(holes,x,z) && rng()<.89)mesh.visible=false
+    // Without the plates above nothing holds the caps at their ends.
+    if(name==='edge' && s.z<10 && missing(holes,x,z))mesh.visible=false
   }
   for(const [side,from,to] of holes){
-    const start=side*3.27
+    const start=side*3.5
     const span=to-from
     // Nothing hangs into the wells over the stairs.
     const inner=shafts(island).some(([a,b])=>a<to&&b>from) ? 1.85 : .7
     for(let j=0;j<5;j++){
       const z=from+.15+rng()*.8
       const x=side*(inner+j*(3.58-inner)/4)
-      const drop=.24+rng()*.89
+      const drop=.2+rng()*.62
       const angle=.36+rng()*.89
       const h=drop/Math.sin(angle)
       const edge=z+h*Math.cos(angle)
-      const top=roofHeight(x)-.04
+      const top=roofHeight(island,x,z)-.04
       box(root,j===3?rust:iron,x,top-drop/2,(z+edge)/2,.45+rng()*.23,.031,h,angle,0,side*-.153)
       for(let i=-2;i<=2;i++)
         rod(root,iron,x+i*.102,top+.02,z,x+i*.102,top+.02-drop,edge,.016,5)
     }
-    // A tilted twin tube hangs by different lengths of conduit.
+    // A tilted tube hangs by different lengths of conduit.
     const mid=from+span*.56
     const angle=side*(.16+rng()*.3)
     const fixture=new T.Group()
-    fixture.position.set(side*2.96,3.03,mid)
+    fixture.position.set(side*3.6,2.86,mid)
     fixture.rotation.x=angle
     fixture.rotation.y=side*.22
     root.add(fixture)
-    box(fixture,iron,0,0,0,.19,.085,2.51)
-    rod(fixture,paint(0xaeab95,.72),-.055,-.065,-1.206,-.055,-.065,1.206,.022)
+    box(fixture,iron,0,0,0,.1,.07,1.24)
+    rod(fixture,paint(0xaeab95,.72),0,-.05,-.59,0,-.05,.59,.02)
     for(const s of [-1,1]){
-      const p=new T.Vector3(0,.025,s*1.12).applyEuler(fixture.rotation).add(fixture.position)
-      rod(root,cable,p.x,p.y,p.z,start,roofHeight(start),p.z+.18,.014)
-      box(fixture,rust,0,-.051,1.218*s,.19,.089,.046)
+      const p=new T.Vector3(0,.025,s*.5).applyEuler(fixture.rotation).add(fixture.position)
+      rod(root,cable,p.x,p.y,p.z,start,roofHeight(island,start,p.z),p.z+.18,.014)
+      box(fixture,rust,0,-.03,.61*s,.105,.075,.034)
     }
     for(let k=0;k<4;k++){
       const length=1.53+rng()*(span*.63)
       const z=from+.35+rng()*(span-length-.4)
       const x=(k<2?4.078:Math.max(1.3,inner))*side
-      const sag=.46+rng()*(k<2?2.09:.72)
+      const sag=.46+rng()*(k<2?1.7:.5)
       const points=Array.from({length:8},(_,i)=>{
         const t=i/7
-        return new T.Vector3(x+.35*Math.sin(t*3.1+k)*4*t*(1-t), (k<2?3.95:3.31)-sag*t*(1-t)*4,z+length*t)
+        return new T.Vector3(x+.35*Math.sin(t*3.1+k)*4*t*(1-t), (k<2?3.34:3.14)-sag*t*(1-t)*4,z+length*t)
       })
       root.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(points),14,.009+.009*rng(),5),cable))
     }

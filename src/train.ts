@@ -18,11 +18,14 @@ const roofing=paint(0xa9aca8,.58,.3)
 const cooler=paint(0xb9bbb5,.5,.35)
 const shade=paint(0x7e8584,.42,.7)
 const rubber=paint(0x1b2122,.49,.2)
-const dark=paint(0x343536,.59,.54)
+const dark=paint(0x37312c,.62,.4)
 const apron=paint(0xc6cac9,.45,.25)
-const gear=paint(0x4a4b49,.72,.3)
-const lining=paint(0xe6e6de,.55,.05)
-const flooring=paint(0x8d9190,.7,.05)
+// Brake dust has turned everything below the floor a greyish brown.
+const gear=paint(0x4c443d,.74,.25)
+const wheel=paint(0x453b33,.62,.4)
+// The cars are lit inside all day, which the probes of the station do not know.
+const lining=paint(0xe6e6de,.55,.05,.42)
+const flooring=paint(0x8d9190,.7,.05,.16)
 const doorstep=paint(0xd8b83c,.6,.05)
 const insulator=paint(0xe9e6da,.3,.05)
 const copper=paint(0x74503a,.6,.35)
@@ -31,18 +34,18 @@ const tube=paint(0xfff6df,.46,.07,1.67)
 const head=paint(0xfff1d6,.2,.2,6.3)
 const tail=paint(0xd8200c,.2,.2,3)
 const glass=new T.MeshStandardMaterial({
-  color:0x16302f,roughness:.1,metalness:.3,transparent:true,opacity:.88,depthWrite:false
+  color:0x1b3634,roughness:.1,metalness:.3,transparent:true,opacity:.52,depthWrite:false
 })
 
 // The ring line has green doors and no waistband. The Keihin-Tōhoku cars keep
 // the traditional sky-blue bands. Its even train numbers run north.
 const liveries={
   yamanote:{
-    color:'#86c232',tint:paint(0x86c232,.36,.1),seats:paint(0x6f8f4e,.8,0),strap:paint(0x9db84a,.5,0),
+    color:'#86c232',tint:paint(0x86c232,.36,.1),seats:paint(0x6f8f4e,.8,0,.2),strap:paint(0x9db84a,.5,0),
     even:'1720G',odd:'1721G',service:'山手線',destination:['上野・池袋','Ueno &','Ikebukuro','東京・品川','Tōkyō &','Shinagawa'],
   },
   keihin:{
-    color:'#1a9fd9',tint:paint(0x1a9fd9,.36,.1),seats:paint(0x35587d,.8,0),strap:paint(0x26282a,.5,0),
+    color:'#1a9fd9',tint:paint(0x1a9fd9,.36,.1),seats:paint(0x35587d,.8,0,.2),strap:paint(0x26282a,.5,0),
     even:'1652A',odd:'1653A',service:'各駅停車',destination:['大　宮','Ōmiya','','大　船','Ōfuna',''],
   },
 }
@@ -289,7 +292,7 @@ function walls(side:T.Group,s:number,cab:Cab,line:Line,art:Pages,plan:Cab) {
         const dx=at(found.u)-at(u)
         add(side,windowPanel(w,dx,found.pane),silver,at(u),crease)
         add(side,windowPanel(w,-dx,found.pane),lining,at(u),crease,-.095,Math.PI)
-        pane(side,at(found.u),found.pane,beside?rubber:bright)
+        pane(side,at(found.u),found.pane,rubber)
       }
       // The lining below the windows
       if(!crew||found)sheet(side,lining,at(u),crease/2,-.12,w,crease,Math.PI)
@@ -310,7 +313,7 @@ function crewEntrance(side:T.Group,x:number,line:Line,strips:[T.Material,number,
   const {w,pane:p}=crewDoor
   for(const [mat,low,high] of strips)if(high>.02)skin(side,mat,x,w-.1,Math.max(low,.02),high,-.04)
   add(side,windowPanel(w-.1,0,p),silver,x,crease,-.04)
-  add(side,windowRim(p),bright,x,(p.low+p.high)/2,-.04)
+  add(side,windowRim(p),rubber,x,(p.low+p.high)/2,-.04)
   sheet(side,glass,x,(p.low+p.high)/2,-.063,p.w+.02,p.high-p.low+.02)
   for(const d of [-1,1]) {
     skin(side,shade,x+d*(w/2-.025),.05,sill,crease,-.004)
@@ -381,7 +384,7 @@ function bogie(g:T.Group,u:number) {
     const z=u+k*1.05
     rod(g,dark,-1.08,axle,z,1.08,axle,z,.085,8)
     for(const s of [-1,1]) {
-      rod(g,shade,s*.53,axle,z,s*.66,axle,z,.43,20)
+      rod(g,wheel,s*.53,axle,z,s*.66,axle,z,.43,20)
       rod(g,gear,s*1.0,axle,z,s*1.13,axle,z,.14,10)
     }
   }
@@ -588,6 +591,9 @@ function nose(n:T.Group,line:Line) {
     rod(n,rubber,d*.34,-.34,-.02,d*.44,-.62,-.1,.03,6)
   }
   const skirt=line==='yamanote'?dark:apron
+  // The skirt reaches up to the face, behind the coupler.
+  const [high,low]=[bottom+.02,line==='yamanote'?-.57:-.51]
+  box(n,skirt,0,(high+low)/2,-.14,2.56,high-low,.04)
   const wing=line==='yamanote'?[[.42,-.72],[.78,-.56],[1.28,-.56],[1.3,-.95],[1.22,-1.02],[.42,-1.02]]
     :[[.4,-.86],[.76,-.5],[1.28,-.5],[1.32,-.88],[1.2,-1.02],[.4,-1.02]]
   for(const d of [-1,1]) {

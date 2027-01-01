@@ -142,14 +142,12 @@ export function doorArt() {
     }
   })
 
-  const sill = label(1024, 160, ctx => {
+  const sill = label(1024, 256, ctx => {
     ctx.fillStyle = '#c9ccc8'
-    ctx.fillRect(0, 0, 1024, 160)
-    for (let y = 0; y < 5; y++) for (let x = 0; x < 13; x++) {
-      ctx.fillStyle = '#34383a'
-      ctx.fillRect(x * 80 - (y % 2) * 26 + 8, 12 + y * 30, 62, 13)
-    }
-    weather(ctx, 1024, 160, 17)
+    ctx.fillRect(0, 0, 1024, 256)
+    ctx.fillStyle = '#34383a'
+    for (let y = 0; y < 2; y++) for (let x = 0; x < 30; x++) ctx.fillRect(x * 34 + 10, 14 + y * 122, 13, 106)
+    weather(ctx, 1024, 256, 17)
   })
   sill.roughness = .6
   return { glass, notice, boards, sill }
@@ -157,15 +155,10 @@ export function doorArt() {
 
 // Fronts of the casings, narrow ones beside the doors and wide ones between.
 export function casingArt(body: string) {
-  const sheet = (w: number, seed: number, wide: boolean) => {
+  const sheet = (w: number, seed: number) => {
     const art = label(w, 352, ctx => {
       ctx.fillStyle = body
       ctx.fillRect(0, 0, w, 352)
-      if (wide) {
-        ctx.strokeStyle = '#3b3e3f9c'
-        ctx.lineWidth = 1.4
-        ctx.strokeRect(w * .74, 176, 47, 44)
-      }
       weather(ctx, w, 352, seed)
     })
     art.roughness = .38
@@ -173,8 +166,8 @@ export function casingArt(body: string) {
     return art
   }
   return {
-    panels: [24, 4612].map(seed => sheet(256, seed, false)),
-    wide: [573, 931].map(seed => sheet(480, seed, true)),
+    panels: [24, 4612].map(seed => sheet(256, seed)),
+    wide: [573, 931].map(seed => sheet(480, seed)),
   }
 }
 

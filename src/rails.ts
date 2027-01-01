@@ -1,19 +1,19 @@
 import { Group } from 'three'
-import { bend, girders, hallLines, islandSpan, midline, northEnd, railNorth, railSouth, shellLines, sobu, southEnd, trackX, type Island, type Side } from './layout'
-import { box, label, once, paint, rod, slab, sunken } from './parts'
-import { face } from './railsArt'
+import { bend, girders, hallLines, islandSpan, midline, northEnd, railNorth, railSouth, shellLines, sobu, southEnd, trackX, type Island } from './layout'
+import { box, paint, rod, sunken } from './parts'
 import { buildGates } from './railsGates'
 import { buildTrack } from './railsTrack'
 
 const shell = paint(0x898a81, .65, .36)
 const angleIron = paint(0x59554d, .72, .44)
 const alloy = paint(0x85867e, .42, .64)
-const pole = paint(0x858177, .84, .05)
+const pole = paint(0xa9b6bd, .5, .35)
 const conductor = paint(0x302823, .46, .53)
 const cable = paint(0x222421, .82, .14)
-const enamel = paint(0xcac8ae, .29, .04)
+const enamel = paint(0xe9e9e2, .29, .04)
 const rust = paint(0x7b4530, .88, .25)
 const dark = paint(0x1f201f, .72, .29)
+const footing = paint(0x9b978d, .9, .02)
 
 const mast = 8.03
 // About 30 m apart, clear of the stairs and girders around the line overhead
@@ -39,13 +39,15 @@ function portal(g: Group, z: number, near: boolean) {
     if (i % 2 === 0) box(g, shell, x - .305, 5.916, z, .069, .602, .252)
   }
   box(g, angleIron, midline, 5.58, z, .31, .06, .34)
-  rod(g, alloy, midline, -1.55, z, midline, 5.62, z, .105, 12)
-  box(g, pole, midline, -1.2, z, .46, .52, .5)
+  rod(g, pole, midline, -1.55, z, midline, 5.62, z, .15, 12)
+  // Concrete footing with a smaller block on top
+  box(g, footing, midline, -1.08, z, .9, .6, .9)
+  box(g, footing, midline, -.67, z, .55, .22, .55)
   if (near) {
     sunken.push({x: midline, z, w: .23, d: .25, height: 5.6})
-    box(g, angleIron, midline, -.925, z, .31, .03, .31)
-    for (const y of [.4, 2.1, 3.27, 4.39]) rod(g, angleIron, midline, y, z, midline, y + .06, z, .122, 12)
-    rod(g, dark, midline + .118, -.9, z, midline + .118, 4.3, z, .017, 6)
+    box(g, angleIron, midline, -.545, z, .36, .03, .36)
+    for (const y of [.4, 2.1, 3.27, 4.39]) rod(g, angleIron, midline, y, z, midline, y + .06, z, .166, 12)
+    rod(g, dark, midline + .163, -.54, z, midline + .163, 4.3, z, .017, 6)
   }
   for (const side of [-1, 1]) rod(g, angleIron, midline, 4.74, z, midline + side * .74, 5.6, z, .034)
   for (const [side, x] of [[1, west], [-1, east]]) {
@@ -133,64 +135,6 @@ function span(g: Group, x: number, to: number, side: number, z: number, end: num
   }
 }
 
-// Starting signals stand past the departure end of each track, facing the
-// trains. The Yamanote train has the road.
-const signalsFor = ({tracks, range}: Island) => ([1, -1] as Side[]).flatMap(side => {
-  const {line, toward, number} = tracks[side]
-  const end = range[toward > 0 ? 1 : 0]
-  return [
-    [4.086 * side, end + 3 * toward, -toward, line === 'yamanote' ? 2 : 0, 2 * number],
-    [7.89 * side, end + 21 * toward, -toward, 0, 2 * number + 1],
-    [4.086 * side, end + 75 * toward, -toward, 0, 8 + number],
-  ]
-})
-
-function signal(group: Group, plates: ReturnType<typeof label>, signals: number[][], index: number) {
-  const [x, z, toward, on] = signals[index]
-  const g = new Group()
-  g.userData.rigid = true
-  group.add(g)
-  g.position.set(x, 0, z)
-  g.rotation.y = toward > 0 ? 0 : Math.PI
-  const lamps = [
-    paint(0xff2411, .2, .08, 10),
-    paint(0xffac17, .2, .08, 8),
-    paint(0x2ff2a3, .2, .08, 6),
-  ]
-  const unlit = paint(0x151c1d, .17, .36)
-  box(g, pole, 0, -1.147, 0, .528, .672, .537)
-  rod(g, shell, 0, -.992, 0, 0, 2.702, 0, .084, 12)
-  rod(g, dark, -.09, -1.24, 0, -.09, 2.417, 0, .025)
-  for (const y of [-.62, .521, 1.42, 2.491]) {
-    rod(g, angleIron, 0, y, 0, 0, y + .065, 0, .143)
-  }
-  for (const s of [-1, 1]) {
-    box(g, alloy, .204 * s, .751, -.297, .052, 3.339, .053)
-    for (const y of [.362, 1.937]) {
-      rod(g, angleIron, 0, y, 0, .204 * s, y, -.297, .026)
-    }
-  }
-  for (let i = 0; i < 12; i++) {
-    const h = -.756 + i * .279
-    rod(g, angleIron, -.204, h, -.297, .204, h, -.297, .017)
-  }
-
-  slab(g, dark, 0, 2.235, .239, .566, 1.256, .361, .18)
-  for (let i = 0; i < 3; i++) {
-    const y = 1.878 + i * .356
-    rod(g, shell, 0, y, .405, 0, y, .452, .161, 20)
-    rod(g, dark, 0, y, .446, 0, y, .478, .146, 20)
-    rod(g, i === on ? lamps[i] : unlit, 0, y, .469, 0, y, .487, .109, 20)
-    for (let j = -3; j <= 3; j++) {
-      const theta = j * .368
-      box(g, dark, Math.sin(theta) * .161, y + Math.cos(theta) * .156, .569,
-        .064, .013, .28, 0, 0, -theta)
-    }
-  }
-  box(g, dark, 0, 1.416, .101, .309, .251, .053)
-  face(g, plates, 0, 1.416, .129, .303, .247, index, signals.length, 1)
-}
-
 export function buildPortals(scene: Group) {
   for (const z of portals) portal(scene, z, isNear(z))
 }
@@ -208,14 +152,4 @@ export function buildRails(scene: Group, island: Island) {
       if (i < portals.length - 1) span(scene, x, x - 2 * offset, side, z, portals[i + 1], inner)
     }
   }
-  const signals = signalsFor(island)
-  const plates = once('signals/' + island.x, () => label(192 * signals.length, 156, ctx => {
-    ctx.fillStyle = '#21231f'
-    ctx.fillRect(0, 0, 192 * signals.length, 156)
-    ctx.fillStyle = '#e5e3d3'
-    ctx.font = 'bold 112px Arial'
-    ctx.textAlign = 'center'
-    signals.forEach((s, i) => ctx.fillText(String(s[4]), 96 + 192 * i, 120))
-  }))
-  signals.forEach((_, i) => signal(scene, plates, signals, i))
 }

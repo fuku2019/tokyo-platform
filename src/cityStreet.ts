@@ -1,10 +1,9 @@
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
-import { edges, midline, northEnd, railNorth, railSouth, southEnd, type Side } from './layout'
+import { edges, midline, northEnd, railNorth, railSouth, southEnd, westEdge, type Side } from './layout'
 import { box, label, paint, rod } from './parts'
 import { sheet } from './stationArt'
 import { concrete, paving } from './surface'
 import { texture } from './cityAtlas'
-import { tracksideBoards } from './cityScreens'
 
 type Random = () => number
 
@@ -99,7 +98,7 @@ function viaduct(root: Group, x: number, edge: Side) {
     if (z < southEnd - 30 || z > northEnd + 30) continue
     for (const y of [-.8, -.98]) rod(scene, dark, inner, y, z - 1.5, inner, y, z + 1.5, .04)
     box(scene, iron, x - edge * .22, -.88, z, .09, .42, .088)
-    if ((z - 1.5) % 24 === 0) {
+    if ((z - 1.5) % 96 === 0) {
       box(scene, iron, x - edge * .2, -.49, z, .09, .38, .55)
       box(scene, signal, x - edge * .252, -.49, z, .51, .31, .01, 0, -edge * Math.PI / 2)
     }
@@ -108,45 +107,130 @@ function viaduct(root: Group, x: number, edge: Side) {
 
 // A row of large advertisements faces platform 1 from behind the parapet, beside
 // the escalators to platform 6 and north of them.
-function hoardings(scene: Group) {
+function hoardings(scene: Group, art: MeshStandardMaterial[]) {
   const g = new Group()
   g.name = 'hoardings'
   g.userData.curved = true
   scene.add(g)
-  const frame = paint(0x8a8f8f, .45, .5)
-  const back = paint(0x4a4e50, .7, .3)
-  const width = 4.56, height = 3.04, x = edges[1] + .34
-  tracksideBoards().forEach((art, i) => {
-    const y = .42 + height / 2, board = new Group()
-    board.position.set(x, 0, 82.6 + i * 4.9)
+  const cream = paint(0xded5bb, .6, .2)
+  const maroon = paint(0x6b3c44, .65, .15)
+  const steel = paint(0x7d8284, .6, .4)
+  const width = 3.18, height = 2.46, x = edges[1] + .34, pitch = 3.86
+  const wide = width + .4, tall = height + .4, y = .68 + tall / 2
+  // Two of the panels are bare. The platform doors hide their lower edges.
+  ;[0, 1, 5, 2, 3, 4, 5, 0].forEach((which, i) => {
+    const board = new Group()
+    board.position.set(x, 0, 82.6 + i * pitch)
     board.userData.rigid = true
     g.add(board)
-    box(board, frame, .07, y, 0, .12, height + .2, width + .2)
-    sheet(board, art, 0, y, 0, width, height, -Math.PI / 2)
+    box(board, maroon, .03, y, 0, .04, height + .12, width + .12)
+    box(board, steel, .07, y, 0, .035, tall - .2, wide - .2)
+    sheet(board, art[which], 0, y, 0, width, height, -Math.PI / 2)
     for (const s of [-1, 1]) {
-      box(board, back, .2, (y + height / 2 - 1.9) / 2, s * 1.6, .12, y + height / 2 + 1.9, .12)
-      rod(board, back, .2, y + 1, s * 1.6, 1.5, -1.2, s * 1.6, .045, 5)
+      box(board, cream, .03, y + s * (tall / 2 - .07), 0, .14, .14, wide)
+      box(board, cream, .03, y, s * (wide / 2 - .07), .14, tall - .28, .14)
+      // Posts behind the frame, held to the wall of the viaduct
+      box(board, cream, .16, (y + tall / 2 - 1.9) / 2, s * 1.62, .12, y + tall / 2 + 1.9, .12)
+      for (const at of [-.35, -1.6]) box(board, cream, -.09, at, s * 1.62, .38, .09, .09)
     }
+    box(board, cream, .16, .5, 0, .08, .08, pitch)
   })
 }
 
-// Trees and lamps stand where the real squares are: north-west of the line
-// overhead, and around the bus stops in the east.
+// The wide street between the two towers of the north-west runs under the
+// railway. A deck at second-floor level crosses it.
+function crossStreet(scene: Group) {
+  const slab = paint(0xd4d3cd, .75, .08)
+  const white = paint(0xe8e9e5, .5, .2)
+  const pane = paint(0x8fa6ac, .2, .4)
+  const pillar = paint(0x9b9d9b, .6, .2)
+  const front = paint(0x3f4c53, .3, .4)
+  const stripe = paint(0xe6e5de, .8, 0)
+  const top = -1.1
+  // A stretch of deck with railings along the named edges.
+  function deck(x0: number, x1: number, z0: number, z1: number, rails: string) {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2
+    box(scene, slab, x, top - .35, z, x1 - x0, .7, z1 - z0)
+    for (const edge of rails) {
+      const along = edge === 'w' || edge === 'e'
+      const length = along ? z1 - z0 : x1 - x0
+      const px = edge === 'e' ? x0 + .08 : edge === 'w' ? x1 - .08 : x
+      const pz = edge === 's' ? z0 + .08 : edge === 'n' ? z1 - .08 : z
+      const size = (t: number) => along ? [t, length] : [length, t]
+      const [pw, pd] = size(.04), [rw, rd] = size(.1)
+      box(scene, pane, px, top + .52, pz, pw, .8, pd)
+      box(scene, white, px, top + 1.06, pz, rw, .1, rd)
+      const n = Math.ceil(length / 2.2)
+      for (let i = 0; i <= n; i++) {
+        const t = (i / n - .5) * (length - .1)
+        box(scene, white, along ? px : px + t, top + .52, along ? pz + t : pz, .09, 1.06, .09)
+      }
+    }
+  }
+  // Along the front of the north-western tower, across the street, and back
+  // to the tower on its south side.
+  deck(25.4, 27, 165.2, 306, 'es')
+  deck(27, 31.4, 165.2, 306, '')
+  deck(31.4, 37.4, 165.2, 306, 's')
+  box(scene, front, 32.4, -4.75, 235.8, 9, 5.5, 140)
+  deck(27, 31.4, 124.8, 165.2, 'ew')
+  deck(27, 31.4, 120.4, 124.8, 'se')
+  deck(31.4, 58.4, 120.4, 124.8, 'sn')
+  for (const [x, z] of [[29.2, 130], [29.2, 162], [29.2, 122.6], [45, 122.6], [56, 122.6]]) {
+    rod(scene, pillar, x, -7.5, z, x, top - .65, z, .35, 8)
+  }
+  for (let z = 169; z < 306; z += 9) rod(scene, pillar, 26.4, -7.5, z, 26.4, top - .65, z, .3, 8)
+  // The crossing next to the viaduct and the line down the middle of the road
+  for (let z = 135.5; z < 158; z += 1.1) box(scene, stripe, 13.5, -7.475, z, 4.2, .02, .55)
+  for (let x = 19; x < 120; x += 7) box(scene, stripe, x, -7.475, 146, 3.5, .02, .18)
+  for (const z of [133.6, 159.4]) box(scene, slab, 70, -7.44, z, 106, .1, .35)
+}
+
+// A green railing with fine wire mesh guards the edge of the viaduct above
+// that street.
+function guard(scene: Group) {
+  const g = new Group()
+  g.userData.curved = true
+  scene.add(g)
+  const green = paint(0x3f8a5c, .55, .3)
+  const wires = label(256, 128, c => {
+    c.strokeStyle = '#4d9a6a'
+    c.lineWidth = 3
+    for (let x = 0; x <= 256; x += 16) c.strokeRect(x, -2, 0, 132)
+    for (let y = 8; y <= 128; y += 28) c.strokeRect(-2, y, 260, 0)
+  })
+  wires.alphaTest = .35
+  wires.side = DoubleSide
+  const x = westEdge + .06
+  for (let z = 126; z < 165; z += 2) {
+    box(g, green, x, .6, z, .09, 1.11, .09)
+    for (const y of [.25, 1.12]) box(g, green, x, y, z + 1, .06, .06, 2)
+    sheet(g, wires, x, .68, z + 1, 1.9, .82, Math.PI / 2)
+  }
+}
+
+// Small trees stand about the paved square west of the station and along the
+// street north of it, taller ones around the bus stops in the east.
+const saplings = [[24, 52], [38, 62], [24, 83], [43, 104], [19, 130], [40, 131], [52, 131], [19, 161], [21.5, 142]]
 const trees = [
-  [23.5, 47], [24, 61], [22.5, 74], [30, 84], [24.5, 97], [33, 108], [22, 121], [38, 62], [45, 72], [43, 104],
   [-62, 66], [-63, 80], [-62, 94], [-92, 66], [-94, 88], [-118, 48], [-120, 62], [-119, 76], [-118, 90], [-119, 104],
 ]
 const lamps = [[19.5, 40], [20, 56], [20.5, 72], [20, 88], [20, 104], [36, 50], [37, 78], [-57, 60], [-57, 76], [-57, 92], [-58, 108]]
 
-export function streets(scene: Group, rand: Random) {
+export function streets(scene: Group, rand: Random, art: MeshStandardMaterial[]) {
   const asphalt = concrete('asphalt_02', 0x8b8884, .86, .4)
   const chrome = paint(0x9c9e9d, .45, .52)
   const lamp = paint(0xffecd5, .47, 0, 1.21)
   const tree = avenue(scene, rand)
   paving(scene, asphalt, midline, 30, 516, 640, 5, -7.5)
   for (const side of [1, -1] as Side[]) viaduct(scene, edges[side], side)
-  hoardings(scene)
+  hoardings(scene, art)
+  crossStreet(scene)
+  guard(scene)
+  // The square is paved with pale slabs.
+  paving(scene, concrete('concrete_floor_worn_001', 0xc2bbb0, .85, .3), 34, 80, 44, 92, 4, -7.49)
   for (const [x, z] of trees) tree(x, -7.5, z, 7.2 + rand() * 2.4)
+  for (const [x, z] of saplings) tree(x, -7.5, z, 4 + rand() * 1.2)
   for (const [x, z] of lamps) {
     const side = Math.sign(x)
     rod(scene, chrome, x, -7.5, z, x, -.41, z, .081)

@@ -1,6 +1,6 @@
 import { MathUtils, type Vector2 } from 'three'
 import { lowerSlope, upperSlope } from './climb'
-import { along, arrivals, bend, climb, climbed, deckEdge, eastEdge, hole, islandAt, islands, islandSpan, limits, localX, openings, pull, sobu, straighten, westEdge, wreckFront, type Island, type Side } from './layout'
+import { along, arrivals, bend, climb, climbed, deckEdge, eastEdge, hole, islandAt, islands, islandSpan, limits, localX, openings, pull, sobu, stairs, straighten, westEdge, wreckFront, type Island, type Side } from './layout'
 import { obstacles, sunken, upperObstacles } from './parts'
 import { transit } from './transit'
 
@@ -36,7 +36,7 @@ function bed(p:Vector2){
 // The ways down are fenced off in 2026 and flooded in 2126.
 const shafts=islands.map(({pits})=>pits.map(pit=>{
   const [from,to]=hole(pit)
-  return {x:.96,z:(from+to)/2,d:(to-from)/2}
+  return {x:stairs.half,z:(from+to)/2,d:(to-from)/2}
 }))
 
 // The ways up that are open, as rectangles for the middle of the body: [x, x, z, z].
@@ -123,6 +123,11 @@ export const footing={
   // On the upper floor rather than on the stairs that lead there.
   upstairs:false,
   get solid(){return this.area==='platform'},
+  // How high the feet can get before the head touches the arches of the roof
+  headroom(p:Vector2){
+    const {canopies}=islandAt(p.x)
+    return this.solid && p.y>canopies[0][0] && p.y<canopies[canopies.length-1][1]?1.15:Infinity
+  },
   get stairsOpen(){return !transit.future && transit.age.value===0 && transit.seconds<0},
   get waterOpen(){return transit.future && transit.age.value===1 && transit.seconds<0},
   // The flight that is being climbed

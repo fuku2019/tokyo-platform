@@ -26,6 +26,23 @@ const post = paint(0x7c8384, .5, .5)
 const steel = paint(0x85867e, .42, .64)
 const wire = paint(0x302823, .46, .53)
 const enamel = paint(0xcac8ae, .29, .04)
+const redLead = paint(0x8a3f31, .66, .35)
+
+// A square mast of four angles laced in a zigzag. Some are still in red lead.
+function lattice(g: Group, mat: typeof steel, x: number, foot: number, head: number, z: number) {
+  const half = .13, n = Math.round((head - foot) / .9), step = (head - foot) / n
+  for (const dx of [-half, half]) for (const dz of [-half, half]) {
+    box(g, mat, x + dx, (foot + head) / 2, z + dz, .06, head - foot, .06).name = 'steel'
+  }
+  const slope = Math.atan(2 * half / step), length = Math.hypot(2 * half, step)
+  for (let i = 0; i < n; i++) {
+    const y = foot + (i + .5) * step, s = i % 2 ? 1 : -1
+    for (const side of [-half, half]) {
+      box(g, mat, x, y, z + side, .035, length, .02, 0, 0, s * slope).name = 'steel'
+      box(g, mat, x + side, y, z, .02, length, .035, s * slope).name = 'steel'
+    }
+  }
+}
 
 export function buildMainLines(scene: Group) {
   const g = new Group()
@@ -50,9 +67,9 @@ export function buildMainLines(scene: Group) {
         if (z + 22 > southEnd - 26 && z + 22 < northEnd + 26 && i) rod(g, wire, x, contact, z + i * 11.25, x, at(i / 4), z + i * 11.25, .009, 3).name = 'wire'
       }
     }
-    for (let z = firstPortal; z <= railNorth; z += 45) {
+    for (let z = firstPortal, k = 0; z <= railNorth; z += 45, k++) {
       const top = level + height + 3.1, [a, b] = mast
-      for (const x of mast) rod(g, steel, x, level - .4, z, x, top + .5, z, .15, 8).name = 'steel'
+      for (const x of mast) lattice(g, k % 3 === 1 ? redLead : steel, x, level - .4, top + .5, z)
       for (const y of [top - .55, top]) box(g, steel, (a + b) / 2, y, z, b - a, .1, .24).name = 'steel'
       const n = Math.round((b - a) / .75)
       for (let i = 0; i < n; i++) {

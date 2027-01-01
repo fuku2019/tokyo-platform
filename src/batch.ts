@@ -159,9 +159,11 @@ function hasClampedUVs(g:T.BufferGeometry){
 // Consolidate materials without quantizing across the original BRDF buckets.
 // Bolts, clips and brackets up to this size make up a quarter of the painted
 // triangles. Keep them at the end of the indices so distant ones can be skipped.
+// The rivets of a whole truss come as one mesh, which says so itself.
 export const smallPart=.07
 const extent=new T.Box3()
 function isSmall({geometry:g,matrixWorld}:StaticMesh){
+  if(g.userData.small)return true
   if(!g.boundingBox)g.computeBoundingBox()
   const {min,max}=extent.copy(g.boundingBox!).applyMatrix4(matrixWorld)
   return Math.max(max.x-min.x,max.y-min.y,max.z-min.z)<smallPart

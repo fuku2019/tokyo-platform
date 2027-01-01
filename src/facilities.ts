@@ -1,11 +1,12 @@
 import { Group, type Material } from 'three'
-import { hazardBand, roofing } from './canopy'
-import { lightbox, pier, pierX } from './climb'
+import { roofing } from './canopy'
+import { lightbox } from './climb'
+import { pier, pierX } from './pier'
 import { barrier, outOfUse } from './deck'
-import { climb, hallLines, islands, overhead, riser, risen, shellLines, sobu, type Island, type Riser } from './layout'
-import { block, box, label, once, paint, panel, random, rod } from './parts'
+import { climb, hallLines, islands, riser, risen, shellLines, sobu, twin, type Island, type Riser } from './layout'
+import { block, box, label, once, paint, panel, random, rod, slab } from './parts'
 import { liftDoors, upSign } from './sobuArt'
-import { group, rect, sheet, txt, white } from './stationArt'
+import { group, rect, sheet, txt, white as paper } from './stationArt'
 
 // What else leads up or down from the platforms. The escalators and the lifts
 // stand where the real ones do, but are out of use. Nobody gets past the barriers.
@@ -21,6 +22,9 @@ const glass = paint(0xc4d4d6, .2, .1, .25)
 const panes = paint(0xaebcc2, .3, .3)
 const tube = paint(0xe6fcff, .29, .07, 6.7)
 const dark = paint(0x23282a, .5, .3)
+const brushed = paint(0xb9bcba, .4, .45)
+const white = paint(0xdadbd6, .5, .06)
+const blue = paint(0x8fc0d8, .5, .05)
 
 const {flat, slope, run, length} = riser
 const {deck} = sobu
@@ -29,11 +33,42 @@ const pitch = Math.atan(slope)
 const closed = 7.5
 const under = (d: number) => Math.min(deck, (d - flat) * slope) - 1
 
-function escalator(g: Group, island: Island, up: Riser) {
+// Two lanes side by side begin between two posts on low walls, which carry the sign.
+// Hoops of steel pipe keep the two queues apart.
+function entrance(g: Group, at: (d: number) => number, number: 5 | 6) {
+  const hoop = (x: number, a: number, b: number, high: number) => {
+    const r = .07
+    for (const d of [a, b]) rod(g, sheetMetal, x, 0, at(d), x, high - r, at(d), .019, 10)
+    for (const [d, s] of [[a, 1], [b, -1]]) rod(g, sheetMetal, x, high - r, at(d), x, high, at(d + s * r), .019, 10)
+    for (const y of [high, high - .22]) rod(g, sheetMetal, x, y, at(a + (y === high ? r : 0)), x, y, at(b - (y === high ? r : 0)), .019, 10)
+    for (let d = a + .14; d < b - .1; d += .14) rod(g, sheetMetal, x, .12, at(d), x, high - .22, at(d), .008, 6)
+    rod(g, sheetMetal, x, .12, at(a), x, .12, at(b), .012, 8)
+  }
+  const x = twin.half + .17
+  for (const s of [-1, 1]) {
+    box(g, brushed, s * x, .57, at(-.1), .34, 1.14, 1.24)
+    box(g, dark, s * x, 1.155, at(-.1), .37, .035, 1.27)
+    slab(g, white, s * x, 2.2, at(-.34), .3, 2.06, .3, .03)
+    hoop(s * (x - .03), -1.25, -.8, .82)
+    // Cream walls with a pale blue line on both faces close the sides up to the roof.
+    box(g, wall, s * (twin.half + .03), 1.71, at((closed - .25) / 2), .05, 3.42, closed + .25)
+    for (const [y, h] of [[1.39, .05], [1.51, .12]]) box(g, blue, s * (twin.half + .03), y, at((closed - .2) / 2), .056, h, closed + .2)
+  }
+  hoop(0, -1.6, -.72, .95)
+  block(0, at(-1.16), .06, .88)
+  for (const s of [-1, 1]) block(s * (x - .03), at(-1.02), .06, .45)
+  lightbox(g, upSign(number), 2.66, at(-.65), 3.5, .32, .1)
+  rod(g, white, -x, 2.96, at(-.34), x, 2.96, at(-.34), .03, 10)
+  for (const t of [-.5, .58]) {
+    box(g, dark, t, 2.91, at(-.6), .06, .18, .06)
+    box(g, dark, t, 2.98, at(-.48), .06, .05, .3)
+  }
+  slab(g, dark, .9, 3.06, at(-.36), .28, .2, .22, .02)
+}
+
+function escalator(g: Group, up: Riser) {
   const {foot, dir, number} = up
-  // Two narrow ones side by side lead to platform 6.
-  const twin = number === 6, half = twin ? 1.22 : .84
-  const lanes = twin ? [-.58, .58] : [0], wide = twin ? .62 : 1
+  const {half, lanes, wide} = twin
   const at = (d: number) => foot + dir * d, y = (d: number) => risen(up, at(d))
   // A part that runs along the slope between two distances from the foot
   const along = (to: Group, mat: Material, x: number, a: number, b: number, high: number, w: number, h: number) => {
@@ -61,28 +96,23 @@ function escalator(g: Group, island: Island, up: Riser) {
     }
   }
   // Level sheets between the balustrades and the cladding, and between both lanes
-  const inner = lanes[lanes.length - 1] + wide / 2 + .05
+  const inner = lanes[1] + wide / 2 + .05
   for (const [a, b] of parts) {
     for (const s of [-1, 1]) along(g, sheetMetal, s * (inner + half) / 2, a, b, .28, half - inner + .01, .03)
-    if (twin) along(g, sheetMetal, 0, a, b, .28, 2 * (.58 - wide / 2 - .05), .03)
+    along(g, sheetMetal, 0, a, b, .28, 2 * (lanes[1] - wide / 2 - .05), .03)
   }
   for (const s of [-1, 1]) {
     const outline = [[-.3, 0], [closed, 0], [closed, under(closed)], [run, under(run)], [length, under(length)],
       [length, deck + .28], [run, deck + .28], [flat, .28], [-.3, .28]]
     panel(g, wall, outline.map(([d, h]) => [at(d), h]), s * half, .05, 'x')
     along(g, trim, s * half, flat, run, .3, .09, .04)
-    for (let d = 1.2; d < closed; d += 1.2) {
-      const top = Math.min(3.4, y(d) + .26)
-      box(g, trim, s * (half + .028), top / 2, at(d), .006, top, .012)
-    }
-    box(g, trim, s * (half + .03), .1, at(closed / 2 - .15), .012, .2, closed + .28)
   }
   const a = closed, span = run - a, mid = (a + run) / 2
   box(g, pale, 0, (under(a) + under(run)) / 2, at(mid), 2 * half, .06, span / Math.cos(pitch), -dir * pitch)
   box(g, pale, 0, under(length), at((run + length) / 2), 2 * half, .06, length - run)
   box(g, wall, 0, under(a) / 2, at(a - .03), 2 * half, under(a), .05)
   box(g, wall, 0, .14, at(-.3), 2 * half, .28, .05)
-  block(0, at((a - .8) / 2), 2 * half + .06, a + .9)
+  block(0, at((a - .75) / 2), 3.6, a + .85)
   // A trestle carries the truss further up.
   const leg = at(a + 1.7), head = under(a + 1.7)
   for (const s of [-1, 1]) {
@@ -91,29 +121,30 @@ function escalator(g: Group, island: Island, up: Riser) {
     block(s * (half + .14), leg, .2, .2)
   }
   box(g, steel, 0, head - .08, leg, 2 * half + .44, .16, .2)
-  barrier(g, at(-.66), dir, once('closed/escalator', () => outOfUse('エスカレーター点検中', 'Escalator under inspection')), twin ? 1.14 : .74)
-  const z = at(-.9)
-  lightbox(g, upSign(number), 2.86, z, 2.56, .4, .24)
-  for (const x of [-.42, .42]) rod(g, steel, x, 3.09, z, x, overhead(island, x, z) - .1, z, .02, 8)
+  // The notice hangs above the hoops, which would hide it.
+  barrier(g, at(-.45), dir, once('closed/escalator', () => outOfUse('エスカレーター点検中', 'Escalator under inspection')), 1.36, 1.3)
+  entrance(g, at, number)
 
   // Through the roof it runs between walls with a ribbon of windows.
   const shelter = new Group()
   shelter.name = 'housing'
   g.add(shelter)
-  const from = 4.1, to = length - .6, x = climb.half + .08
+  const from = riser.shaft, to = length - .6, x = Math.max(climb.half, half - .04) + .08, sill = 3.4
   const top = (d: number) => Math.min(deck, (d - flat) * slope) + 2.92
-  const low = (d: number) => Math.max(4.25, under(d) + .2)
+  const low = (d: number) => Math.max(sill, under(d) + .2)
   for (const s of [-1, 1]) {
-    const knee = flat + 5.05 / slope
-    panel(shelter, wall, [[from, 4.25], [knee, 4.25], [run, low(run)], [to, low(to)], [to, top(to)], [run, top(run)], [from, top(from)]]
+    const knee = flat + (sill + .8) / slope
+    panel(shelter, wall, [[from, sill], [knee, sill], [run, low(run)], [to, low(to)], [to, top(to)], [run, top(run)], [from, top(from)]]
       .map(([d, h]) => [at(d), h]), s * x, .08, 'x')
     for (let i = 0; i < 6; i++) {
       const d1 = 7 + i * 1.3, d2 = d1 + 1.2
       panel(shelter, glass, [[d1, top(d1) - 1.7], [d2, top(d2) - 1.7], [d2, top(d2) - .8], [d1, top(d1) - .8]].map(([d, h]) => [at(d), h]), s * x, .104, 'x')
     }
     // Sheeting closes the gap between the cladding of the truss and the roof.
-    box(shelter, pale, s * (half + x) / 2, 4.27, at((from + knee) / 2), x - half, .05, knee - from)
+    if (x > half + .1) box(shelter, pale, s * (half + x) / 2, sill + .02, at((from + knee) / 2), x - half, .05, knee - from)
   }
+  // A board closes the front between the two roofs.
+  box(shelter, wall, 0, (sill + top(from)) / 2 + .02, at(from), 2 * x, top(from) - sill + .1, .06)
   const tilt = (high: number, mat: Material, w: number, h: number) => {
     const d = (from + run) / 2
     box(shelter, mat, 0, (top(from) + top(run)) / 2 + high, at(d), w, h, (run - from) / Math.cos(pitch) + .04, -dir * pitch)
@@ -139,7 +170,7 @@ function lift(g: Group, z: number) {
   const print = once('lift/closed', () => label(768, 256, c => {
     rect(c, '#fbbd00', 0, 0, 768, 256)
     rect(c, '#181815', 20, 20, 216, 216, 18)
-    txt(c, 'EV', 128, 132, 128, white, 800)
+    txt(c, 'EV', 128, 132, 128, paper, 800)
     txt(c, 'エレベーター', 500, 74, 78, '#181815', 800)
     txt(c, '点検中', 500, 148, 60, '#b5281b', 800)
     txt(c, 'Elevator closed', 500, 212, 44, '#181815')
@@ -163,18 +194,47 @@ function corridor(g: Group) {
     box(box3, wall, s * x, deck + 1.35, middle, .1, 3.3, long)
     for (let z = from + 1; z < to - 1.4; z += 1.5) box(box3, glass, s * x, deck + 1.62, z + .7, .13, .95, 1.34)
     box(box3, trim, s * (x + .06), deck - .2, middle, .06, .3, long)
-    for (const z of [-47.6, -40]) box(box3, steel, s * 1.72, (4.35 + deck - .3) / 2, z, .24, deck - .3 - 4.35, .24)
+    for (const z of [-44.9, -37.6]) box(box3, steel, s * 1.72, (3.45 + deck - .3) / 2, z, .24, deck - .3 - 3.45, .24)
   }
+}
+
+// The official plan of the station shows a small closed room at one end of each platform.
+function room(g: Group, {room: {from, to, half}, seed}: Island) {
+  const hut = group(g, 0, 0, (from + to) / 2), long = to - from, high = 2.5
+  hut.userData.rigid = true
+  box(hut, wall, 0, high / 2, 0, 2 * half, high, long)
+  box(hut, dark, 0, .09, 0, 2 * half + .03, .18, long + .03)
+  box(hut, trim, 0, high + .05, 0, 2 * half + .24, .12, long + .24)
+  for (const s of [-1, 1]) {
+    for (let z = -long / 2 + 1.2; z < long / 2 - .3; z += 1.2) box(hut, trim, s * (half + .003), high / 2 + .09, z, .012, high - .18, .02)
+    for (const z of [-.3, .3]) {
+      box(hut, trim, s * (half + .012), 2.05, z * long, .03, .36, .7)
+      for (let k = 0; k < 5; k++) box(hut, groove, s * (half + .029), 1.92 + k * .065, z * long, .006, .025, .62)
+    }
+  }
+  // Its door faces along the platform.
+  const front = group(hut, 0, 0, (seed ? -1 : 1) * long / 2, seed ? Math.PI : 0)
+  box(front, trim, 0, 1.05, .012, .96, 2.1, .03)
+  box(front, brushed, 0, 1.03, .03, .84, 2, .02)
+  rod(front, steel, .33, .98, .07, .33, 1.12, .07, .012, 8)
+  for (const y of [.98, 1.12]) rod(front, steel, .33, y, .035, .33, y, .07, .01, 6)
+  sheet(front, once('room/door', () => label(256, 96, c => {
+    rect(c, paper, 0, 0, 256, 96)
+    txt(c, '関係者以外', 128, 30, 32)
+    txt(c, '立入禁止', 128, 68, 36, '#c2201c', 800)
+  })), 0, 1.5, .044, .32, .12)
+  block(0, (from + to) / 2, 2 * half + .1, long + .1)
 }
 
 export function buildFacilities(root: Group, island: Island) {
   const g = new Group()
   g.name = 'facilities'
   root.add(g)
-  for (const up of island.risers) escalator(g, island, up)
+  for (const up of island.risers) escalator(g, up)
   lift(g, island.lift)
+  room(g, island)
   const second = island !== islands[0]
-  for (const z of second ? [...hallLines, ...shellLines] : shellLines) for (const x of [-pierX, pierX]) pier(g, x, z, hazardBand())
+  for (const z of second ? [...hallLines, ...shellLines] : shellLines) for (const x of [-pierX, pierX]) pier(g, x, z)
   if (second) corridor(g)
 }
 
@@ -190,10 +250,9 @@ export function ruinFacilities(root: Group, {seed, risers}: Island) {
   }
   for (const up of risers) {
     const at = (d: number) => up.foot + up.dir * d
-    const spread = up.number === 6 ? 2.6 : 1
-    for (let i = 0; i < 24 * spread; i++) {
+    for (let i = 0; i < 62; i++) {
       const d = .4 + rand() * 9, size = .1 + rand() * .28
-      box(g as Group, stones[i % 3], (rand() * .7 - .35) * spread, risen(up, at(d)) + size * .3, at(d), size * 1.4, size * .5, size, rand() * .6 - .3, rand() * 3, rand() * .5 - .25)
+      box(g as Group, stones[i % 3], (rand() * .7 - .35) * 2.6, risen(up, at(d)) + size * .3, at(d), size * 1.4, size * .5, size, rand() * .6 - .3, rand() * 3, rand() * .5 - .25)
     }
     for (const s of [-1, 1]) rod(g as Group, rust, s * .5, risen(up, at(5)) + .9, at(5), s * .2, risen(up, at(2)) + .25, at(2), .03, 6)
   }

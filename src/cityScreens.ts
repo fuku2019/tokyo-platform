@@ -67,9 +67,10 @@ export function storeSigns() {
   return [banner, column]
 }
 
-// Advertisements beside track 1, all of them made up. Five on one sheet.
+// Advertisements beside track 1 and on the station building, all of them made
+// up. The last panel is bare and weathered.
 export function tracksideBoards() {
-  const w = 768, h = 512
+  const w = 768, h = 512, tall = 600
   const art = [
     (c: CanvasRenderingContext2D) => {
       rect(c, '#0d2f5c', 0, 0, w, h)
@@ -142,8 +143,15 @@ export function tracksideBoards() {
       txt(c, '秋葉原 電気街口広場', 384, 380, 44, '#24252b', 700)
     },
   ]
-  return art.map(draw => printed(w, h, .16, c => {
+  const bare = (c: CanvasRenderingContext2D) => {
+    rect(c, '#e9e8e3', 0, 0, w, h)
+    for (let i = 0; i < 260; i++) {
+      rect(c, i % 3 ? '#8f8d8518' : '#ffffff60', (i * 197) % w, (i * 83) % 300, 2 + i % 7, 20 + (i * 37) % 190)
+    }
+  }
+  return [...art, bare].map(draw => printed(w, tall, .16, c => {
     c.textAlign = 'center'
+    c.scale(1, tall / h)
     draw(c)
   }))
 }

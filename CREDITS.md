@@ -13,7 +13,7 @@
 
 ## Buildings around the station
 
-- Outlines, heights and storeys are processed from the [3D city model of Chiyoda, Tokyo (2025)](https://api.plateauview.mlit.go.jp/datacatalog/citygml/m:53394641). [Project PLATEAU](https://www.mlit.go.jp/plateau/) of the Ministry of Land, Infrastructure, Transport and Tourism publishes it for the local government, which holds the copyright. Its [terms](https://www.mlit.go.jp/plateau/site-policy/) allow use under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The buildings here are simplified to boxes, and twelve of them are lowered.
+- Outlines, heights and storeys are processed from the [3D city model of Chiyoda, Tokyo (2025)](https://api.plateauview.mlit.go.jp/datacatalog/citygml/m:53394641). [Project PLATEAU](https://www.mlit.go.jp/plateau/) of the Ministry of Land, Infrastructure, Transport and Tourism publishes it for the local government, which holds the copyright. Its [terms](https://www.mlit.go.jp/plateau/site-policy/) allow use under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The buildings here are simplified to boxes and a few plain shapes, and twelve of them are lowered.
 - The tracks, the platforms and the stairs of platforms 1–4, and the positions of the eastern tracks, follow [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the ODbL.
 - The ends of the platforms and the gaps in their roofs were measured on the [seamless aerial photos](https://maps.gsi.go.jp/development/ichiran.html) of the Geospatial Information Authority of Japan. No photo is included.
 

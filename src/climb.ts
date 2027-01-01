@@ -1,9 +1,10 @@
 import { Group, type Material, type Object3D } from 'three'
-import { hazardBand, roofing } from './canopy'
+import { roofing } from './canopy'
 import { barrier, outOfUse } from './deck'
+import { pier, pierX } from './pier'
 import { along, climb, girders, islands, lost, overhead, sobu, wingAt, type Flight, type Island, type Side } from './layout'
-import { block, box, label, once, paint, panel, random, rod, slab, strut } from './parts'
-import { columnSign, upSign, type Upper } from './sobuArt'
+import { block, box, label, once, paint, panel, random, rod, slab } from './parts'
+import { columnSign, upSign, upSignSize } from './sobuArt'
 import { rect, sheet, txt, white } from './stationArt'
 
 const wall = paint(0xd3d3ca, .56, .08)
@@ -15,7 +16,6 @@ const rubber = paint(0x2b2b2a, .8, .05)
 const ceiling = paint(0xc9cac3, .7, .03)
 const beam = paint(0xb9ad97, .58, .24)
 const plate = paint(0xa89c86, .62, .3)
-const base = paint(0x8c8a82, .93, .03)
 const tube = paint(0xe6fcff, .29, .07, 6.7)
 const dark = paint(0x3d4142, .7, .3)
 const door = paint(0x9fb0b0, .5, .3)
@@ -31,7 +31,9 @@ export const lowerSlope = (u: number) =>
   Math.min(landing, Math.max(0, ((foot - u) / depth + .5) * rise))
 export const upperSlope = (x: number) =>
   Math.min(deck, Math.max(landing, landing + ((turn - x) / depth + .5) * rise))
-export const shaftCeiling = (u: number) => u > shaft ? 4.2 : 4.45 + (shaft - u) / (shaft - side) * 2.2
+// Ceiling of the well that leads up through the canopy
+const mouth = 3.86, rising = 2.79
+export const shaftCeiling = (u: number) => u > shaft ? 3.5 : mouth + (shaft - u) / (shaft - side) * rising
 
 function handrails(g: Group, at: (d: number) => number[], length: number) {
   for (const h of [.65, .86]) {
@@ -41,8 +43,8 @@ function handrails(g: Group, at: (d: number) => number[], length: number) {
   const n = Math.round(length / 1.5)
   for (let i = 0; i <= n; i++) {
     const [x, y, u, dx, du] = at(length * (.03 + .94 * i / n))
-    rod(g, steel, x, y + .86, u, x, y + .58, u, .012, 6)
-    rod(g, steel, x, y + .58, u, x + dx * .09, y + .58, u + du * .09, .012, 6)
+    rod(g, steel, x, y + .86, u, x, y + .58, u, .012, 6).name = 'bracket'
+    rod(g, steel, x, y + .58, u, x + dx * .09, y + .58, u + du * .09, .012, 6).name = 'bracket'
   }
 }
 
@@ -128,18 +130,18 @@ function flights(g: Group, end: End) {
     box(first, trim, s * (outer + .004), .1, (foot + lane) / 2, .012, .2, foot - lane - .02)
     // Panel joints and a guard strip along the outside.
     for (let u = lane + 1.2; u < foot; u += 1.2) {
-      const top = u > shaft ? lowerSlope(u) + 1 : 3.75
+      const top = u > shaft ? lowerSlope(u) + 1 : 3.35
       box(first, trim, s * (outer + .002), top / 2, u, .006, top, .012)
     }
   }
-  const roofLength = Math.hypot(shaft - side, 2.2)
+  const roofLength = Math.hypot(shaft - side, rising), pitch1 = Math.atan2(rising, shaft - side)
   box(first, ceiling, 0, (shaftCeiling(shaft - .01) + shaftCeiling(side)) / 2 + .06, (shaft + side) / 2,
-    2 * outer + .1, .1, roofLength + .12, Math.atan2(2.2, shaft - side))
-  box(first, wall, 0, 4.33, shaft + .02, 2 * outer, .55, .08)
+    2 * outer + .1, .1, roofLength + .12, pitch1)
+  box(first, wall, 0, 3.74, shaft + .02, 2 * outer, .6, .08)
   for (const t of [.22, .5, .78]) {
     const u = shaft + (side - shaft) * t
-    box(first, trim, .9, shaftCeiling(u) - .06, u, .16, .07, 1.32, Math.atan2(2.2, shaft - side))
-    box(first, tube, .9, shaftCeiling(u) - .11, u, .05, .035, 1.24, Math.atan2(2.2, shaft - side))
+    box(first, trim, .9, shaftCeiling(u) - .06, u, .16, .07, 1.32, pitch1)
+    box(first, tube, .9, shaftCeiling(u) - .11, u, .05, .035, 1.24, pitch1)
   }
 
   // Outer wall of the second flight and the panel on the side of the tracks:
@@ -210,30 +212,6 @@ function serviceDoor() {
   })
 }
 
-// Riveted steel piers carry the line overhead. They stand in pairs on each
-// platform, just clear of the stairs, and spread into heavy cross girders.
-export const pierX = 1.9
-export function pier(root: Group, x: number, z: number, band: Material) {
-  block(x, z, .86, .86)
-  rod(root, base, x, 0, z, x, .16, z, .5, 24)
-  rod(root, beam, x, .16, z, x, 4.5, z, .36, 24)
-  rod(root, plate, x, .16, z, x, .5, z, .385, 24)
-  rod(root, band, x, 2.42, z, x, 2.76, z, .368, 24)
-  for (const y of [.5, 1.9, 3.4, 4.42]) rod(root, plate, x, y, z, x, y + .06, z, .384, 24)
-  // Flared head
-  for (let i = 0; i < 4; i++) {
-    rod(root, i % 2 ? plate : beam, x, 4.5 + i * .12, z, x, 4.62 + i * .12, z, .4 + i * .045, 24)
-  }
-  box(root, beam, x, 5.12, z, 1.7, .36, .56)
-  for (const s of [-1, 1]) {
-    box(root, plate, x, 5.31, z + s * .02, 1.9, .05, .62)
-    strut(root, beam, x + s * .5, 4.76, x + s * 1.2, 5.3, z, .2, .4)
-    for (let i = 0; i < 6; i++) {
-      rod(root, plate, x - .7 + i * .28, 5.12, z + s * .27, x - .7 + i * .28, 5.12, z + s * .3, .026, 6)
-    }
-  }
-}
-
 // An illuminated sign: a case as deep as its tubes with a frame around both prints.
 export function lightbox(g: Group, print: Material, y: number, z: number, w: number, h: number, thickness: number) {
   slab(g, dark, 0, y, z, w + .1, h + .1, thickness, .018)
@@ -258,8 +236,7 @@ export function buildClimb(root: Group, island: Island) {
   const g = new Group()
   g.name = 'climb'
   root.add(g)
-  const band = hazardBand()
-  for (const s of [-1, 1]) for (const u of girders) for (const x of [-pierX, pierX]) pier(g, x, sobu.z + s * u, band)
+  for (const s of [-1, 1]) for (const u of girders) for (const x of [-pierX, pierX]) pier(g, x, sobu.z + s * u)
   for (const flight of island.flights) {
     const {number, dir, open} = flight
     const part = new Group()
@@ -276,8 +253,8 @@ export function buildClimb(root: Group, island: Island) {
     guide.name = 'guide'
     guide.userData.at = z
     g.add(guide)
-    lightbox(guide, upSign(number), 2.86, z, 2.56, .4, .24)
-    for (const x of [-.42, .42]) rod(guide, steel, x, 3.09, z, x, overhead(island, x, z) - .1, z, .02, 8)
+    lightbox(guide, upSign(number), 2.58, z, ...upSignSize, .2)
+    for (const x of [-.42, .42]) rod(guide, steel, x, 2.76, z, x, overhead(island, x, z) - .1, z, .02, 8)
     for (const x of [-1, 1]) {
       const board = columnSign(number, '↑')
       slab(g, dark, x * (outer + .035), 2.05, at(foot - 6.2), .09, 1.08, .28, .01)
@@ -323,7 +300,7 @@ export function ruinClimb(root: Group, island: Island) {
       if (flight.name === 'upper flight') {
         for (const o of flight.children) {
           // A few treads still cling to the landing.
-          if (o.position.x < turn - 1.1 || o.scale.x > 3 || o.type === 'Mesh' && o.position.x === 0) o.visible = false
+          if (o.name === 'bracket' || o.position.x < turn - 1.1 || o.scale.x > 3 || o.type === 'Mesh' && o.position.x === 0) o.visible = false
         }
       }
       if (flight.name === 'lower flight') {
