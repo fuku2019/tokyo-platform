@@ -1,8 +1,10 @@
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
-import { edges, midline, sobu, start, type Side } from './layout'
+import { edges, midline, type Side } from './layout'
 import { box, label, paint, rod } from './parts'
+import { sheet } from './stationArt'
 import { concrete, paving } from './surface'
 import { texture } from './cityAtlas'
+import { tracksideBoards } from './cityScreens'
 
 type Random = () => number
 
@@ -70,72 +72,6 @@ function avenue(scene: Group, rand: Random) {
   }
 }
 
-function distribution(scene: Group, x: number, rand: Random) {
-  const pole = paint(0x958f81, .89)
-  const insulator = paint(0xc1c2af, .4)
-  const arm = paint(0x767775, .45, .45)
-  const line = paint(0x222425, .55)
-  const transformer = paint(0x848888, .56, .5)
-  const rungs = [.1, -.1]
-  const circuits = [
-    [-1.24, .19, .014], [.12, .19, .013], [1.24, .19, .014],
-    [-.82, -2.49, .035], [-.54, -2.5, .019], [.92, -2.53, .025],
-    [.52, -3.58, .029], [.32, -4.18, .031], [.48, -4.46, .017],
-  ]
-  let last: { z: number, h: number } | undefined
-  for (let z = -108; z < 130; z += 22 + rand() * 6) {
-    const h = 5.4 + rand() * 1.7
-    // The circuits go underground where the line crosses overhead.
-    if (z > sobu.z - sobu.halls[-1].depth - 2 && z < sobu.z + sobu.halls[1].depth + 2) {
-      last = undefined
-      continue
-    }
-    if (last && last.z < sobu.z && z > sobu.z) last = undefined
-    const near = Math.abs(z) < 82
-    rod(scene, pole, x, -7.5, z, x, h + .4, z, .148, 9)
-    box(scene, arm, x, h, z + .16, 2.84, .12, .09)
-    box(scene, arm, x, h - 2.69, z + .17, 2.17, .1, .1)
-    box(scene, arm, x + .29, h - 4.18, z + .19, 1.15, .1, .09)
-    for (const s of [-1, 1]) {
-      rod(scene, arm, x, h - 1, z + .16, x + s * 1.16, h, z + .16, .035, 5)
-      if (!near || rand() < .27) continue
-      const tx = x + s * .63
-      rod(scene, transformer, tx, h - 2.61, z, tx, h - 1.54, z, .36, 10)
-      rod(scene, arm, tx, h - 1.55, z, tx, h - 1.45, z, .39, 10)
-      for (const a of [-1, 1]) {
-        const dx = a * .16
-        rod(scene, insulator, tx + dx, h - 1.5, z, tx + dx, h - 1.27, z, .061, 6)
-        rod(scene, line, tx + dx, h - 1.27, z, tx + dx * 2, h, z + .16, .017, 5)
-      }
-    }
-    if (near) {
-      box(scene, transformer, x, h - 3.48, z + .27, .57, .53, .29)
-      for (let i = 0; i < 13; i++) {
-        box(scene, arm, x + rungs[i % 2] * 2, h - 5.2 + .36 * i, z, .29, .033, .034)
-      }
-      for (let i = 0; i < 8; i++) {
-        rod(scene, arm, x, h - i * .76, z, x, h - i * .76 + .07, z, .17)
-      }
-    }
-    for (const [offset, dy, radius] of circuits) {
-      const cx = x + offset
-      if (dy > -3) rod(scene, insulator, cx, h + dy - .23, z + .16, cx, h + dy, z + .16, .062)
-      if (!last) continue
-      const sag = .28 + radius * 11 + rand() * .18
-      const steps = near ? 7 : 4
-      const height = (t: number) => last!.h + (h - last!.h) * t + dy - sag * 4 * t * (1 - t)
-      const span = z - last.z
-      for (let j = 0; j < steps; j++) {
-        const a = j / steps
-        const b = (j + 1) / steps
-        rod(scene, line, cx, height(a), last.z + a * span + .16,
-          cx, height(b), last.z + b * span + .16, radius, 4)
-      }
-    }
-    last = { z, h }
-  }
-}
-
 function viaduct(scene: Group, x: number, edge: Side) {
   const cast = concrete('concrete_floor_worn_001', 0xa6a3a0, .84, .4)
   const iron = paint(0x63635e, .55, .32)
@@ -166,39 +102,47 @@ function viaduct(scene: Group, x: number, edge: Side) {
   }
 }
 
+// A row of large advertisements faces platform 1 from behind the parapet.
+function hoardings(scene: Group) {
+  const g = new Group()
+  g.name = 'hoardings'
+  scene.add(g)
+  const frame = paint(0x8a8f8f, .45, .5)
+  const back = paint(0x4a4e50, .7, .3)
+  const width = 4.56, height = 3.04, x = edges[1] + .34
+  tracksideBoards().forEach((art, i) => {
+    const z = 32.8 + i * 4.9, y = .42 + height / 2
+    box(g, frame, x + .07, y, z, .12, height + .2, width + .2)
+    sheet(g, art, x, y, z, width, height, -Math.PI / 2)
+    for (const s of [-1, 1]) {
+      box(g, back, x + .2, (y + height / 2 - 1.9) / 2, z + s * 1.6, .12, y + height / 2 + 1.9, .12)
+      rod(g, back, x + .2, y + 1, z + s * 1.6, x + 1.5, -1.2, z + s * 1.6, .045, 5)
+    }
+  })
+}
+
+// Trees and lamps stand where the real squares are: north-west of the line
+// overhead, and around the bus stops in the east.
+const trees = [
+  [23.5, 47], [24, 61], [22.5, 74], [30, 84], [24.5, 97], [33, 108], [22, 121], [38, 62], [45, 72], [43, 104],
+  [-62, 66], [-63, 80], [-62, 94], [-92, 66], [-94, 88], [-118, 48], [-120, 62], [-119, 76], [-118, 90], [-119, 104],
+]
+const lamps = [[19.5, 40], [20, 56], [20.5, 72], [20, 88], [20, 104], [36, 50], [37, 78], [-57, 60], [-57, 76], [-57, 92], [-58, 108]]
+
 export function streets(scene: Group, rand: Random) {
   const asphalt = concrete('asphalt_02', 0x8b8884, .86, .4)
-  const curb = paint(0xb7b4ae, .81)
-  const ivory = paint(0xd8d5c3, .8)
   const chrome = paint(0x9c9e9d, .45, .52)
   const lamp = paint(0xffecd5, .47, 0, 1.21)
   const tree = avenue(scene, rand)
   paving(scene, asphalt, midline, 0, 516, 530, 5, -7.5)
-  for (const side of [1, -1] as Side[]) {
-    const outer = edges[side]
-    const center = outer + side * 5.45
-    viaduct(scene, outer, side)
-    distribution(scene, outer + side * 2, rand)
-    for (const lane of [-1, 1]) {
-      box(scene, curb, center + lane * 4.1, -7.443, 0, 1.44, .14, 278)
-      box(scene, ivory, center + lane * 3.05, -7.485, 0, .132, .02, 278)
-    }
-    for (let z = -117; z < 120; z += 9) box(scene, ivory, center, -7.48, z, .14, .025, 4.43)
-    for (const z of [-50, -11, 39]) {
-      for (let i = -4; i <= 4; i++) {
-        box(scene, ivory, center + i * .7, -7.463, z, .37, .019, 2.94)
-      }
-    }
-    for (let z = -85; z < 96; z += 16.5) {
-      const px = center + side * 3.76
-      rod(scene, chrome, px, -7.5, z, px, -.41, z, .081)
-      rod(scene, chrome, px, -.53, z, px - side * 1.46, -.04, z, .055)
-      box(scene, chrome, px - side * 1.49, -.08, z, .74, .16, .37)
-      box(scene, lamp, px - side * 1.49, -.17, z, .625, .068, .33)
-      tree(px, -7.36, z + 5.4, 6.61 + rand() * 3.14)
-    }
-  }
-  for (const [x, z] of [[21, -5.91], [22, -20.09], [25, -20.66], [26, -6.31]]) {
-    tree(x, -7.5, start.z + z, 8.9 + rand() * 2.34)
+  for (const side of [1, -1] as Side[]) viaduct(scene, edges[side], side)
+  hoardings(scene)
+  for (const [x, z] of trees) tree(x, -7.5, z, 7.2 + rand() * 2.4)
+  for (const [x, z] of lamps) {
+    const side = Math.sign(x)
+    rod(scene, chrome, x, -7.5, z, x, -.41, z, .081)
+    rod(scene, chrome, x, -.53, z, x + side * 1.46, -.04, z, .055)
+    box(scene, chrome, x + side * 1.49, -.08, z, .74, .16, .37)
+    box(scene, lamp, x + side * 1.49, -.17, z, .625, .068, .33)
   }
 }

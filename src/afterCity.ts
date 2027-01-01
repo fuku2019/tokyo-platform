@@ -2,6 +2,8 @@ import {
   BufferGeometry, ExtrudeGeometry, Float32BufferAttribute,
   Group, Mesh, MeshStandardMaterial, Shape, Vector3,
 } from 'three'
+import { lots } from './cityPlan'
+import { barriers, level, lines } from './cityRails'
 import { eastEdge, hallDepth, islandSpan, midline, sobu, start, westEdge, type Side } from './layout'
 import { fallen, torn } from './overpass'
 import { wells } from './sobuHall'
@@ -81,7 +83,7 @@ function reclaim(g: Group, grove: Grove, rand: Rng) {
   const rear = g.children[0]
   if (!(rear instanceof Mesh) || !rear.material.metalnessMap || Math.abs(rear.rotation.y - Math.PI) > .01) return
   const w = rear.scale.x, h = rear.scale.y, d = -rear.position.z
-  const near = Math.abs(g.position.x - midline) < 38
+  const near = Math.abs(g.position.x - midline) < 50
   const old = [...g.children].filter((m): m is Mesh => m instanceof Mesh)
   const front = old.find(m => m.material === rear.material && Math.abs(m.position.z) < .001 && m !== rear)
   if (!front || d < 7) return
@@ -141,16 +143,26 @@ function reclaim(g: Group, grove: Grove, rand: Rng) {
     if (i % 2 === 0) continue
     const count = Math.floor(3 + 6 * rand())
     const mouth = world(x, top, .35)
+    const out = new Vector3(0, 0, 1).applyQuaternion(g.quaternion), along = new Vector3(out.z, 0, -out.x)
     const tendril = [p, mouth.clone()]
     for (let j = 0; j < count; j++) {
-      mouth.x -= Math.sign(g.position.x) * .071
+      mouth.addScaledVector(out, .071).addScaledVector(along, rand() * .37 - .185)
       mouth.y = Math.min(roof + .33, mouth.y) - .52
-      mouth.z += rand() * .37 - .185
       tendril.push(mouth.clone())
       grove.cluster(mouth, size * (1 - .69 * j / count), false, 4, 1.72)
     }
     grove.vine(tendril)
   }
+}
+
+// Whether a building leaves no room for a trunk here.
+function builtUp(x: number, z: number, margin = .9) {
+  return lots.some(([, cx, cz, turn, w, d, base]) => {
+    if (base) return false
+    const dx = x - cx, dz = z - cz, c = Math.cos(turn), s = Math.sin(turn)
+    const across = dx * c - dz * s, back = -(dx * s + dz * c)
+    return Math.abs(across) < w / 2 + margin && back > -margin && back < d + margin
+  })
 }
 
 function concreteGarden(grove: Grove, rand: Rng) {
@@ -161,7 +173,10 @@ function concreteGarden(grove: Grove, rand: Rng) {
         const offset = 1.57 + j * 3.95 + rand() * 1.93
         const gap = side > 0 && z < start.z - 6.8 && z > start.z - 23.3
         const height = gap ? 9.82 + rand() * 2.93 : 11.75 + rand() * 7.53
-        grove.tree(x + side * offset, -7.5, z, height, j > 0 || Math.abs(z) > 56)
+        const far = j > 0 || Math.abs(z) > 56
+        // In the east the trees have rooted in the ballast of the main lines.
+        if (side < 0) grove.tree(x - offset, level - .3, z, height * .62, far)
+        else if (!builtUp(x + offset, z)) grove.tree(x + offset, -7.5, z, height, far)
       }
     }
     // Small colonies along the expansion joints in the viaduct. Low plants
@@ -179,6 +194,34 @@ function concreteGarden(grove: Grove, rand: Rng) {
         grove.cluster(p, 1.27, true, 5, 1.65)
       }
     }
+  }
+}
+
+// The main lines east of the station: the barrier has lost some of its panels,
+// the wires are down and the tracks have vanished under the undergrowth.
+function mainLines(g: Group, grove: Grove, rand: Rng) {
+  for (const m of [...g.children]) {
+    if (!(m instanceof Mesh)) continue
+    if (m.name === 'panel' && rand() < .17) m.visible = false
+    if (m.name === 'wire' && rand() < .6) m.visible = false
+    if (m.name === 'steel') m.material = iron
+  }
+  for (const {tracks} of lines) for (const x of tracks) {
+    for (let z = -74; z < 74; z += 2.2 + rand() * 3.4) {
+      grove.cluster(new Vector3(x + rand() * 2.4 - 1.2, level, z), 1 + rand() * 1.3, true, 5)
+    }
+  }
+  for (const [x, top] of barriers) for (let z = -72; z < 72; z += 2.6 + rand() * 6) {
+    const p = new Vector3(x, top + .05, z), tendril = [p.clone()]
+    grove.cluster(p, .6 + rand() * .8, false, 5)
+    for (let j = 0; j < 3; j++) {
+      p.y -= .45
+      p.x += .05
+      p.z += rand() * .3 - .15
+      tendril.push(p.clone())
+      grove.cluster(p, .9 - j * .2, false, 4, 1.6)
+    }
+    grove.vine(tendril)
   }
 }
 
@@ -223,6 +266,12 @@ export function afterCity(root: Group) {
   for (const item of root.children) {
     if (item instanceof Group && item.position.y === -7.5 && Math.abs(item.position.x) > 17) {
       reclaim(item, grove, rand)
+    }
+    if (!(item instanceof Group)) continue
+    if (item.name === 'main lines') mainLines(item, grove, rand)
+    // Most of the advertisements have peeled off their steel sheets.
+    if (item.name === 'hoardings') for (const m of item.children) {
+      if (m instanceof Mesh && m.geometry.type === 'PlaneGeometry' && rand() < .6) m.visible = false
     }
   }
   concreteGarden(grove, rand)

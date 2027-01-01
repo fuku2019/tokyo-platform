@@ -55,8 +55,9 @@ export const localXGLSL = /*glsl*/`
   float localX(float x) { return x < ${midline.toFixed(3)} ? x + ${islandSpan.toFixed(3)} : x; }
 `
 
-// Where a visit begins, south of the Sōbu Line. The sun sets over the plaza
-// from here, and the abandoned train and the pools are laid out around it.
+// Where a visit begins, south of the Sōbu Line. The sun sets over the
+// roofs of the Electric Town from here, and the abandoned train and the pools
+// are laid out around it.
 export const start = {x: 2.36, z: -7.54}
 export const wreckFront = start.z - 12.8
 

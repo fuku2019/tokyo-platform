@@ -12,6 +12,8 @@ Both island platforms are open. In 2026, reach the other one through the subway 
 
 Tracks 1–6, their directions, line colors and station numbers follow the real station, as do the position of the Chūō-Sōbu Line above the middle of the lower platforms, the halls on both sides of it and the stairs that turn towards it. The platforms are shortened, platforms 5 and 6 have only the stairs down to the other tracks, their lift and further exits are closed, the subway is simplified, no trains run on tracks 5 and 6, and all shops and advertisements are fictional.
 
+The buildings in view of platforms 1–4 stand where the real ones do, with their surveyed outlines and heights. `npm run city` generates them from the 3D city model of Project PLATEAU and writes `src/cityPlan.ts`. Their facades are only modelled after the originals. Twelve buildings in the southwest are lower than in reality, because the evening sun would not reach the platforms otherwise. The tracks of the Ueno–Tokyo Line and the Tōhoku Shinkansen east of platform 4 stay empty.
+
 The initial avatar is `public/AvatarSample_L.vrm`. Press **Esc** to release the mouse, then drop a self-contained `.vrm` file anywhere on the page to replace it. Dropped models stay in the browser. **R** restarts the walk with the current avatar. Reload the page to restore the default.
 
 In 2126, press **F** to switch all water reflections between SSR and planar.

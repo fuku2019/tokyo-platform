@@ -66,3 +66,84 @@ export function storeSigns() {
   })
   return [banner, column]
 }
+
+// Advertisements beside track 1, all of them made up. Five on one sheet.
+export function tracksideBoards() {
+  const w = 768, h = 512
+  const art = [
+    (c: CanvasRenderingContext2D) => {
+      rect(c, '#0d2f5c', 0, 0, w, h)
+      for (let i = 0; i < 46; i++) rect(c, ['#1c5c93', '#2b87b5', '#164a7c'][i % 3], (i * 137) % w, (i * 71) % h, 60 + i % 5 * 18, 5, 3)
+      for (const [x, y, s, color] of [[560, 200, 1.5, '#ffb03a'], [640, 340, 1, '#ff7a4d'], [470, 380, .8, '#ffe08a']] as const) {
+        c.fillStyle = color
+        c.beginPath()
+        c.ellipse(x, y, 74 * s, 40 * s, 0, 0, Math.PI * 2)
+        c.moveTo(x + 62 * s, y)
+        c.lineTo(x + 118 * s, y - 38 * s)
+        c.lineTo(x + 118 * s, y + 38 * s)
+        c.fill()
+        rect(c, '#14202c', x - 46 * s, y - 14 * s, 13 * s, 13 * s, 6 * s)
+      }
+      txt(c, '夜の水族館', 230, 150, 88, white, 900)
+      txt(c, '夏休み 毎日２１時まで', 230, 250, 38, '#a9e2ff', 700)
+      txt(c, '墨田みずべ水族館', 230, 440, 42, white, 800)
+    },
+    (c: CanvasRenderingContext2D) => {
+      rect(c, '#f4ead6', 0, 0, w, h)
+      rect(c, '#6b3b22', 430, 170, 250, 220, 40)
+      rect(c, '#f4ead6', 462, 200, 186, 160, 26)
+      rect(c, '#3b1f12', 480, 216, 150, 128, 18)
+      rect(c, '#6b3b22', 660, 220, 76, 110, 34)
+      rect(c, '#f4ead6', 680, 242, 34, 66, 16)
+      for (const x of [500, 550, 600]) rect(c, '#c9b39a', x, 70, 12, 80, 6)
+      txt(c, '回路珈琲', 220, 170, 96, '#3b1f12', 900)
+      txt(c, 'ひと息、つなごう。', 220, 275, 42, '#8a5a3a', 700)
+      txt(c, '電気街口を出てすぐ', 220, 440, 34, '#3b1f12', 700)
+    },
+    (c: CanvasRenderingContext2D) => {
+      rect(c, '#f6c415', 0, 0, w, h)
+      rect(c, '#1b2a33', 0, 388, w, 124)
+      rect(c, '#e8eef0', 300, 210, 440, 150, 30)
+      rect(c, '#2c8f4e', 300, 300, 440, 26)
+      for (let i = 0; i < 5; i++) rect(c, '#23323a', 330 + i * 80, 232, 58, 50, 8)
+      for (let i = 0; i < 6; i++) rect(c, '#1b2a33', 330 + i * 70, 350, 36, 36, 18)
+      txt(c, '鉄道模型フェア', 384, 104, 92, '#1b2a33', 900)
+      txt(c, '模型工房 秋葉原本店 ８階', 384, 450, 48, '#f6c415', 800)
+    },
+    (c: CanvasRenderingContext2D) => {
+      const sky = c.createLinearGradient(0, 0, 0, h)
+      sky.addColorStop(0, '#2d86c9')
+      sky.addColorStop(1, '#d9f0f5')
+      c.fillStyle = sky
+      c.fillRect(0, 0, w, h)
+      c.fillStyle = '#4b8b57'
+      c.beginPath()
+      c.moveTo(0, 400)
+      for (let x = 0; x <= w; x += 32) c.lineTo(x, 390 - 90 * Math.abs(Math.sin(x / 130)) - 24 * Math.sin(x / 37))
+      c.lineTo(w, h)
+      c.lineTo(0, h)
+      c.fill()
+      rect(c, '#3a6f49', 0, 430, w, 82)
+      txt(c, '高原まで、９０分。', 384, 130, 84, white, 900)
+      txt(c, '夏の旅きっぷ 発売中', 384, 470, 46, white, 800)
+    },
+    (c: CanvasRenderingContext2D) => {
+      rect(c, '#b3122a', 0, 0, w, h)
+      for (let i = 0; i < 12; i++) {
+        c.fillStyle = i % 2 ? '#c81d36' : '#a10d22'
+        c.beginPath()
+        c.moveTo(384, 300)
+        c.arc(384, 300, 640, i * Math.PI / 6, (i + 1) * Math.PI / 6)
+        c.fill()
+      }
+      rect(c, '#fff6dc', 84, 70, 600, 372, 20)
+      txt(c, '電気まつり', 384, 180, 112, '#b3122a', 900)
+      txt(c, '８月２９日 ・ ３０日', 384, 290, 58, '#24252b', 800)
+      txt(c, '秋葉原 電気街口広場', 384, 380, 44, '#24252b', 700)
+    },
+  ]
+  return art.map(draw => printed(w, h, .16, c => {
+    c.textAlign = 'center'
+    draw(c)
+  }))
+}

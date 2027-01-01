@@ -1,45 +1,107 @@
-import { Group, Mesh, MeshStandardMaterial, BoxGeometry, PlaneGeometry } from 'three'
+import { BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
 import { box, rod, paint, label, random } from './parts'
 import { cityAtlas, texture, walls } from './cityAtlas'
+import { lots, type Lot } from './cityPlan'
+import { buildMainLines } from './cityRails'
+import { midline } from './layout'
 import { storeSigns, visionScreen } from './cityScreens'
 import { streets } from './cityStreet'
-import { midline, sobu, start } from './layout'
 import { buildOverpass } from './overpass'
 import { yieldPage } from './startup'
 
 const ground = -7.5
 const halfTurn = Math.PI * .5
 
-// A whole building per box beyond the first two blocks. This keeps the
-// disappearing silhouettes dense without submitting thousands of tiny panes.
-function highRise(rand: () => number, style: number) {
+// Facades seen from some way off are printed, twelve storeys to a sheet.
+const looks = {
+  glass: {wall: '#7f979a', bays: 8, pane: [1, 4, 79], tint: [58, 92, 98], light: '#a9c3c2', rib: '#c9d3cf'},
+  grid: {wall: '#c3c1b7', bays: 6, pane: [13, 20, 46], tint: [52, 66, 74], light: '#d9d7cb', rib: ''},
+  ribbon: {wall: '#d8d4c8', bays: 6, pane: [0, 26, 36], tint: [38, 46, 52], light: '#e4e1d6', rib: '#55595a'},
+  metal: {wall: '#b3b5b4', bays: 16, pane: [3, 0, 0], tint: [60, 64, 66], light: '#c8cac8', rib: '#8b8e8e'},
+  tile: {wall: '#c8b89f', bays: 5, pane: [26, 22, 42], tint: [60, 66, 66], light: '#d8cbb4', rib: ''},
+  brown: {wall: '#8f5f42', bays: 5, pane: [15, 18, 48], tint: [44, 42, 42], light: '#c9b79a', rib: ''},
+}
+type Look = keyof typeof looks
+const sheet = {width: 512, height: 1024, floors: 12}
+
+function print(rand: () => number, look: Look) {
+  const {wall, bays, pane: [inset, top, height], tint, light, rib} = looks[look]
   const c = document.createElement('canvas')
-  c.width = 768
-  c.height = 1024
+  c.width = sheet.width
+  c.height = sheet.height
   const ctx = c.getContext('2d')!
-  ctx.fillStyle = walls[style]
-  ctx.fillRect(0, 0, c.width, c.height)
-  const cols = style === 6 ? 12 : 6
-  const spacing = c.width / cols
-  const inset = style === 4 ? 22 : style === 6 ? 2 : 12
-  for (let i = 0; i < 12; i++) {
-    const y = Math.floor(i * 1024 / 12)
-    for (let j = 0; j < cols; j++) {
-      const x = j * spacing
-      const tone = 44 + rand() * 78
-      ctx.fillStyle = rand() < .06 ? '#ce9e62' : `rgb(${tone},${tone + 12},${tone + 17})`
-      ctx.fillRect(x + inset, y + 8, spacing - 2 * inset, 59)
-      ctx.fillStyle = '#121f239b'
-      ctx.fillRect(x + inset, y + 8, spacing - 2 * inset, 6)
-      ctx.fillStyle = '#ccccbe'
-      ctx.fillRect(x + spacing / 2 - 2, y + 8, 3, 59)
-    }
-    ctx.fillStyle = '#0b0d1055'
-    ctx.fillRect(0, y, 768, style === 4 ? 20 : 5)
-    ctx.fillStyle = '#f0efdb'
-    ctx.fillRect(0, y - 5, 768, 4)
+  const fill = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, w, h)
   }
-  return new MeshStandardMaterial({ map: texture(ctx), roughness: .48, metalness: .24 })
+  fill(wall, 0, 0, c.width, c.height)
+  const span = c.width / bays
+  for (let i = 0; i < sheet.floors; i++) {
+    const y = Math.round(i * c.height / sheet.floors)
+    for (let j = 0; j < bays && height; j++) {
+      const x = j * span, width = span - 2 * inset
+      const tone = .74 + rand() * .5
+      const lit = rand() < .05
+      fill(lit ? '#d0a468' : `rgb(${tint.map(v => Math.round(v * tone)).join()})`, x + inset, y + top, width, height)
+      // The sky in the upper part of the glass and blinds behind it
+      fill('#cfe0e42b', x + inset, y + top, width, height * (.25 + rand() * .3))
+      if (!lit && rand() < .3) fill('#e6e1d04a', x + inset, y + top, width, height * rand() * .7)
+      if (look !== 'glass') {
+        fill('#14181b90', x + inset, y + top, width, 3)
+        fill(light, x + inset - 1, y + top + height, width + 2, 2)
+        if (look !== 'ribbon') fill(wall, x + span / 2 - 1, y + top, 2, height)
+      }
+    }
+    if (look === 'glass') fill('#4a6063', 0, y, c.width, 3)
+    fill('#00000024', 0, y, c.width, 2)
+    fill(light, 0, y + 2, c.width, 1)
+  }
+  if (rib) for (let j = 0; j < bays; j++) {
+    fill(rib, j * span, 0, look === 'metal' ? 7 : 2, c.height)
+    if (look === 'metal') fill('#ffffff40', j * span + 9, 0, 6, c.height)
+  }
+  return new MeshStandardMaterial({
+    map: texture(ctx), roughness: look === 'glass' ? .24 : look === 'metal' ? .42 : .72, metalness: look === 'glass' || look === 'metal' ? .36 : .06,
+  })
+}
+
+// One wall of any size out of pieces of a sheet, with whole bays and storeys
+// counted from the roof down.
+function printed(parent: Group, mat: MeshStandardMaterial, look: Look, x: number, top: number, z: number,
+  width: number, height: number, story: number, angle: number) {
+  const perSheet = looks[look].bays
+  const bay = look === 'metal' ? 1.5 : look === 'glass' ? 2 : 3.3
+  const bays = Math.max(1, Math.round(width / bay)), floors = height / story
+  const position: number[] = [], uv: number[] = [], index: number[] = []
+  for (let i = 0; i < bays; i += perSheet) for (let j = 0; j < floors; j += sheet.floors) {
+    const u = Math.min(1, (bays - i) / perSheet), v = Math.min(1, (floors - j) / sheet.floors)
+    const x0 = (i / bays - .5) * width, x1 = x0 + u * perSheet / bays * width
+    const y0 = -j * story, y1 = y0 - v * sheet.floors * story
+    const n = position.length / 3
+    position.push(x0, y0, 0, x1, y0, 0, x0, y1, 0, x1, y1, 0)
+    uv.push(0, 1, u, 1, 0, 1 - v, u, 1 - v)
+    index.push(n, n + 2, n + 1, n + 2, n + 3, n + 1)
+  }
+  const geometry = new BufferGeometry()
+  geometry.setAttribute('position', new Float32BufferAttribute(position, 3))
+  geometry.setAttribute('uv', new Float32BufferAttribute(uv, 2))
+  geometry.setIndex(index)
+  geometry.computeVertexNormals()
+  const mesh = new Mesh(geometry, mat)
+  mesh.position.set(x, top, z)
+  mesh.rotation.y = angle
+  parent.add(mesh)
+}
+
+// How the best-known neighbours look: a print for those further away, and a
+// row of the atlas for the ones beside the station.
+const known: Record<string, {look: Look, style: number, story?: number, shop?: boolean, blind?: number}> = {
+  hotel: {look: 'grid', style: 5, story: 3.4}, lift: {look: 'glass', style: 6, story: 3.8}, atre: {look: 'tile', style: 3, story: 4, blind: .7},
+  e9e111: {look: 'glass', style: 6, story: 4.4}, hobby: {look: 'ribbon', style: 3, story: 4.1}, arcade: {look: 'ribbon', style: 1, shop: true},
+  plaza: {look: 'glass', style: 6, story: 4.2}, daibiru: {look: 'glass', style: 6, story: 4.5}, udx: {look: 'glass', style: 6, story: 4.5},
+  camera: {look: 'metal', style: 1, story: 5}, hankyu: {look: 'grid', style: 1, story: 3.4}, centre: {look: 'grid', style: 1, story: 4.3},
+  beside: {look: 'grid', style: 1, story: 3.9}, tower: {look: 'glass', style: 6, story: 4.3}, motor: {look: 'grid', style: 3, story: 4.2},
+  abe: {look: 'brown', style: 4},
 }
 
 function airConGrille() {
@@ -80,8 +142,8 @@ export async function buildCity(scene: Group) {
   const railing = paint(0x555758, .47, .47)
   const wall = walls.map(tint => paint(tint, .85, .04))
   const fan = airConGrille()
-  const prism = new BoxGeometry()
-  const towers = [1, 4, 5, 6].map(style => highRise(rand, style))
+  const plane = new PlaneGeometry()
+  const prints = Object.fromEntries((Object.keys(looks) as Look[]).map(look => [look, print(rand, look)])) as Record<Look, MeshStandardMaterial>
 
   function billboard(g: Group, w: number, h: number, index: number) {
     const width = Math.min(9, w * .92)
@@ -157,42 +219,99 @@ export async function buildCity(scene: Group) {
     }
   }
 
-  let boardNumber = 0
-  function building(side: number, x: number, z: number, w: number, floors: number, detailed: boolean,
-    landmark?: {style: number, story: number, depth: number}) {
+  // A bare wall where nobody on the lower platforms can see it.
+  function blank(g: Group, style: number, x: number, y: number, z: number, w: number, h: number, angle = 0) {
+    const m = new Mesh(plane, wall[style])
+    m.position.set(x, y, z)
+    m.scale.set(w, h, 1)
+    m.rotation.y = angle
+    g.add(m)
+  }
+
+  // The same building may consist of several boxes. They share one look.
+  const manner = new Map<string, {look: Look, style: number, shop: boolean, story?: number, blind?: number}>()
+  function mannerOf(name: string) {
+    if (!manner.has(name)) {
+      const k = known[name]
+      manner.set(name, k ? {...k, shop: !!k.shop} : {
+        look: (['grid', 'tile', 'brown', 'ribbon', 'grid', 'tile'] as Look[])[sample(6)], style: sample(walls.length), shop: rand() < .8,
+      })
+    }
+    return manner.get(name)!
+  }
+  const storey = (top: number, storeys: number, story?: number) =>
+    story ?? (storeys && top / storeys > 2.7 && top / storeys < 5 ? top / storeys : 3.4)
+
+  function distant([name, x, z, turn, w, d, base, top, low, sides, , storeys]: Lot) {
     const g = new Group()
+    g.name = 'tower'
+    g.position.set(x, ground, z)
+    g.rotation.y = turn
     scene.add(g)
-    g.position.set(side * x, ground, z)
-    g.rotation.y = -side * halfTurn
-    const style = landmark?.style ?? sample(walls.length)
+    const {look, style, story} = mannerOf(name)
+    const h = top - base
+    // Lift housings and plant rooms on the roof, and decks over the street
+    if (base && h < 6.5 || !storeys && h < 10) {
+      box(g, base ? wall[style] : roof, 0, base + h / 2, -d / 2, w, h, d)
+      return g
+    }
+    const from = Math.min(low, top - 2), height = top - from
+    const floor = storey(top, storeys, story)
+    printed(g, prints[look], look, 0, top, 0, w, height, floor, 0)
+    for (const [bit, side] of [[1, 1], [2, -1]]) {
+      if (sides & bit) printed(g, prints[look], look, side * w / 2, top, -d / 2, d, height, floor, side * halfTurn)
+      else blank(g, style, side * w / 2, (top + base) / 2, -d / 2, d, h, side * halfTurn)
+    }
+    if (sides & 4) printed(g, prints[look], look, 0, top, -d, w, height, floor, Math.PI)
+    else blank(g, style, 0, (top + base) / 2, -d, w, h, Math.PI)
+    for (const [cx, cz, cw, angle, seen] of [
+      [0, 0, w, 0, 8], [w / 2, -d / 2, d, halfTurn, 1], [-w / 2, -d / 2, d, -halfTurn, 2], [0, -d, w, Math.PI, 4],
+    ]) if ((sides | 8) & seen && from > base + .1) blank(g, style, cx, (base + from) / 2, cz, cw, from - base, angle)
+    box(g, roof, 0, top - .35, -d / 2, w - .2, .1, d - .2)
+    // An upper part may overhang the one below it.
+    if (base) box(g, roof, 0, base + .07, -d / 2, w - .2, .1, d - .2)
+    return g
+  }
+
+  let boardNumber = 0
+  function building([name, x, z, turn, w, d, , top, low, sides, close, storeys]: Lot) {
+    const g = new Group()
+    g.name = 'building'
+    scene.add(g)
+    g.position.set(x, ground, z)
+    g.rotation.y = turn
+    const {style, story: usual, shop: sells, blind = 0} = mannerOf(name)
+    // The parapet ends at the surveyed height.
+    const h = top - .63
     const office = [1, 3, 6].includes(style)
-    const story = landmark?.story ?? (office ? range(3.2, 3.48) : range(2.84, 3.14))
-    const h = floors * story
-    const d = landmark?.depth ?? range(8, 13)
-    const bays = Math.max(2, Math.round(w / range(2.45, 3.46)))
-    const across = Math.round(d / 3.43)
-    // Flats are rare in the blocks facing the station.
-    const terrace = !landmark && !office && rand() < (detailed ? .16 : .72)
-    const shop = !landmark && !terrace && rand() < .94
+    const floors = Math.max(1, Math.round(h / storey(h, storeys, usual)))
+    const story = h / floors
+    // Everything below this storey is out of sight.
+    const first = Math.min(floors - 1, Math.max(0, Math.floor(low / story)))
+    const bays = Math.max(1, Math.round(w / (style === 6 ? 3.5 : 3.05)))
+    const across = Math.max(1, Math.round(d / 3.43))
+    const deep = d > 6 && w > 5
+    const shop = sells && deep && w < 24
     // The atlas already contains the wall around each window. Use those
     // panels as the building envelope, with a blind panel closing the rear.
     // A second wall behind the glazing consumes the same depth values at range.
     facade(g, style * 8 + 7, 0, h / 2, -d, w, h, Math.PI)
-    box(g, roof, 0, h + .045, -.5 * d, w + .45, .21, d + .38)
-    if (detailed) {
-      box(g, wall[style], 0, h + .33, .02, w + .1, .54, .17)
-      box(g, metal, 0, h + .59, .02, w + .17, .079, .22)
-      if (rand() < .91) equipment(g, w, d, h, style)
-      rod(g, metal, -.48 * w, .14, .11, -.48 * w, h + .37, .11, .078)
-      rod(g, silver, .478 * w, .14, .1, .478 * w, h + .4, .1, .05)
-      if (office) {
-        for (let col = 0; col <= bays; col++) {
-          const cx = w * (col / bays - .5)
-          box(g, style === 6 ? silver : wall[style], cx, h / 2, .094, .153, h + .12, .32)
-        }
+    box(g, roof, 0, h + .045, -.5 * d, w + .3, .21, d + .3)
+    box(g, wall[style], 0, h + .33, .02, w + .1, .54, .17)
+    box(g, metal, 0, h + .59, .02, w + .17, .079, .22)
+    for (const [bit, side] of [[1, 1], [2, -1]]) if (sides & bit) {
+      box(g, wall[style], side * (w / 2 + .02), h + .33, -d / 2, .17, .54, d)
+      box(g, metal, side * (w / 2 + .02), h + .59, -d / 2, .22, .079, d)
+    }
+    if (deep && close < 2 && name !== 'atre') equipment(g, w, d, h, style)
+    if (office && !blind) {
+      for (let col = 0; col <= bays; col++) {
+        const cx = w * (col / bays - .5), from = first * story
+        box(g, style === 6 ? silver : wall[style], cx, (h + from) / 2 + .06, .094, .153, h - from + .12, .32)
       }
     } else {
-      box(g, roof, .21 * w, h + .98, -.61 * d, .37 * w, 1.96, 4)
+      rod(g, metal, -.48 * w, first * story + .14, .11, -.48 * w, h + .37, .11, .078)
+      rod(g, silver, .478 * w, first * story + .14, .1, .478 * w, h + .4, .1, .05)
     }
     // Air conditioners make way for the boards of the tenants.
     const units: { x: number, y: number, parts: Mesh[] }[] = []
@@ -201,14 +320,16 @@ export async function buildCity(scene: Group) {
         if (Math.abs(unit.x - x) < w / 2 + .5 && Math.abs(unit.y - y) < w / 8 + .4) g.remove(...unit.parts)
       }
     }
-    for (let floor = 0; floor < floors; floor++) {
+    // Flats show their balconies to the railway.
+    const terrace = !office && !sells && !known[name]
+    for (let floor = first; floor < floors; floor++) {
       const y = story * floor
       const cy = y + story / 2
       for (let col = 0; col < bays; col++) {
         const cx = w * ((col + .5) / bays - .5)
-        const variant = !office && rand() < .12 ? 5 : sample(5)
+        const variant = floor < floors - 1 && rand() < blind ? 7 - sample(2) : !office && rand() < .12 ? 5 : sample(5)
         facade(g, style * 8 + variant, cx, cy, 0, w / bays, story)
-        if (detailed && !terrace && floor > 0 && !office && rand() < .27) {
+        if (!terrace && floor > 0 && !office && name !== 'hotel' && rand() < .27) {
           const ax = cx + w / bays * .2
           units.push({ x: ax, y: y + .39, parts: [
             box(g, buff, ax, y + .39, .21, .83, .58, .41),
@@ -216,48 +337,51 @@ export async function buildCity(scene: Group) {
             rod(g, buff, ax + .4, y + .36, .22, ax + .62, y + 1.55, .08, .047),
           ] })
         }
+        if (sides & 4) facade(g, style * 8 + sample(5), cx, cy, -d - .012, w / bays, story, Math.PI)
       }
-      for (const edge of [-1, 1]) {
+      for (const [bit, edge] of [[1, 1], [2, -1]]) {
+        if (!(sides & bit)) continue
         for (let i = 0; i < across; i++) {
           const variant = office || i === 0 ? sample(5) : (i % 2 === 0 ? 6 : 7)
           facade(g, style * 8 + variant, edge * w / 2, cy, -d * (i + .5) / across,
             d / across, story, edge * halfTurn)
         }
       }
-      if (detailed) {
-        if (terrace && floor > 0) balcony(g, w, bays, y, story, style)
-        else {
-          box(g, style === 4 ? wall[4] : roof, 0, y + .17, .12, w + .2, .25, .31)
-          box(g, silver, 0, y + story - .38, .11, w + .12, .08, .28)
-        }
+      if (terrace && floor > 0) balcony(g, w, bays, y, story, style)
+      else {
+        box(g, style === 4 ? wall[4] : roof, 0, y + .17, .12, w + .2, .25, .31)
+        box(g, silver, 0, y + story - .38, .11, w + .12, .08, .28)
       }
     }
-    if (detailed && shop) {
+    const hidden = first * story
+    if (hidden) blank(g, style, 0, hidden / 2, 0, w, hidden)
+    for (const [bit, edge] of [[1, 1], [2, -1]]) {
+      const top = sides & bit ? hidden : h
+      if (top) blank(g, style, edge * w / 2, top / 2, -d / 2, d, top, edge * halfTurn)
+    }
+    if (shop) {
       const index = boardNumber++ % 12
-      const roofBoard = h < 14 && rand() < .62
-      if ((roofBoard && !(side > 0 && z < start.z - 18 && z > start.z - 55)) || (side > 0 && z > start.z - 30 && z < start.z - 22)) {
-        billboard(g, w, h, index)
-      } else {
-        // The projecting sign takes up one end of the front.
-        const width = Math.min(w - 1.1, 6)
-        const y = Math.min((3 + index % 2) * story, h - 1.04)
-        clear(0, y, width)
-        box(g, metal, 0, y, .46, width + .1, width * .25 + .1, .28)
-        sign(g, index, 0, y, .612, width, width * .25)
+      const width = Math.min(w - 1.1, 6)
+      const main = h - 1.04 - (index % 2) * story
+      if (main - width / 8 > low + .5) {
+        clear(0, main, width)
+        box(g, metal, 0, main, .46, width + .1, width * .25 + .1, .28)
+        sign(g, index, 0, main, .612, width, width * .25)
       }
       const direction = rand() < .5 ? 1 : -1
       const tip = direction * (w * .5 - .23)
-      const anchor = Math.min(h - 1.05, 8.5 + .41 * (index % 4))
-      for (const delta of [-1.7, 1.7]) box(g, metal, tip, anchor + delta, .23, .11, .1, .56)
-      box(g, metal, tip, anchor, .82, .28, 4.67, 1.14)
-      for (const face of [1, -1]) {
-        projectingSign(g, index, tip + face * .149, anchor, .82, 1.08, 4.52, face * halfTurn)
+      const anchor = h - 2.9 - .41 * (index % 4)
+      if (anchor - 2.4 > low) {
+        for (const delta of [-1.7, 1.7]) box(g, metal, tip, anchor + delta, .23, .11, .1, .56)
+        box(g, metal, tip, anchor, .82, .28, 4.67, 1.14)
+        for (const face of [1, -1]) {
+          projectingSign(g, index, tip + face * .149, anchor, .82, 1.08, 4.52, face * halfTurn)
+        }
       }
       // One tenant per storey, each with its own board over the windows.
-      const main = Math.min((3 + index % 2) * story, h - 1.04)
-      for (let floor = 1; floor < floors; floor++) {
+      for (let floor = first + 1; floor < floors; floor++) {
         const y = floor * story + .13
-        if (rand() < .42 || (!roofBoard && Math.abs(y - main) < 1.5)) continue
+        if (rand() < .5 || Math.abs(y - main) < 1.5) continue
         const width = Math.min(w - 1.5, range(2.6, 4.2))
         const cx = -direction * (w - width - .5) / 2
         clear(cx, y, width)
@@ -265,83 +389,46 @@ export async function buildCity(scene: Group) {
         sign(g, sample(12), cx, y, .478, width, width * .25)
       }
     }
-    return {g, h}
+    return g
   }
 
-  for (const side of [1, -1]) {
-    await yieldPage()
-    // North plaza and the low-rise blocks west of it leave a view of the
-    // setting sun along the track. Tallest buildings line the south street.
-    for (let row = 0; row < 2; row++) {
-      let z = -139
-      while (z < 129) {
-        const w = row ? range(10, 18) : side > 0 ? range(5.2, 10.6) : range(8, 15)
-        // Leave room for the plaza, the big store and the line overhead.
-        const plaza = !row && (side > 0 ? z < start.z - 4.3 && z + w > start.z - 24.3 : z < 74 && z + w > 25)
-        const crossing = z < sobu.z + 14 && z + w > sobu.z - 21
-        if (!plaza && !crossing) {
-          const x = (side > 0 ? 19 : 34.6) + range(.2, 3.6) + row * 23
-          const northRise = side > 0 && z < 6 && z > -122
-          const floors = northRise ? (row ? 5 + sample(3) : 4 + sample(2))
-            : (row ? 7 + sample(6) : 5 + sample(4))
-          building(side, x, z + w / 2, w, floors, !row && Math.abs(z) < 85)
-        }
-        z += w + (rand() < .31 ? range(5.35, 9.62) : range(.36, 1.65))
-      }
-    }
-    for (let row = 0; row < 3; row++) {
-      for (let z = -196; z < 196; z += range(18, 27)) {
-        const x = (side > 0 ? 76 : 93) + row * 38 + range(0, 9)
-        if (Math.abs(z - sobu.z) < 15) continue
-        const h = side > 0 ? range(12, .397 * x) : range(17, 46 + 13 * row)
-        const tower = new Mesh(prism, towers[sample(towers.length)])
-        tower.position.set(side * x, ground + h / 2, z)
-        tower.scale.set(range(14, 24), h, range(11, 17))
-        scene.add(tower)
-        box(scene, roof, side * (x + 3), h + ground + 2, z + 1, 7.3, 4, 9)
-      }
-    }
-  }
-  for (const end of [-1, 1]) {
-    for (let i = -3; i <= 3; i++) {
-      const h = range(18, 46)
-      const tower = new Mesh(prism, towers[sample(towers.length)])
-      tower.position.set(midline + i * 18, ground + h / 2, end * range(201, 246))
-      tower.scale.set(range(12, 16), h, range(11, 19))
-      scene.add(tower)
-    }
-  }
-  // The square outside the Electric Town exit, with a screen above the
-  // crossing and a glass tower behind. Heights stay below the evening sun.
   const face = (g: Group, mat: MeshStandardMaterial, x: number, y: number, w: number, h: number, z = .62) => {
     box(g, metal, x, y, z - .19, w + .3, h + .3, .34)
-    const m = new Mesh(new PlaneGeometry(w, h), mat)
+    const m = new Mesh(plane, mat)
+    m.scale.set(w, h, 1)
     m.position.set(x, y, z)
     g.add(m)
   }
-  const hall = building(1, 33, start.z - 14.3, 17.5, 5, true, {style: 6, story: 3.5, depth: 12})
-  face(hall.g, visionScreen(), -1.6, hall.h - 5.2, 11.2, 6.3)
-  for (const [i, index] of [0, 9, 10, 11].entries()) {
-    box(hall.g, metal, 6.6, 5.2 + i * 1.9, .42, 3.7, 1.5, .24)
-    sign(hall.g, index, 6.6, 5.2 + i * 1.9, .56, 3.6, .9)
-  }
-  const store = building(-1, 37, 49.8, 46, 8, true, {style: 3, story: 4, depth: 22})
   const [banner, column] = storeSigns()
-  face(store.g, banner, -4, store.h - 4.6, 27, 6.75, .7)
-  face(store.g, column, 18.6, store.h * .53, 4.4, 17.6, .7)
-  for (const [i, index] of [4, 10, 0, 2, 9].entries()) {
-    box(store.g, metal, -18 + i * 7.1, 8.3, .42, 6.2, 1.7, .26)
-    sign(store.g, index, -18 + i * 7.1, 8.3, .57, 6, 1.5)
+  // Each landmark carries its signs on the box that stands nearest to the line.
+  const foremost = new Map<string, Lot>()
+  for (const lot of lots) {
+    const other = foremost.get(lot[0])
+    if (lot[4] > 12 && !(other && Math.abs(other[1] - midline) < Math.abs(lot[1] - midline))) foremost.set(lot[0], lot)
   }
-  for (const [x, z, w, d, h] of [[69, 41, 27, 24, 78], [66, 74, 22, 25, 61]]) {
-    const tower = new Mesh(prism, towers[3])
-    tower.position.set(x, ground + h / 2, z)
-    tower.scale.set(w, h, d)
-    scene.add(tower)
-    box(scene, silver, x, ground + h + .8, z, w + .4, 1.6, d + .4)
-    box(scene, roof, x + 2, ground + h + 3, z, w * .6, 4, d * .5)
+  for (const [i, lot] of lots.entries()) {
+    if (i % 24 === 0) await yieldPage()
+    const [name, , , , w, , , top, , , close] = lot
+    const g = close ? building(lot) : distant(lot)
+    if (foremost.get(name) !== lot) continue
+    if (name === 'hobby') face(g, visionScreen(), 3, top - 8.5, 14.4, 8.1)
+    if (name === 'camera') {
+      face(g, banner, 0, top - 6, 30, 7.5)
+      for (const s of [-1, 1]) face(g, column, s * 19.5, top - 23, 5, 20)
+      for (const [j, index] of [4, 10, 0, 2, 9].entries()) {
+        box(g, metal, -15 + j * 7.5, 15, .42, 6.9, 1.9, .26)
+        sign(g, index, -15 + j * 7.5, 15, .57, 6.7, 1.68)
+      }
+    }
+    if (name === 'plaza') billboard(g, w, top, 9)
+    if (name === 'beside') for (const [j, index] of [6, 2].entries()) {
+      box(g, metal, -9 + j * 18, top - 2.6, .42, 8.2, 2.2, .26)
+      sign(g, index, -9 + j * 18, top - 2.6, .57, 8, 2)
+    }
   }
   await yieldPage()
   streets(scene, random(2966))
+  buildMainLines(scene)
+  await yieldPage()
   await buildOverpass(scene)
 }

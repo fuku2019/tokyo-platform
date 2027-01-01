@@ -23,6 +23,11 @@ Google MediaPipe tracking runs with `@mediapipe/tasks-vision` and these local mo
 - [Corrugated Iron](https://polyhaven.com/a/corrugated_iron) by Dimitrios Savva and Jenelle van Heerden
 - [Rusty Metal 04](https://polyhaven.com/a/rusty_metal_04) and [Gravel Stones](https://polyhaven.com/a/gravel_stones) by Amal Kumar
 
+## Buildings around the station
+
+- Outlines, heights and storeys are processed from the [3D city model of Chiyoda, Tokyo (2025)](https://api.plateauview.mlit.go.jp/datacatalog/citygml/m:53394641). [Project PLATEAU](https://www.mlit.go.jp/plateau/) of the Ministry of Land, Infrastructure, Transport and Tourism publishes it for the local government, which holds the copyright. Its [terms](https://www.mlit.go.jp/plateau/site-policy/) allow use under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The buildings here are simplified to boxes, and twelve of them are lowered.
+- The positions of the eastern tracks follow [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, under the ODbL.
+
 ## Lettering of the departure boards
 
 The characters on the lamp displays come from the 12 and 16 dot [Shinonome fonts](https://github.com/code4fukui/shinonome-font) by the Electronic Font Open Laboratory, which are in the public domain.
