@@ -86,7 +86,7 @@ export function tracksideBoards() {
       }
       txt(c, '夜の水族館', 230, 150, 88, white, 900)
       txt(c, '夏休み 毎日２１時まで', 230, 250, 38, '#a9e2ff', 700)
-      txt(c, '墨田みずべ水族館', 230, 440, 42, white, 800)
+      txt(c, '電気街水族館', 230, 440, 42, white, 800)
     },
     (c: CanvasRenderingContext2D) => {
       rect(c, '#f4ead6', 0, 0, w, h)

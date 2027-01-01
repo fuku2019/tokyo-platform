@@ -139,7 +139,7 @@ export const paperZ=-13.87
 function newspaper(g: Group) {
   const print = label(480,680,c=>{
     rect(c,'#cec7b3',0,0,480,680)
-    txt(c,'中 央 日 報',242,64,73,ink,700,mincho)
+    txt(c,'電気街日報',240,64,80,ink,700,mincho)
     rect(c,ink,18,119,444,3)
     txt(c,'夕刊   文化・芸能      東京版',239,148,23)
     rect(c,ink,18,172,444,6)
