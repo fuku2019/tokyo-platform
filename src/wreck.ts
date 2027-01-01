@@ -366,24 +366,20 @@ function sides(g: Group, dice: Dice, car: number) {
       }
     }
     if (cab) crew(side, dice, d, wear, between)
-    markings(side, dice, car, cab === -d ? -1 : 1, !lost(-d))
+    if (!lost(-d)) marking(side, dice, car, cab === -d ? -1 : 1)
     for (const u of doors) doorPair(side, dice, -d * u, lost(u), wear)
   }
 }
 
-// The number of the car beside a door, and its type below the middle window
-function markings(side: Group, dice: Dice, car: number, end: number, standing: boolean) {
-  const words = (w: number, h: number, back: string, front: string, text: string, size: number) => label(w, h, ctx => {
-    ctx.fillStyle = back
-    ctx.fillRect(0, 0, w, h)
-    txt(ctx, text, w / 2, h * .54, size, front)
-    stain(ctx, dice, w, h, 220)
+// The position of the car in the train, on a plate beside a door
+function marking(side: Group, dice: Dice, car: number, end: number) {
+  const plate = label(96, 96, ctx => {
+    ctx.fillStyle = '#465052'
+    ctx.fillRect(0, 0, 96, 96)
+    txt(ctx, String(consists.yamanote.length - car), 48, 52, 64, '#d9d6c4')
+    stain(ctx, dice, 96, 96, 220)
   })
-  const number = words(96, 96, '#465052', '#d9d6c4', String(consists.yamanote.length - car), 64)
-  const type = words(400, 72, '#a9ab9d', '#2f3635', consists.yamanote[car][1], 54)
-  const x = 7.5 + doorway.w / 2 + .15
-  if (standing) sheet(side, number, end * x, 1.6, .035, .17, .17)
-  sheet(side, type, 0, .2, lean(.2) + .04, .68, .12, 0, Math.atan2(lean(crease) - lean(sill), crease - sill))
+  sheet(side, plate, end * (7.5 + doorway.w / 2 + .15), 1.6, .035, .17, .17)
 }
 
 // The crew's door and window behind the cab

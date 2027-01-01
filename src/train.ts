@@ -449,7 +449,7 @@ function roof(g:T.Group,kind:string,cab:Cab,line:Line,number:number,art:Pages) {
 const cap=(outline:number[][])=>new T.ShapeGeometry(new T.Shape(outline.map(([x,y])=>new T.Vector2(x,y))))
 
 function coach(g:T.Group,i:number,line:Line,art:Pages) {
-  const formation=consists[line],[kind,name]=formation[i]
+  const formation=consists[line],kind=formation[i]
   const number=formation.length-i
   const cab:Cab=i===0?1:i===formation.length-1?-1:0
   const car=group(g,0,carFloor,0)
@@ -480,10 +480,6 @@ function coach(g:T.Group,i:number,line:Line,art:Pages) {
     rect(c,'#4a5557',0,0,96,96,10)
     txt(c,String(number),48,51,66,'#fffff8')
   }))
-  const type=decal(label(400,64,c=>{
-    rect(c,'#c1c4c1',0,0,400,64)
-    txt(c,name,200,34,54,'#3a4547')
-  }),{roughness:.39,metalness:.57})
   for(const s of [-1,1]) {
     const side=flank(g,s)
     const at=walls(side,s,cab,line,art)
@@ -493,7 +489,6 @@ function coach(g:T.Group,i:number,line:Line,art:Pages) {
     sheet(side,plate,end*(x+.13),1.71,.006,.148,.148)
     if(cab)sheet(side,art.access,end*(x+.21),1.53,.006,.31,.148)
     else if(line==='yamanote')sheet(side,art.access,-x-.21,1.71,.006,.31,.148)
-    skin(side,type,0,.62,.045,.145,.006)
     // Speakers, a camera and the lamp that shows an open door
     for(const u of [-4.95,4.95])box(side,shade,at(u),2.02,lean(2.02)+.004,.1,.14,.02)
     rod(side,shade,-.7,1.95,-.02,-.7,1.95,.022,.03,10)

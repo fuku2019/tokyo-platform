@@ -274,14 +274,6 @@ export function facePlate(edges: Edge[], extent: number[]) {
 // Formations from north to south. Letters: c a cab, m a motor car, p a motor
 // car with a pantograph, t a trailer.
 export const consists = {
-  yamanote: [
-    ['c', 'クハE235-12'], ['t', 'サハE235-4612'], ['p', 'モハE235-36'], ['m', 'モハE234-36'],
-    ['t', 'サハE234-12'], ['p', 'モハE235-35'], ['m', 'モハE234-35'], ['t', 'サハE235-12'],
-    ['p', 'モハE235-34'], ['m', 'モハE234-34'], ['c', 'クハE234-12'],
-  ],
-  keihin: [
-    ['c', 'クハE233-1018'], ['t', 'サハE233-1218'], ['p', 'モハE233-1418'], ['m', 'モハE232-1418'],
-    ['t', 'サハE233-1018'], ['p', 'モハE233-1018'], ['m', 'モハE232-1018'], ['p', 'モハE233-1218'],
-    ['m', 'モハE232-1218'], ['c', 'クハE232-1018'],
-  ],
+  yamanote: ['c', 't', 'p', 'm', 't', 'p', 'm', 't', 'p', 'm', 'c'],
+  keihin: ['c', 't', 'p', 'm', 't', 'p', 'm', 'p', 'm', 'c'],
 } as const
