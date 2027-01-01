@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { islands } from './layout'
+import { bend, islands } from './layout'
 import { random } from './parts'
 import { roofGaps } from './roofDecay'
 
@@ -18,10 +18,10 @@ export function windfall(root:T.Group) {
   mat.userData={organic:true,finish:'windfall'}
   const rand=random(7884)
   const seeds=islands.flatMap(island=>roofGaps(island).flatMap(([side,from,to])=>
-    Array.from({length:Math.ceil((to-from)*1.37)},()=>({
-      centre:island.x,side,x:side*(2.58+1.29*rand()),z:from+.5+(to-from-1)*rand(),
-      phase:rand(),speed:.056+rand()*.116,span:.82+rand()*2.67,size:.38+rand()*.57
-    }))))
+    Array.from({length:Math.ceil((to-from)*1.37)},()=>{
+      const x=island.x+side*(2.58+1.29*rand()),z=from+.5+(to-from-1)*rand()
+      return {side,x:bend(x,z),z,phase:rand(),speed:.056+rand()*.116,span:.82+rand()*2.67,size:.38+rand()*.57}
+    })))
   const mesh=new T.InstancedMesh(shape,mat,seeds.length)
   mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
   mesh.frustumCulled=false
@@ -31,11 +31,11 @@ export function windfall(root:T.Group) {
   root.add(mesh)
   const leaf=new T.Object3D()
   return (time:number)=>{
-    seeds.forEach(({centre,side,x,z,phase,speed,span,size},i)=>{
+    seeds.forEach(({side,x,z,phase,speed,span,size},i)=>{
       const u=(phase+speed*time)%1
       const a=u*37+phase*100
       const gust=Math.sin(1.48*time+z*.21)
-      leaf.position.set(centre+x-side*span*u+.35*Math.cos(a*.76)+gust*.34,
+      leaf.position.set(x-side*span*u+.35*Math.cos(a*.76)+gust*.34,
         (1-u)*5.2-.16+.11*Math.cos(a*1.29),z+.5*Math.sin(a*.81)-.76*u)
       leaf.rotation.set(a*1.22,.58*a,Math.sin(a)*1.37+gust)
       leaf.scale.setScalar(size)

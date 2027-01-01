@@ -144,7 +144,7 @@ export function agedSurfaceTSL(
   const patina=mix(baseCol,mossColor,matGrowth.mul(.94)).toVar()
   // Retain the scanned gravel and the rust beneath the water. Wet streaks
   // spread along the ties, algae accumulate between clips and stones.
-  const xTrack=abs(localXTSL(atStation.x)).toVar()
+  const xTrack=abs(localXTSL(atStation.x,atStation.z)).toVar()
   const bankDistance=min(xTrack.sub(deckEdge),float(channelEdge).sub(xTrack))
   const trackWeight=smoothstep(.002,.03,bankDistance)
   If(trackWeight.greaterThan(0).and(atStation.y.lessThan(-1.07)),()=>{

@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { islands, trackX, type Line, type Side } from './layout'
+import { islands, railNorth, railSouth, trackX, type Line, type Side } from './layout'
 import { box, label, once, paint, panel, random, rod, signFaceDepth, slab } from './parts'
 import { group, lines, rect, sheet, txt, type Page } from './stationArt'
 import {
@@ -258,9 +258,9 @@ function doors(side:T.Group,x:number,line:Line,art:Pages) {
 
 // The steel of one side between the doors, in horizontal strips. The blue
 // bands replace the steel, so that nothing lies on top of it.
-function walls(side:T.Group,s:number,cab:Cab,line:Line,art:Pages) {
+function walls(side:T.Group,s:number,cab:Cab,line:Line,art:Pages,plan:Cab) {
   const {tint}=liveries[line]
-  const {doors:gates,windows}=bays(cab)
+  const {doors:gates,windows}=bays(plan)
   const at=(u:number)=>-s*u
   const north=cab===1?cabEnd:bodyEnd,south=cab===-1?-cabEnd:-bodyEnd
   const strips:[T.Material,number,number][]=line==='keihin'
@@ -323,9 +323,9 @@ function crewEntrance(side:T.Group,x:number,line:Line,strips:[T.Material,number,
 }
 
 // Benches, partitions, racks, straps and screens behind one side
-function furniture(side:T.Group,s:number,cab:Cab,line:Line,art:Pages) {
+function furniture(side:T.Group,s:number,line:Line,art:Pages,plan:Cab) {
   const {seats,strap}=liveries[line]
-  const {windows}=bays(cab)
+  const {windows}=bays(plan)
   for(const {u,pane:p} of windows) {
     // The benches at the ends stop short of the wall
     const short=p.w<1.5,end=short&&Math.abs(u)>8
@@ -480,10 +480,13 @@ function coach(g:T.Group,i:number,line:Line,art:Pages) {
     rect(c,'#4a5557',0,0,96,96,10)
     txt(c,String(number),48,51,66,'#fffff8')
   }))
+  // Car 10 of the loop line once ran in longer trains next to one with a cab. Its
+  // last door matches those.
+  const plan:Cab=line==='yamanote'&&number===10?1:cab
   for(const s of [-1,1]) {
     const side=flank(g,s)
-    const at=walls(side,s,cab,line,art)
-    furniture(side,s,cab,line,art)
+    const at=walls(side,s,cab,line,art,plan)
+    furniture(side,s,line,art,plan)
     // Beside the last door on the right, or the first one if the cab is there
     const end=cab===-s?-1:1,x=7.5+doorway.w/2
     sheet(side,plate,end*(x+.13),1.71,.006,.148,.148)
@@ -660,8 +663,8 @@ function signals(g:T.Group,line:Line,north:boolean) {
 
 // Seconds between departures on the same track, and each line's place in
 // the cycle. The first Yamanote train enters track 2 as the walk begins.
-export const cycle=88
-export const offsets={yamanote:7,keihin:73}
+export const cycle=96
+export const offsets={yamanote:7+30/trainSpeed,keihin:83}
 
 async function assemble(build:(root:T.Group)=>void) {
   const root=new T.Group()
@@ -703,9 +706,11 @@ export async function passingTrain(scene:T.Scene,probes:T.Data3DTexture) {
     for(const {line,cars,north,south,length,tracks} of routes){
       const clock=(t+offsets[line])%cycle
       const {x,toward}=tracks[Math.floor(clock/(cycle/2))]
-      const travelled=clock%(cycle/2)*trainSpeed-180
+      // The front starts at the end of the rails, and the train leaves past the other one.
+      const [from,to]=toward>0?[railSouth,railNorth]:[-railNorth,-railSouth]
+      const travelled=clock%(cycle/2)*trainSpeed+from
       cars.position.set(x,0,toward>0?travelled:length-travelled)
-      cars.visible=travelled<length+180
+      cars.visible=travelled<length+to
       north.visible=toward>0
       south.visible=!north.visible
       if(cars.visible)trains[line].value.set(x,(travelled-length/2)*toward,length/2,toward)

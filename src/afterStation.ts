@@ -248,7 +248,7 @@ function umbrella(g:T.Group,rand:Rand) {
   // the nearest post, inside the footprint of the existing obstacle.
   g.clear()
   const byColumn=g.position.x>1
-  g.position.set(byColumn ? 2.12 : -.184,.017,byColumn ? -16.5 : -12.237)
+  g.position.set(byColumn ? 2.12 : -.184,.017,byColumn ? -16.5 : paperZ+1.633)
   g.rotation.set(0,byColumn ? .094 : Math.PI*.5,0)
   rod(g,iron,0,0,0,0,0,.771,.007)
   for(let i=0;i<6;i++){
@@ -261,11 +261,13 @@ function umbrella(g:T.Group,rand:Rand) {
 
 function furniture(g:T.Group,seed:number) {
   const rand=random(seed?5793:5109)
-  for(const part of g.children.slice()) {
+  // The boards with the trains hang together in a row.
+  const hero=nameBoards[seed?1:0][seed?2:1]
+  for(const part of g.children.flatMap(o=>o.name==='row'?o.children.slice():[o])) {
     const {x,y,z}=part.position
     if(part instanceof T.Group) {
       if(part.name==='clock') stoppedClock(part,rand)
-      else if(y>2.3) suspended(part,rand,nameBoards[seed?1:2])
+      else if(y>2.3) suspended(part,rand,hero)
       else if(Math.abs(x)===.28) derelictVendor(part,rand)
       else if(Math.abs(x)===.258) derelictBin(part,rand)
       else if(y===.016) umbrella(part,rand)

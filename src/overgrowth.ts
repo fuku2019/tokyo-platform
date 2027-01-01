@@ -4,14 +4,12 @@ import { foliageMaterial } from './leafAtlas'
 import { detritus } from './rubble'
 import { trackLevel, waterMargin } from './waterline'
 import { yieldPage } from './startup'
-import { columnRows, columnX } from './canopy'
-import { across, climb, roofed, sobu, stairs, start, trackX, wreckFront, type Island } from './layout'
+import { columnX, sidesOf } from './canopy'
+import { furniture, islands, isTaken, limits, roofed, stairs, start, trackX, wreckFront, type Island } from './layout'
 import { cooling, hood, rise, roofline } from './carbody'
 import { nameBoards } from './stationSigns'
 
 const V=T.Vector3
-// Taken up by the stairs to the line overhead.
-const inside=(z:number)=>across(z)>sobu.lane-.2&&across(z)<climb.foot+.3
 const tau=2*Math.PI
 const {sin,cos}=Math
 
@@ -64,6 +62,10 @@ export async function reclaim(root:T.Group,island:Island){
   const rng=random(832177+island.seed)
   const margin=(x:number,z:number)=>waterMargin(x+island.x,z)
   const range=(a:number,b:number)=>a+(b-a)*rng()
+  // Every kind of plant is spread evenly along the whole platform.
+  const [south,north]=limits(island)
+  const anywhere=(margin=0)=>range(south+margin,north-margin)
+  const perMetre=(n:number)=>Math.round(n*(north-south))
   const {blade,finish}=leaves(root,rng)
   const stem=once('stem',()=>{
     const m=new T.MeshStandardMaterial({color:0x494125,roughness:.95})
@@ -117,27 +119,18 @@ export async function reclaim(root:T.Group,island:Island){
   // Airborne roots descend through the missing skylights. Keep clear space
   // over the walking line; long curtains cling to the two edges instead.
   for(const side of [-1,1]){
-    for(let j=0;j<41;j++){
-      const z=range(-48,48)
-      if(!roofed(z))continue
+    for(let j=0;j<perMetre(.43);j++){
+      const z=anywhere(3)
+      if(!roofed(island,z))continue
       curtain(side*range(4.045,4.1),3.95,z,.79,range(.6,2.96),Math.floor(range(3,9)))
     }
-    for(let j=0;j<30;j++){
-      const z=range(-48,48)
-      if(across(z)>climb.shaft+1.6)curtain(side*1.15,3.35,z,.54,range(.48,1.18),4)
-    }
-    for(const gate of root.children.filter(g=>g instanceof T.Group&&g.position.x===3.9*side)){
-      gate.traverseVisible(part=>{
-        if(!(part instanceof T.Mesh)||part.position.y!==1.246||rng()<.2)return
-        const p=root.worldToLocal(part.getWorldPosition(new V()))
-        if(p.y<.6)return
-        curtain(p.x-.09*side,p.y,p.z,.24,range(.45,1.18),5)
-        for(let k=0;k<5;k++)crown(p.x,p.y-.03,p.z+range(-.22,.22),range(.12,.38))
-      })
+    for(let j=0;j<perMetre(.31);j++){
+      const z=anywhere(3)
+      if(roofed(island,z)&&!isTaken(island,z,1.3))curtain(side*1.15,3.35,z,.54,range(.48,1.18),4)
     }
     await yieldPage()
-    for(let i=0;i<1620;i++){
-      const z=range(-54,54),x=side*range(3.51,4.21)
+    for(let i=0;i<perMetre(15);i++){
+      const z=anywhere(),x=side*range(3.51,4.21)
       const pond=margin(x,z)
       if(pond>.23)continue
       const opening=z>start.z-12.3&&z<start.z+2.7
@@ -149,25 +142,27 @@ export async function reclaim(root:T.Group,island:Island){
     // Tall sedges occupy the outside bank. Leave the rails visible below.
     // One belt is enough between tracks 2 and 3.
     const between=side===island.inner
-    for(let i=0;i<(between&&!island.wreck?0:1300);i++){
-      const z=range(-77,77),x=side*(between?range(7.5,8.24):range(7.57,8.31))
+    const ends=between?[Math.min(...islands.map(o=>o.range[0])),Math.max(...islands.map(o=>o.range[1]))]:island.range
+    const [from,to]=[ends[0]-23,ends[1]+23]
+    for(let i=0;i<(between&&!island.wreck?0:(to-from)*8.4);i++){
+      const z=range(from,to),x=side*(between?range(7.5,8.24):range(7.57,8.31))
       const h=range(.13,.85)+Math.max(0,sin(z*.91))*.48
       spray(x,trackLevel-.1,z,h+.12)
       if(i%6===0)crown(x,trackLevel-.082,z,Math.min(.91,h*.94))
     }
     await yieldPage()
-    for(let i=0;i<170;i++){
-      const z=range(-52,52)
+    for(let i=0;i<perMetre(1.63);i++){
+      const z=anywhere(1.5)
       const x=side*(rng()<.5?range(.22,.94):range(2.64,3.63))
       if(margin(x,z)>.06)continue
-      if(Math.abs(x)<1.5&&(inside(z)||z>stairs.opening-.3&&z<stairs.top+.3))continue
+      if(Math.abs(x)<1.5&&isTaken(island,z,.3))continue
       const h=range(.08,.65)
       for(let j=0;j<7;j++)spray(x+range(-.2,.2),0,z+range(-.56,.56),h*range(.31,1.13))
       if(i%2===0)crown(x,0,z,h*range(.51,1.22),i%4===0)
     }
-    for(let i=0;i<66;i++){
-      const x=side*range(1.01,2.8),z=range(-52.7,52.7)
-      if(margin(x,z)>0)continue
+    for(let i=0;i<perMetre(.63);i++){
+      const x=side*range(1.01,2.8),z=anywhere(.8)
+      if(margin(x,z)>0||x*side<1.5&&isTaken(island,z,.3))continue
       for(let k=0;k<6;k++)spray(x+.07*k,0,z+range(-.031,.031),range(.06,.21))
     }
   }
@@ -186,16 +181,16 @@ export async function reclaim(root:T.Group,island:Island){
   if(island.wreck)for(const x of [-4.98,-6.96]) for(let j=0;j<12;j++)strand(x+range(-.37,.37),2.33,wreckFront+.31,range(.46,2.35))
   if(island.wreck)for(let i=0;i<40;i++)onRoof(range(-7.28,-4.71),wreckFront+range(-1.11,.06),range(.23,.62),i%3===0)
   // A low, continuous fringe, with large leaf clusters in the deeper pockets.
-  for(let i=0;i<5400;i++){
-    const x=range(-4.2,4.2),z=range(-53.9,53.9),d=margin(x,z)
-    if(d>.028||d<-.39||(Math.abs(x)<1 && z<stairs.top+.2 && z>stairs.opening)||(Math.abs(x)<1.5&&inside(z)))continue
+  for(let i=0;i<perMetre(50);i++){
+    const x=range(-4.2,4.2),z=anywhere(),d=margin(x,z)
+    if(d>.028||d<-.39||(Math.abs(x)<1.5&&isTaken(island,z,.2)))continue
     const h=range(.088,.226)*(.84+.33*sin(z*4.52))
     spray(x,0,z,h)
     if(i%5===0)crown(x,0,z,h*1.12,i%4===0)
   }
   // Column-climbing stems and roots erupting from the joints of the paving.
   await yieldPage()
-  for(const z of columnRows)for(const s of [-1,1]){
+  for(const z of island.rows)for(const s of sidesOf(island,z)){
     const cx=s*columnX
     for(let j=0;j<3;j++){
       const phase=rng()*tau
@@ -222,21 +217,17 @@ export async function reclaim(root:T.Group,island:Island){
     }
   }
   // Vending machines and the sagging name board.
-  if(island.wreck){
-    curtain(.48,1.86,10.33,1.44,1.86,12)
-    curtain(-.49,1.85,-28.45,.69,1.7,8)
-    curtain(.05,3.09,nameBoards[2]+.83,.26,1.1,6)
-  }else{
-    curtain(-.48,1.86,17.33,1.44,1.86,12)
-    curtain(.49,1.85,-36.45,.69,1.7,8)
-    curtain(.05,3.09,nameBoards[1]+.83,.26,1.1,6)
+  for(const [z,side] of furniture[islands.indexOf(island)].machines)curtain(.48*side,1.86,z+.1,.69,1.8,7)
+  const hero=nameBoards[island.seed?1:0][island.seed?2:1]
+  curtain(.05,3.09,hero+.83,.26,1.1,6)
+  for(const {head,dir} of island.pits){
+    for(const d of [stairs.opening+.08,.18,-.04]){
+      for(let j=0;j<19;j++)strand(range(-1.05,1.05),1.06,head+dir*d,range(.9,2.64))
+    }
+    for(let i=0;i<70;i++)spray(range(-.9,.9),trackLevel-.08,head+dir*range(1,stairs.opening-.32),range(.21,.77))
   }
-  for(const z of [stairs.opening-.08,stairs.head-.18,stairs.head+.04]){
-    for(let j=0;j<19;j++)strand(range(-1.05,1.05),1.06,z,range(.9,2.64))
-  }
-  for(let i=0;i<70;i++)spray(range(-.9,.9),trackLevel-.08,range(stairs.opening+.32,stairs.head-1),range(.21,.77))
   await yieldPage()
   finish()
   await yieldPage()
-  detritus(root,island.seed)
+  detritus(root,island)
 }

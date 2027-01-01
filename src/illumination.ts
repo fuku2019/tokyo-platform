@@ -9,13 +9,25 @@ import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
 import { gpuReady, uploadCanvases } from './startup'
 import { isMobile } from './device'
-import { midline, start } from './layout'
+import { eastEdge, midline, northEnd, sobu, southEnd, start, westEdge } from './layout'
+
+// Texels along the platforms, if the GPU allows for textures of this size
+export const shadowLength=16384
 
 // Directional shadows here are opaque depth-only (PCFShadowMap, no transmitted color),
-// so omit the unused 8192x4096 RGBA8 color attachment (128 MiB per scene).
-function depthOnlyShadowNode(light:T.DirectionalLight, lightShadow:T.DirectionalLightShadow) {
+// so omit the unused RGBA8 color attachment of the same size (128 MiB per scene).
+function depthOnlyShadowNode(light:T.DirectionalLight, lightShadow:T.DirectionalLightShadow, low:boolean) {
   const node=createShadowNode(light,lightShadow) as unknown as {
     setupRenderTarget:(s:T.LightShadow,b:any)=>{shadowMap:T.RenderTarget,depthTexture:T.DepthTexture}
+    setupShadowFilter:(b:any,inputs:{shadowCoord:any})=>any
+  }
+  if(low) {
+    // The evening sun reaches nothing below the map: the squares and streets in
+    // the west lie in the shade of the city. The ground is on the side of v < 0.
+    const filter=node.setupShadowFilter
+    node.setupShadowFilter=function(builder,inputs) {
+      return inputs.shadowCoord.y.lessThan(0).select(float(0),filter.call(this,builder,inputs))
+    }
   }
   node.setupRenderTarget=(s,builder)=>{
     const depthTexture=new T.DepthTexture(s.mapSize.width,s.mapSize.height)
@@ -105,24 +117,36 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
     fog.density=future?.0079:.0076+.003*fade
   }
   const sun=new T.DirectionalLight(future?summerPower:solarPower,1)
-  // Centre the shadow map between the two platforms.
-  sun.target.position.set(midline,0,0)
-  sun.position.copy(future?summerSun:sunDir).multiplyScalar(128).add(sun.target.position)
+  const towards=future?summerSun:sunDir
+  sun.target.position.set(midline,0,(southEnd+northEnd)/2)
+  sun.position.copy(towards).multiplyScalar(250).add(sun.target.position)
   sun.castShadow=true
   const {shadow}=sun
   const backend=renderer.backend as unknown as {device?:{limits:{maxTextureDimension2D:number}}}
   const max=backend.device?.limits.maxTextureDimension2D??8192
-  const w=Math.min(isMobile?4096:8192,max)
-  shadow.mapSize.set(w,w/2)
-  Object.assign(shadow.camera,{left:-47,right:47,bottom:-22,top:25,near:2,far:223})
-  if(future)Object.assign(shadow.camera,{left:-55,right:55,bottom:-38,top:42})
+  if(!isMobile && max>=shadowLength)shadow.mapSize.set(shadowLength,2048)
+  else shadow.mapSize.set(isMobile?4096:8192,isMobile?2048:4096)
+  // Turn the map so that the platforms run along its longer side, and frame
+  // them together with the halls and the line overhead.
+  const along=new T.Vector3(0,0,1).addScaledVector(towards,-towards.z).normalize()
+  const up=new T.Vector3().crossVectors(towards,along)
+  shadow.camera.up.copy(up)
+  const frame=new T.Box2(), {west,east,z,halls,deck}=sobu
+  for(const [x0,x1,y0,y1,z0,z1] of [
+    [eastEdge,westEdge,-1.5,5,southEnd-4,northEnd+4],
+    [east,west,sobu.underside,deck+4,z-halls[-1].depth,z+halls[1].depth],
+  ])for(const x of [x0,x1])for(const y of [y0,y1])for(const z of [z0,z1]){
+    const p=new T.Vector3(x,y,z).sub(sun.target.position)
+    frame.expandByPoint(new T.Vector2(p.dot(along),p.dot(up)))
+  }
+  Object.assign(shadow.camera,{left:frame.min.x,right:frame.max.x,bottom:frame.min.y,top:frame.max.y,near:2,far:420})
   shadow.camera.updateProjectionMatrix()
   shadow.normalBias=.008
-  shadow.bias=-.000013
+  shadow.bias=-.0029/418
   shadow.radius=1.58
   shadow.autoUpdate=false
   shadow.needsUpdate=true
-  ;(shadow as unknown as {shadowNode?:unknown}).shadowNode=depthOnlyShadowNode(sun,shadow)
+  ;(shadow as unknown as {shadowNode?:unknown}).shadowNode=depthOnlyShadowNode(sun,shadow,!future)
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=T.PCFShadowMap
   scene.add(sun,sun.target,skyDome(panorama,future))

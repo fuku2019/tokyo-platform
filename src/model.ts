@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { buildCanopy } from './canopy'
 import { buildClimb, ruinClimb } from './climb'
+import { buildFacilities, ruinFacilities } from './facilities'
 import { buildDeck } from './deck'
 import { buildStation } from './station'
 import { buildPortals, buildRails } from './rails'
@@ -12,8 +13,8 @@ import { afterRails } from './afterRails'
 import { damageRoof } from './roofDecay'
 import { reclaim } from './overgrowth'
 import { ruinOverpass } from './overpass'
-import { islands } from './layout'
-import { obstacles } from './parts'
+import { bend, islands } from './layout'
+import { obstacles, sunken } from './parts'
 import { yieldPage } from './startup'
 import { buildUnderpass } from './underpass'
 
@@ -23,18 +24,21 @@ export async function buildModel() {
     await yieldPage()
     const root=new T.Group()
     root.name='platform'
+    root.userData.curved=true
     root.position.x=island.x
     raw.add(root)
     const first=obstacles.length
     buildDeck(root,island)
     buildCanopy(root,island)
-    buildClimb(root)
+    buildClimb(root,island)
+    buildFacilities(root,island)
     await yieldPage()
     buildRails(root,island)
     await yieldPage()
     await buildStation(root,island)
-    // Furniture is placed around the centre line of its own platform.
-    for(let i=first;i<obstacles.length;i++)obstacles[i].x+=island.x
+    // Furniture is placed around the centre line of its own platform, which is
+    // still straight here.
+    for(const o of obstacles.slice(first))o.x=bend(o.x+island.x,o.z)
   }
   buildUnderpass(raw)
   buildPortals(raw)
@@ -57,6 +61,7 @@ export async function futureModel(raw:T.Group) {
     }
     damageRoof(root,island)
     ruinClimb(root,island)
+    ruinFacilities(root,island)
     afterStation(root,island)
     await yieldPage()
     afterRails(root,island)
@@ -69,6 +74,7 @@ export async function futureModel(raw:T.Group) {
     await reclaim(platforms[i],island)
     await yieldPage()
   }
+  for(const o of sunken)o.x=bend(o.x,o.z)
   const materials=new Map<T.MeshStandardMaterial,T.MeshStandardMaterial>()
   raw.traverse(o=>{
     if(!(o instanceof T.Mesh) || !(o.material instanceof T.MeshStandardMaterial)) return

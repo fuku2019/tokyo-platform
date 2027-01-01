@@ -1,5 +1,5 @@
 import { DoubleSide, Group, Mesh, MeshStandardMaterial, PlaneGeometry } from 'three'
-import { edges, midline, type Side } from './layout'
+import { edges, midline, northEnd, railNorth, railSouth, southEnd, type Side } from './layout'
 import { box, label, paint, rod } from './parts'
 import { sheet } from './stationArt'
 import { concrete, paving } from './surface'
@@ -72,7 +72,11 @@ function avenue(scene: Group, rand: Random) {
   }
 }
 
-function viaduct(scene: Group, x: number, edge: Side) {
+function viaduct(root: Group, x: number, edge: Side) {
+  // The walls follow the outer tracks.
+  const scene = new Group(), middle = (railSouth + railNorth) / 2, long = railNorth - railSouth
+  scene.userData.curved = true
+  root.add(scene)
   const cast = concrete('concrete_floor_worn_001', 0xa6a3a0, .84, .4)
   const iron = paint(0x63635e, .55, .32)
   const dark = paint(0x47433d, .88)
@@ -87,12 +91,12 @@ function viaduct(scene: Group, x: number, edge: Side) {
     c.fillRect(41, 22, 11, 81)
   })
   const inner = x - edge * .18
-  box(scene, dark, x, -1.14, 0, .24, 2.2, 360)
-  box(scene, cast, x - edge * .28, -1.965, 0, .39, .57, 360)
-  for (let z = -178.5; z < 180; z += 3) {
+  box(scene, dark, x, -1.14, middle, .24, 2.2, long)
+  box(scene, cast, x - edge * .28, -1.965, middle, .39, .57, long)
+  for (let z = railSouth + 1.5; z < railNorth; z += 3) {
     box(scene, cast, x, -1.13, z, .3, 2.24, 2.983)
     box(scene, cap, x, 0, z, .346, .099, 2.985)
-    if (Math.abs(z) > 84) continue
+    if (z < southEnd - 30 || z > northEnd + 30) continue
     for (const y of [-.8, -.98]) rod(scene, dark, inner, y, z - 1.5, inner, y, z + 1.5, .04)
     box(scene, iron, x - edge * .22, -.88, z, .09, .42, .088)
     if ((z - 1.5) % 24 === 0) {
@@ -102,21 +106,26 @@ function viaduct(scene: Group, x: number, edge: Side) {
   }
 }
 
-// A row of large advertisements faces platform 1 from behind the parapet.
+// A row of large advertisements faces platform 1 from behind the parapet, beside
+// the escalators to platform 6 and north of them.
 function hoardings(scene: Group) {
   const g = new Group()
   g.name = 'hoardings'
+  g.userData.curved = true
   scene.add(g)
   const frame = paint(0x8a8f8f, .45, .5)
   const back = paint(0x4a4e50, .7, .3)
   const width = 4.56, height = 3.04, x = edges[1] + .34
   tracksideBoards().forEach((art, i) => {
-    const z = 32.8 + i * 4.9, y = .42 + height / 2
-    box(g, frame, x + .07, y, z, .12, height + .2, width + .2)
-    sheet(g, art, x, y, z, width, height, -Math.PI / 2)
+    const y = .42 + height / 2, board = new Group()
+    board.position.set(x, 0, 82.6 + i * 4.9)
+    board.userData.rigid = true
+    g.add(board)
+    box(board, frame, .07, y, 0, .12, height + .2, width + .2)
+    sheet(board, art, 0, y, 0, width, height, -Math.PI / 2)
     for (const s of [-1, 1]) {
-      box(g, back, x + .2, (y + height / 2 - 1.9) / 2, z + s * 1.6, .12, y + height / 2 + 1.9, .12)
-      rod(g, back, x + .2, y + 1, z + s * 1.6, x + 1.5, -1.2, z + s * 1.6, .045, 5)
+      box(board, back, .2, (y + height / 2 - 1.9) / 2, s * 1.6, .12, y + height / 2 + 1.9, .12)
+      rod(board, back, .2, y + 1, s * 1.6, 1.5, -1.2, s * 1.6, .045, 5)
     }
   })
 }
@@ -134,7 +143,7 @@ export function streets(scene: Group, rand: Random) {
   const chrome = paint(0x9c9e9d, .45, .52)
   const lamp = paint(0xffecd5, .47, 0, 1.21)
   const tree = avenue(scene, rand)
-  paving(scene, asphalt, midline, 0, 516, 530, 5, -7.5)
+  paving(scene, asphalt, midline, 30, 516, 640, 5, -7.5)
   for (const side of [1, -1] as Side[]) viaduct(scene, edges[side], side)
   hoardings(scene)
   for (const [x, z] of trees) tree(x, -7.5, z, 7.2 + rand() * 2.4)

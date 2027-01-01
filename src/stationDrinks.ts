@@ -2,11 +2,13 @@ import { type Group, Mesh, MeshStandardMaterial, CylinderGeometry } from 'three'
 import { block, box, label, paint, rod, slab, random, once } from './parts'
 import { group, rect, txt, sheet, ink, mincho, white } from './stationArt'
 import { coffee, recyclingMark } from './stationCoffee'
+import type { furniture } from './layout'
 
 const chalk = paint(0xe2e1d8,.37,.25)
 const silver = paint(0xb2b8b7,.28,.7)
 const trim = paint(0x555958,.45,.56)
 const dark = paint(0x1f2424,.4,.18)
+const cabinet = paint(0x6d7276,.5,.2)
 const aqua = paint(0x1287a5,.32,.28)
 const accent = paint(0xff9816,.28,.12,.34)
 const glow = paint(0xe2f9fe,.5,.08,1.42)
@@ -171,9 +173,10 @@ function drinks(g: Group, art: ReturnType<typeof machineGraphics>, blue: boolean
   }
 }
 
-export function machine(parent: Group, art: ReturnType<typeof machineGraphics>, z: number, sign: number, blue: boolean) {
-  block(.28*sign,z,.928,1.237,1.95)
-  const g=group(parent,.28*sign,0,z,sign*Math.PI*.5)
+export function machine(parent: Group, art: ReturnType<typeof machineGraphics>, z: number, sign: number, blue: boolean, across = false) {
+  if(across)block(.17,z,1.237,.928,1.95)
+  else block(.28*sign,z,.928,1.237,1.95)
+  const g=across?group(parent,.17,0,z,sign>0?0:Math.PI):group(parent,.28*sign,0,z,sign*Math.PI*.5)
   const body=blue ? aqua:chalk
   slab(g,body,0,.973,-.05,1.224,1.804,.643,.031)
   slab(g,body,0,.481,.336,1.225,.819,.219,.019)
@@ -255,29 +258,28 @@ function recycle(g: Group, z: number, sign: number) {
   }
 }
 
-export function installVending(g: Group, second: boolean) {
+export function installVending(g: Group, {machines, across, bins}: typeof furniture[number], second: boolean) {
   const art = once('vending', machineGraphics)
   const poster = once('coffee', coffee)
-  if(second) {
-    machine(g,art,17.55,-1,true)
-    sheet(g,poster,-.24,1.43,18.166,.568,.681)
-    machine(g,art,16.21,-1,false)
-    machine(g,art,-36.36,1,true)
-    recycle(g,18.57,-1)
-    recycle(g,-37.38,1)
-    return
+  for(const [z,side,other] of machines) machine(g,art,z,side,other)
+  for(const [z,dir,other] of across) {
+    machine(g,art,z,dir,other,true)
+    // A plain cabinet fills the rest of the width between the columns.
+    block(-.69,z-.12*dir,.36,.66,1.85)
+    slab(g,cabinet,-.69,.94,z-.12*dir,.34,1.78,.64,.02)
+    box(g,dark,-.69,.03,z-.12*dir,.3,.06,.56)
   }
-  machine(g,art,10.55,1,false)
-  sheet(g,poster,.24,1.43,11.166,.568,.681)
-  machine(g,art,9.21,1,true)
-  machine(g,art,-28.36,-1,false)
-  recycle(g,11.57,1)
-  recycle(g,-29.38,-1)
+  for(const [z,side] of bins) recycle(g,z,side)
+  // An advertisement on the end of the first machine
+  const [[z,side]]=machines
+  sheet(g,poster,.24*side,1.43,z-.616,.568,.681,Math.PI)
+  if(second)return
   // A crushed can near the waste bin.
+  const [[bin]]=bins
   const can = new Mesh(art.stock[9].bottle,art.stock[9].print)
   can.rotation.set(.17,.4,1.58)
-  can.position.set(.501,.029,11.17)
+  can.position.set(.501,.029,bin+.6)
   can.scale.set(.89,.72,.92)
   g.add(can)
-  rod(g,silver,.464,.029,11.187,.539,.029,11.154,.026,12)
+  rod(g,silver,.464,.029,bin+.617,.539,.029,bin+.584,.026,12)
 }

@@ -1,5 +1,5 @@
 import { Group } from 'three'
-import { eastEdge, type Side } from './layout'
+import { eastEdge, northEnd, railNorth, railSouth, sobu, southEnd, type Side } from './layout'
 import { box, paint, rod } from './parts'
 
 // East of platform 4 run the two tracks of the Ueno-Tokyo Line and, beyond
@@ -10,7 +10,9 @@ export const lines = [
   {tracks: [-27.3, -31.3], gauge: 1.067, deck: [-34, eastEdge - .2], mast: [-34.35, -25.35], wire: 4},
   {tracks: [-40.5, -45.8], gauge: 1.435, deck: [-48.9, -37.6], mast: [-48.5, -37.9], wire: 3.9},
 ]
-const end = 180, far = 330
+const middle = (railSouth + railNorth) / 2, length = railNorth - railSouth
+// The line overhead crosses halfway between two portals.
+const firstPortal = sobu.z - 4.5 * 45
 export const barriers: [x: number, top: number][] = [[eastEdge - .3, 1.2], [-34.15, .3], [-37.45, .3], [-49, .9]]
 
 const slab = paint(0xa6a399, .9, .03)
@@ -30,25 +32,25 @@ export function buildMainLines(scene: Group) {
   g.name = 'main lines'
   scene.add(g)
   for (const {tracks, gauge, deck: [from, to], mast, wire: height} of lines) {
-    const middle = (from + to) / 2, width = to - from
-    box(g, slab, middle, level - .62, 0, width, .5, 2 * end)
+    const centre = (from + to) / 2, width = to - from
+    box(g, slab, centre, level - .62, middle, width, .5, length)
     for (const x of tracks) {
-      box(g, ballast, x, level - .28, 0, 3, .2, 2 * end)
-      for (let z = -72; z < 72; z += 1.2) box(g, sleeper, x, level - .17, z, gauge + 1, .08, .26)
+      box(g, ballast, x, level - .28, middle, 3, .2, length)
+      for (let z = southEnd - 18; z < northEnd + 18; z += 1.2) box(g, sleeper, x, level - .17, z, gauge + 1, .08, .26)
       for (const s of [-1, 1]) {
-        box(g, rust, x + s * (gauge / 2 + .034), level - .08, 0, .064, .13, 2 * end)
-        box(g, bright, x + s * (gauge / 2 + .034), level, 0, .05, .012, 2 * end)
+        box(g, rust, x + s * (gauge / 2 + .034), level - .08, middle, .064, .13, length)
+        box(g, bright, x + s * (gauge / 2 + .034), level, middle, .05, .012, length)
       }
       // Each span sags between two portals.
       const contact = level + height + 1.1
-      rod(g, wire, x, contact, -end, x, contact, end, .016, 4).name = 'wire'
-      for (let z = -end; z < end; z += 45) for (let i = 0; i < 4; i++) {
+      rod(g, wire, x, contact, railSouth, x, contact, railNorth, .016, 4).name = 'wire'
+      for (let z = firstPortal - 45; z < railNorth; z += 45) for (let i = 0; i < 4; i++) {
         const at = (t: number) => contact + 1.15 - 2.6 * t * (1 - t)
         rod(g, wire, x, at(i / 4), z + i * 11.25, x, at((i + 1) / 4), z + (i + 1) * 11.25, .02, 4).name = 'wire'
-        if (Math.abs(z + 22) < 80 && i) rod(g, wire, x, contact, z + i * 11.25, x, at(i / 4), z + i * 11.25, .009, 3).name = 'wire'
+        if (z + 22 > southEnd - 26 && z + 22 < northEnd + 26 && i) rod(g, wire, x, contact, z + i * 11.25, x, at(i / 4), z + i * 11.25, .009, 3).name = 'wire'
       }
     }
-    for (let z = -end; z <= end; z += 45) {
+    for (let z = firstPortal; z <= railNorth; z += 45) {
       const top = level + height + 3.1, [a, b] = mast
       for (const x of mast) rod(g, steel, x, level - .4, z, x, top + .5, z, .15, 8).name = 'steel'
       for (const y of [top - .55, top]) box(g, steel, (a + b) / 2, y, z, b - a, .1, .24).name = 'steel'
@@ -66,16 +68,18 @@ export function buildMainLines(scene: Group) {
   }
   for (const [x, top] of barriers) {
     const bottom = level - .4, height = top - bottom
-    for (let z = -end; z < end; z += 4) {
+    for (let z = railSouth; z < railNorth; z += 4) {
       box(g, panel, x, bottom + height / 2, z + 2, .07, height, 3.94).name = 'panel'
-      if (Math.abs(z) > 90) continue
+      if (z < southEnd - 36 || z > northEnd + 36) continue
       box(g, post, x, bottom + height / 2, z, .13, height + .06, .12)
       box(g, frame, x, bottom + height / 2, z + 2, .1, height, .05)
     }
-    for (const y of [top, top - .46, top - 1.14]) box(g, frame, x, y, 0, y === top ? .15 : .1, .05, 2 * end)
+    for (const y of [top, top - .46, top - 1.14]) box(g, frame, x, y, middle, y === top ? .15 : .1, .05, length)
   }
+  // The viaduct stays as wide as in the middle where track 4 bends away from them.
+  box(g, slab, eastEdge + 2.9, level - .75, middle, 6.4, .5, length)
   // All the railways run on into the haze.
   for (const side of [-1, 1] as Side[]) {
-    box(g, ballast, -20.4, level - .4, side * (end + far) / 2, 57.4, .5, far - end)
+    box(g, ballast, -20.4, level - .4, (side > 0 ? railNorth : railSouth) + side * 70, 57.4, .5, 140)
   }
 }

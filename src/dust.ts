@@ -3,19 +3,21 @@ import { NodeMaterial } from 'three/webgpu'
 import {
   Fn, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp,
   cos, dot, float, instanceIndex, length, max, normalize, positionGeometry, pow,
-  sin, smoothstep, texture, uniform, uv, varyingProperty, vec2, vec3, vec4, viewportSize
+  round, sin, smoothstep, texture, uniform, uv, varyingProperty, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
 import { islands } from './layout'
 import { random } from './parts'
 
 // Only a few of the airborne specks between the viewer and the sun
-// catch the light. The same occluders shadow surfaces and particles.
+// catch the light. The same occluders shadow surfaces and particles. All of
+// them stay within one stretch of the platforms around the viewer.
+const stretch=108
 export function dust(scene:T.Scene,sun:T.DirectionalLight){
   const rand=random(4338)
   const count=3600
   const points=new Float32Array(count*3)
   for(let i=0;i<count;i++) {
-    points.set([rand()*9-4.5+islands[i%2].x,rand()*3.4+.13,rand()*108-54],i*3)
+    points.set([rand()*9-4.5+islands[i%2].x,rand()*3.4+.13,rand()*stretch],i*3)
   }
   const plane=new T.PlaneGeometry(1,1)
   const geometry=new T.InstancedBufferGeometry()
@@ -37,7 +39,8 @@ export function dust(scene:T.Scene,sun:T.DirectionalLight){
   material.blending=T.AdditiveBlending
   material.fog=false
   material.vertexNode=Fn(()=>{
-    const origin=attribute('origin','vec3')
+    const seed=attribute('origin','vec3')
+    const origin=vec3(seed.xy,seed.z.add(round(cameraPosition.z.sub(seed.z).div(stretch)).mul(stretch)))
     const id=float(instanceIndex)
     const t=seconds.mul(.45).add(id.mul(2.684))
     const p=origin.add(vec3(cos(t).mul(.22),sin(t.mul(1.5)).mul(.092),sin(t.mul(.57)).mul(.46)))

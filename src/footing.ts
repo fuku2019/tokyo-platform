@@ -1,55 +1,94 @@
 import { MathUtils, type Vector2 } from 'three'
 import { lowerSlope, upperSlope } from './climb'
-import { across, climb, deckEdge, eastEdge, islandAt, islands, islandSpan, localX, openings, sobu, stairs, westEdge, wreckFront, type Side } from './layout'
+import { along, arrivals, bend, climb, climbed, deckEdge, eastEdge, hole, islandAt, islands, islandSpan, limits, localX, openings, pull, sobu, straighten, westEdge, wreckFront, type Island, type Side } from './layout'
 import { obstacles, sunken, upperObstacles } from './parts'
 import { transit } from './transit'
 
 const {clamp,smoothstep}=MathUtils
 const radius=.248
 const side=3.433
-// The channels on both outer sides and between the platforms
+// Distance from the centre line of a platform towards one of its sides, as if
+// the platform were straight. It holds for everything beyond the paving.
+const reach=(island:Island,s:Side,x:number,z:number)=>
+  (x-island.x)*s+(s===island.inner?0:pull(island,z))
+const across=(p:Vector2)=>Math.abs(localX(straighten(p.x,p.y)))
+// The fences at both ends stop the body a little earlier.
+const ends=islands.map(island=>limits(island).map((z,i)=>z+(i?-.36:.36)))
+
+// The channels on both outer sides and between the platforms, from south to north
 const shore=deckEdge+.27
-const channels=[[eastEdge+.8,-islandSpan-shore],[-islandSpan+shore,-shore],[shore,westEdge-.8]]
+const channels=[
+  {x:[eastEdge+.8,-islandSpan-shore],z:ends[1]},
+  {x:[-islandSpan+shore,-shore],z:[Math.min(ends[0][0],ends[1][0]),Math.max(ends[0][1],ends[1][1])]},
+  {x:[shore,westEdge-.8],z:ends[0]},
+]
+// The outer ones follow the bends of their tracks.
+const channelAt=(i:number,z:number)=>{
+  const shift=i===1?0:i?-pull(islands[0],z):pull(islands[1],z)
+  return channels[i].x.map(x=>x+shift)
+}
 // The ballast falls away towards the platforms and between the tracks. Under
 // the water only a hint of that is felt.
-function bed(x:number){
-  const u=Math.abs(localX(x))
+function bed(p:Vector2){
+  const u=across(p)
   return -1.28-.06*(1-smoothstep(u,4.35,4.75))-.06*smoothstep(u,7.35,7.75)
 }
-// The stairs down are fenced off in 2026 and flooded in 2126.
-const shaft={x:.96,z:(stairs.top+stairs.opening)/2,d:(stairs.top-stairs.opening)/2}
+// The ways down are fenced off in 2026 and flooded in 2126.
+const shafts=islands.map(({pits})=>pits.map(pit=>{
+  const [from,to]=hole(pit)
+  return {x:.96,z:(from+to)/2,d:(to-from)/2}
+}))
 
-// The way up, as rectangles for the middle of the body: [x, x, u, u], where u
-// is the distance from the line overhead. Neighbours overlap where one leads
-// into the next. The halls reach over the lower flights, so the stairs and the
-// upper floor are separate sets.
+// The ways up that are open, as rectangles for the middle of the body: [x, x, z, z].
+// Neighbours overlap where one leads into the next. The halls reach over the lower
+// flights, so the stairs and the upper floor are separate sets.
 const foot=climb.foot+.15
 const margin=.3
 type Plan=[number,number,number,number]
-const wells=islands.map(({x})=>({x,from:x+climb.arrival,to:x+climb.half+.14}))
-const flights:Plan[]=wells.flatMap(({x,from}):Plan[]=>[
-  [x-climb.half+margin,x+climb.half-margin,sobu.lane+margin+.05,foot+.3],
-  [from-.9,x+climb.half-margin,sobu.lane+margin+.05,sobu.side-margin],
-])
-const upper=(s:Side):Plan[]=>{
+const plan=(x0:number,x1:number,z0:number,z1:number):Plan=>[x0,x1,Math.min(z0,z1),Math.max(z0,z1)]
+const ways=arrivals.map(({island:{x},flight,...rest})=>{
+  const at=(u:number)=>along(flight,u), inner=at(climb.back+margin+.05)
+  const head=rest.x[0]
+  return {
+    ...rest, flight, centre:x, head,
+    plans:[
+      plan(x-climb.half+margin,x+climb.half-margin,inner,at(foot+.3)),
+      plan(head-.9,x+climb.half-margin,inner,at(climb.side-margin)),
+    ],
+    // The floor in front of the head of the stairs
+    door:plan(head-1.2,head-margin,inner,at(climb.side-margin)),
+  }
+})
+const within=([x0,x1,z0,z1]:Plan,x:number,z:number,slack=.01)=>
+  x>x0-slack&&x<x1+slack&&z>z0-slack&&z<z1+slack
+const floors:Plan[]=([-1,1] as Side[]).flatMap(s=>{
   const {depth,west,east}=sobu.halls[s]
-  const ends=[sobu.east+margin+.35,sobu.west-margin-.35]
-  const inner=sobu.edge+1
-  // Around the openings over the stairs: beside, between and behind them.
-  const gaps=[west,...wells.flatMap(({from,to})=>[to,from]),east]
-  const plans:Plan[]=[[ends[0],ends[1],inner,sobu.lane-margin]]
-  for(let i=0;i<gaps.length;i+=2)plans.push([gaps[i+1]+margin,gaps[i]-margin,inner,depth-margin])
-  plans.push([east+margin,west-margin,sobu.side+.12+margin,depth-margin])
-  return plans
-}
-const floors={[-1]:upper(-1),1:upper(1)} as Record<Side,Plan[]>
+  const inner=sobu.edge+1, at=(u:number)=>sobu.z+s*u
+  const rooms=sobu.wings.filter(w=>w.side===s).flatMap(wing=>{
+    // Around the openings over the stairs: between, beside and behind them.
+    const wells=ways.filter(w=>w.wing===wing&&w.x[1]>w.x[0]+.1)
+      .map(w=>({x:w.x,u:w.z.map(z=>s*(z-sobu.z)).sort((a,b)=>a-b)})).sort((a,b)=>a.u[0]-b.u[0])
+    const west=wing.x[1]-margin,east=wing.x[0]+margin
+    const starts=[inner,...wells.map(w=>w.u[1]+.13+margin)]
+    const stops=[...wells.map(w=>w.u[0]-.04-margin),wing.shut-margin]
+    return [
+      ...starts.map((from,i)=>plan(east,west,at(from),at(stops[i]))),
+      ...wells.flatMap(({x},i)=>[[east,x[0]-margin],[x[1]+.14+margin,west]].filter(([a,b])=>b>a)
+        .map(([a,b])=>plan(a,b,at(starts[i]),at(stops[i+1])))),
+    ]
+  })
+  return [
+    plan(sobu.east+margin+.35,sobu.west-margin-.35,at(inner),at(sobu.lane-margin)),
+    plan(east+margin,west-margin,at(inner),at(depth-margin)),
+    ...rooms,
+  ]
+}).concat(ways.map(w=>w.door))
 
 // Height of the floor on the way up. The landings lie at the head of the
 // first flight, the second one ends level with the upper platforms.
-function rise(x:number,u:number){
-  if(u>sobu.side)return lowerSlope(u)
-  const well=wells.find(({from,to})=>x>from-.2&&x<to)
-  return well&&u>sobu.lane?upperSlope(x-well.x):sobu.deck
+function rise({flight,centre}:typeof ways[number],p:Vector2){
+  const u=climbed(flight,p.y)
+  return u>climb.side?lowerSlope(u):upperSlope(p.x-centre)
 }
 
 // The stretches of each edge where the doors are gone and nothing lies in the
@@ -60,10 +99,10 @@ let gaps:number[][][][]|undefined
 const passages=()=>gaps??=openings.map((edges,i)=>edges.map((runs,e)=>{
   const {x,inner,wreck}=islands[i],s=e?-1:1
   const landing=x+s*(shore+.3)
-  const wrecks=sunken.filter(o=>Math.abs(o.x-landing)<o.w+.3)
+  const wrecks=sunken.filter(o=>Math.abs(o.x-bend(landing,o.z))<o.w+.3)
   return runs.flatMap(([from,to])=>{
     const start=wreck && s===inner?Math.max(from,wreckFront+1.5):from
-    let free=[[start+shoulder,to-shoulder]]
+    let free=[[Math.max(start+shoulder,ends[i][0]),Math.min(to-shoulder,ends[i][1])]]
     for(const {z,d} of wrecks)free=free.flatMap(([a,b])=>{
       const south=z-d-.3,north=z+d+.3
       return south>b || north<a?[[a,b]]:[[a,south],[north,b]]
@@ -86,10 +125,13 @@ export const footing={
   get solid(){return this.area==='platform'},
   get stairsOpen(){return !transit.future && transit.age.value===0 && transit.seconds<0},
   get waterOpen(){return transit.future && transit.age.value===1 && transit.seconds<0},
+  // The flight that is being climbed
+  way:undefined as typeof ways[number]|undefined,
   restart(){
     this.area='platform'
     this.height=0
     this.upstairs=false
+    this.way=undefined
   },
 
   // `lift` is how high the feet are above the floor.
@@ -97,21 +139,24 @@ export const footing={
     if(this.area==='above')this.climb(p,last)
     else if(this.area==='track')this.wade(p,last,this.height+lift>=0)
     else this.cross(p,last)
-    this.height=this.area==='track'?bed(p.x):
-      this.area!=='above'?0:this.upstairs?sobu.deck:rise(p.x,across(p.y))
+    this.height=this.area==='track'?bed(p):
+      this.area!=='above'?0:this.upstairs||!this.way?sobu.deck:rise(this.way,p)
   },
 
   wade(p:Vector2,last:Vector2,clear:boolean){
     // With the feet above the kerb, a jump leads back onto the platform.
-    const island=islandAt(p.x),s=Math.sign(p.x-island.x) as Side,beside=(p.x-island.x)*s
+    const at=Math.max(0,channels.findIndex((_,i)=>last.x<channelAt(i,last.y)[1]+.5))
+    const island=at===1?islandAt(p.x):islands[at?0:1]
+    const s=(at===1?island.inner:-island.inner) as Side,beside=reach(island,s,p.x,p.y)
     if(clear && beside<shore && this.waterOpen && gap(islands.indexOf(island),s,last.y)){
       if(beside<=deckEdge)this.area='platform'
       return
     }
-    const channel=channels.find(([,x])=>last.x<x+.5)??channels[2]
+    p.y=clamp(p.y,channels[at].z[0],channels[at].z[1])
+    const [east,west]=channelAt(at,p.y)
     // Falling past the kerb, the body still has to clear it.
-    const from=Math.min(channel[0],last.x+.02),to=Math.max(channel[1],last.x-.02)
-    p.set(clamp(p.x,from,to),clamp(p.y,-53.34,53.34))
+    const from=Math.min(east,last.x+.02),to=Math.max(west,last.x-.02)
+    p.x=clamp(p.x,from,to)
     for(const {x,z,w,d} of sunken)push(p,x,z,w,d)
     p.x=clamp(p.x,from,to)
     // Between two obstacles that both push there is no way through.
@@ -119,66 +164,80 @@ export const footing={
   },
 
   climb(p:Vector2,last:Vector2){
-    const side=Math.sign(last.y-sobu.z) as Side
-    const u=Math.max(0,(p.y-sobu.z)*side), from=across(last.y)
     // The head of a flight is the only way from one level to the other.
-    const head=wells.find(w=>Math.abs(last.x-w.from)<1)
-    if(head && from>sobu.lane && from<sobu.side){
-      if(!this.upstairs)this.upstairs=last.x<head.from-margin-.05
-      else if(p.x>head.from-margin && last.x>head.from-margin-.02 &&
-        u>sobu.lane+margin+.05 && u<sobu.side-margin)this.upstairs=false
+    if(!this.upstairs){
+      if(this.way && last.x<this.way.head-margin-.05)this.upstairs=true
+    }else{
+      const way=ways.find(({head,door:[,,from,to]})=>
+        p.x>head-margin && last.x>head-margin-.02 && last.x<head+.1 && p.y>from && p.y<to)
+      if(way){
+        this.way=way
+        this.upstairs=false
+      }
     }
     if(this.upstairs)for(const {x,z,w,d} of upperObstacles)push(p,x,z,w,d)
     // Slide along the outline of whichever rectangles hold the last step.
-    const v0=Math.max(0,(p.y-sobu.z)*side)
-    let nearest=Infinity, x=last.x, v=from
-    for(const [x0,x1,u0,u1] of this.upstairs?floors[side]:flights){
-      if(last.x<x0-.01||last.x>x1+.01||from<u0-.01||from>u1+.01)continue
-      const px=clamp(p.x,x0,x1),pu=clamp(v0,u0,u1)
-      const d=(px-p.x)**2+(pu-v0)**2
-      if(d<nearest){nearest=d;x=px;v=pu}
+    let nearest=Infinity, {x,y}=last
+    for(const plan of this.upstairs?floors:this.way!.plans){
+      if(!within(plan,last.x,last.y))continue
+      const px=clamp(p.x,plan[0],plan[1]),py=clamp(p.y,plan[2],plan[3])
+      const d=(px-p.x)**2+(py-p.y)**2
+      if(d<nearest){nearest=d;x=px;y=py}
     }
-    p.set(x,sobu.z+side*v)
-    if(!this.upstairs && v>foot)this.area='platform'
+    p.set(x,y)
+    if(!this.upstairs && climbed(this.way!.flight,p.y)>foot){
+      this.area='platform'
+      this.way=undefined
+    }
   },
 
   cross(p:Vector2,last:Vector2){
-    p.y=clamp(p.y,-53.34,53.34)
-    const {x:centre}=islandAt(p.x)
-    const s=Math.sign(p.x-centre) as Side,beside=(p.x-centre)*s
-    if(beside>side){
-      const before=(last.x-centre)*s
-      const run=this.waterOpen && gap(islands.indexOf(islandAt(p.x)),s,last.y)
+    const island=islandAt(p.x),i=islands.indexOf(island),centre=island.x
+    p.y=clamp(p.y,ends[i][0],ends[i][1])
+    // Towards the ends the outer edge comes in as far as the centre line, so
+    // both edges are looked at wherever the viewer stands.
+    for(const s of [1,-1] as Side[]){
+      const beside=reach(island,s,p.x,p.y)
+      if(beside<=side)continue
+      const before=reach(island,s,last.x,last.y)
+      const run=this.waterOpen && gap(i,s,last.y)
       // Past the line of the doors there is room between the casings only.
       if(run && before>side)p.y=clamp(p.y,run[0]+.001,run[1]-.001)
       if(!run || p.y<=run[0] || p.y>=run[1]){
         // Give way without a jolt when the doors return around the viewer.
-        p.x=centre+s*Math.min(beside,Math.max(side,before-.05))
+        p.x-=s*(beside-Math.min(beside,Math.max(side,before-.05)))
       }else if(beside>deckEdge){
         this.area='track'
         return
       }
     }
-    const u=across(p.y)
-    if(u>sobu.side && u<foot && Math.abs(p.x-centre)<climb.half-margin+.15 && across(last.y)>foot-.5 && this.stairsOpen){
-      this.area='above'
-      this.upstairs=false
-      p.x=clamp(p.x,centre-climb.half+margin,centre+climb.half-margin)
-      return
+    const here=ways.filter(w=>w.centre===centre)
+    if(this.stairsOpen && Math.abs(p.x-centre)<climb.half-margin+.15){
+      const way=here.find(({flight})=>{
+        const u=climbed(flight,p.y)
+        return u>climb.side && u<foot && climbed(flight,last.y)>foot-.5
+      })
+      if(way){
+        this.area='above'
+        this.upstairs=false
+        this.way=way
+        p.x=clamp(p.x,centre-climb.half+margin,centre+climb.half-margin)
+        return
+      }
     }
     for(const {x,z,w,d} of obstacles)push(p,x,z,w,d)
-    push(p,centre,shaft.z,shaft.x,shaft.d)
+    for(const {x,z,d} of shafts[i])push(p,centre,z,x,d)
     // The flights up can't be entered while the years change, or in 2126.
-    if(!this.stairsOpen)for(const s of [-1,1]){
-      push(p,centre,sobu.z+s*(foot+sobu.lane)/2,climb.half,(foot-sobu.lane)/2)
+    if(!this.stairsOpen)for(const {flight} of here){
+      push(p,centre,along(flight,(foot+climb.back)/2),climb.half,(foot-climb.back)/2)
     }
   },
 
   // Off limits without having moved: between the kerb and the water, or in the
   // line of the doors as they come back.
   adrift(p:Vector2){
-    const u=Math.abs(localX(p.x))
-    return this.area==='track'?u<shore:this.solid && u>side && !this.waterOpen
+    const u=across(p)
+    return this.area==='track'?u<shore:this.solid && u>side+.001 && !this.waterOpen
   },
 }
 

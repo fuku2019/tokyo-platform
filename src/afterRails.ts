@@ -1,7 +1,7 @@
 import { Box3, CylinderGeometry, Group, Mesh, Vector3, type Object3D } from 'three'
-import { deckEdge, islands, swept, trackX, wreckFront, type Island } from './layout'
+import { deckEdge, islands, limits, swept, trackX, wreckFront, type Island } from './layout'
 import { box, paint, random, rod, sunken } from './parts'
-import { opening, seam } from './railsGates'
+import { portals } from './rails'
 import { group } from './stationArt'
 import { wreck } from './wreck'
 
@@ -12,7 +12,6 @@ const bounds = new Box3()
 
 // The edge of the paving, seen from a door that stands beside it
 const kerb = 3.9 - deckEdge
-const casing = (opening + seam) / 2
 
 // Turn a part standing at the origin of its group towards the track, so that
 // the point at the given height and depth comes to rest on y, z.
@@ -42,7 +41,8 @@ function anchor(g: Group, x: number, z = 0) {
 // from something that does.
 function gates(g: Group, dice: () => number, wreck: boolean, kept: boolean) {
   const besideCar = wreck && g.position.x < 0 && g.position.z <= wreckFront + 2.5
-  const end = Math.abs(g.position.z) >= 50
+  const {half, seam, meet, gap, last: end} = g.userData.door
+  const casing = (half + seam) / 2
   const failure = dice()
   const collapse = !end && failure < .22
   // Beside the abandoned train there is only room to lean against it.
@@ -64,12 +64,13 @@ function gates(g: Group, dice: () => number, wreck: boolean, kept: boolean) {
     const loose = !collapse && free < .64
     const stripped = missing && dice() < .36
     const shattered = missing || loose || dice() < .74
-    const leaf = group(g, d * opening, .15, 0)
+    const leaf = group(g, d * half, .15, 0)
     const post = group(g, d * casing, 0, 0)
     for (const o of original) {
       const x = d * o.position.x
-      if (o.parent !== g || x <= 0 || x >= seam || !(o instanceof Mesh)) continue
-      const door = x < opening
+      // The sill stays where it is. The leaves don't always meet in the middle.
+      if (o.parent !== g || x >= seam || d * (o.position.x - meet) <= 0 || o.position.y < .01 && !o.position.x || !(o instanceof Mesh)) continue
+      const door = x < half
       if (o.material.emissiveIntensity > 0) o.material = dead
       if (door && shattered && (o.material.transparent || o.geometry.type === 'PlaneGeometry')) {
         o.visible = false
@@ -83,28 +84,28 @@ function gates(g: Group, dice: () => number, wreck: boolean, kept: boolean) {
     leaf.visible = !missing
     if (stripped) {
       for (let i = 0; i < 5; i++) {
-        const x = d * (1.158 + dice() * .45)
+        const x = d * (half + .158 + dice() * .45)
         rod(g, oxide, x, .05, .054, x + .081 * dice(), .14 + .25 * dice(), -.095, .017, 6)
       }
       continue
     }
     if (missing) {
       // The foot of the leaf has stayed in its slot.
-      box(post, oxide, d * (.96 - casing), .159, 0, .155, .087, .063)
+      box(post, oxide, d * (half - .04 - casing), .159, 0, .155, .087, .063)
       for (let i = 0; i < 3; i++) {
-        const x = d * (.98 - .56 * dice() - casing)
-        rod(post, oxide, d * (opening - casing), .171, 0, x, .046 + .173 * dice(), -.157 * dice(), .013, 5)
+        const x = d * (half - .02 - .56 * dice() - casing)
+        rod(post, oxide, d * (half - casing), .171, 0, x, .046 + .173 * dice(), -.157 * dice(), .013, 5)
       }
     }
     if (fallen) {
       const out = topple(post, hold, reach + d * .03)
-      overhang(d * casing, seam - opening, out, .5)
-      if (!missing) overhang(d * opening / 2, opening, out, .5)
+      overhang(d * casing, seam - half, out, .5)
+      if (!missing) overhang(d * half / 2, half, out, .5)
       anchor(g, d * casing)
     } else tilt(post, lean)
     post.updateMatrix()
     // An intact leaf moves with the casing that holds it.
-    leaf.position.set(d * (opening - casing), .15, 0).applyMatrix4(post.matrix)
+    leaf.position.set(d * (half - casing), .15, 0).applyMatrix4(post.matrix)
     leaf.rotation.set(post.rotation.x, 0, d * .007)
     if (loose) {
       if (besideCar || flat || dice() < .5) {
@@ -113,14 +114,14 @@ function gates(g: Group, dice: () => number, wreck: boolean, kept: boolean) {
       } else {
         // It has fallen out and lies across the kerb.
         flat = true
-        leaf.position.set(d * opening, .06, .2)
+        leaf.position.set(d * half, .06, .2)
         leaf.rotation.set(-Math.PI / 2, d * .12 * dice(), 0, 'YXZ')
-        overhang(d * .5, 1.1, .5, .08)
+        overhang(d * half / 2, half + .1, .5, .08)
       }
     }
     if (missing || loose) {
-      const a = new Vector3(d * (opening - casing), fallen ? .06 : .519, 0).applyMatrix4(post.matrix)
-      const c = new Vector3(d * (.9 - .66 * dice()), .012, fallen ? .06 : -.23)
+      const a = new Vector3(d * (half - casing), fallen ? .06 : .519, 0).applyMatrix4(post.matrix)
+      const c = new Vector3(d * (half - .1 - .66 * dice()), .012, fallen ? .06 : -.23)
       const b = a.clone().lerp(c, .4 + .3 * dice())
       b.y = Math.max(.012, b.y - .09)
       rod(g, cable, a.x, a.y, a.z, b.x, b.y, b.z, .012)
@@ -128,8 +129,9 @@ function gates(g: Group, dice: () => number, wreck: boolean, kept: boolean) {
     }
   }
 
-  if (end) return
-  const middle = group(g, 2.5, 0, 0)
+  if (end || gap < .1) return
+  const at = seam + gap / 2, bolts = gap / 3
+  const middle = group(g, at, 0, 0)
   for (const o of original) {
     if (o.position.x < seam || o.parent !== g) continue
     o.position.sub(middle.position)
@@ -137,25 +139,26 @@ function gates(g: Group, dice: () => number, wreck: boolean, kept: boolean) {
   }
   if (failure > .91) {
     middle.visible = false
-    for (const d of [-1, 1]) anchor(g, 2.5 + d * .5)
+    for (const d of [-1, 1]) anchor(g, at + d * bolts)
   } else if (fallen) {
-    overhang(2.5, 1.5, topple(middle, hold, reach), .5)
-    for (const d of [-1, 1]) anchor(g, 2.5 + d * .5)
+    overhang(at, gap, topple(middle, hold, reach), .5)
+    for (const d of [-1, 1]) anchor(g, at + d * bolts)
   } else tilt(middle, Math.min(.27, lean + dice() ** 3 * (besideCar ? .094 : .3)))
 }
 
 // Replace selected spans, leaving the attachment points at each portal intact.
 // On the occupied side, the messenger dips only as far as the wreck's roof.
-function droppedSpan(root: Group, side: number, start: number, wreck: boolean) {
-  const wreckBelow = wreck && side < 0 && start < 0
-  const offset = start % 60 ? .152 : -.152
+function droppedSpan(root: Group, side: number, i: number, wreck: boolean) {
+  const start = portals[i], long = portals[i + 1] - start
+  const wreckBelow = wreck && side < 0 && start < wreckFront
+  const offset = i % 2 ? .152 : -.152
   const centre = trackX * side
   function point(t: number, upper: boolean) {
     const bow = 4 * t * (1 - t)
     const drift = Math.sin(start * .41 + side) * .51
     const y = upper ? 5.04 - (wreckBelow ? 1.42 : 2.24) * bow
       : 4 - (wreckBelow ? 1.21 : 2.06) * bow
-    return new Vector3(centre + offset * (1 - 2 * t) + drift * bow, y, start + t * 30)
+    return new Vector3(centre + offset * (1 - 2 * t) + drift * bow, y, start + t * long)
   }
   function span(a: Vector3, b: Vector3, r: number) {
     rod(root, cable, a.x, a.y, a.z, b.x, b.y, b.z, r, 6)
@@ -194,10 +197,18 @@ export function afterRails(root: Group, island: Island) {
   const dice = random(49166 + island.seed)
   const open = swept[islands.indexOf(island)]
   const removed = new Set<string>()
+  // The wires are down beside the start and, further out, along two spans in three.
+  const [south, north] = limits(island)
+  const down = (side: number, i: number) => portals[i + 1] > south && portals[i] < north &&
+    (portals[i] >= -60 && portals[i] < 34 || (i + (side > 0 ? 1 : 0) + (island.seed ? 2 : 0)) % 3 > 0)
   for (const o of root.children) {
     const { x, y, z } = o.position
-    if (o instanceof Group && Math.abs(x) === 3.9 && y === 0 &&
-        z % 5 === 0 && Math.abs(o.rotation.y) === Math.PI / 2) {
+    if (o.name === 'bars') {
+      // Some lengths of the fixed fence are gone, the others lean.
+      if (dice() < .3) o.visible = false
+      else o.rotateX(dice() ** 2 * -.2)
+    }
+    if (o instanceof Group && o.name === 'gate') {
       gates(o, dice, island.wreck, !open[x > 0 ? 0 : 1].includes(z))
       // Entire runs have washed away. Bolt plates still mark the edge
       // of the island, leaving a long view down the submerged rails.
@@ -214,14 +225,14 @@ export function afterRails(root: Group, island: Island) {
     // in this vertical strip. Exclude the mast fittings and urban power lines.
     if (Math.abs(Math.abs(x) - trackX) > .16 || y < 4 || y > 5.04) continue
     if (![.008, .012, .018].includes(o.scale.x)) continue
-    const side = Math.sign(x), start = 30 * Math.floor(z / 30)
-    if (start < -60 || start > 30 || (side < 0 && start === 30)) continue
+    const side = Math.sign(x), i = portals.findIndex(at => at > z) - 1
+    if (i < 0 || !down(side, i)) continue
     o.visible = false
-    removed.add(side + '/' + start)
+    removed.add(side + '/' + i)
   }
   for (const key of removed) {
-    const [side, start] = key.split('/').map(Number)
-    droppedSpan(root, side, start, island.wreck)
+    const [side, i] = key.split('/').map(Number)
+    droppedSpan(root, side, i, island.wreck)
   }
   if (island.wreck) wreck(root)
 }

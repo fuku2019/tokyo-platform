@@ -1,16 +1,15 @@
 import { Box3, Color, Group, type Material, type Object3D } from 'three'
-import { pierLines } from './climb'
-import { eastEdge, hallDepth, islands, midline, sobu, trackX, westEdge, type Side } from './layout'
+import { eastEdge, girders as pierLines, hallDepth, hallLines, islands, midline, shellLines, sobu, trackX, westEdge, type Side } from './layout'
 import { box, label, paint, random, rod, sunken } from './parts'
 import { buildSobuGates, layCurb, layTape } from './sobuGates'
-import { bay, furnishHalls, rearBay, stripBay, stripFloor } from './sobuHall'
+import { bay, furnishHalls, rearBay, shellBay, stripBay, stripFloor } from './sobuHall'
 import { group, rect, sheet, txt } from './stationArt'
 import { concrete } from './surface'
 
 // The Chūō-Sōbu Line crosses above the middle of both platforms: two tracks
 // between platforms 5 and 6, on girders carried by the piers below. Local x
 // is the same as in the world, z is measured from halfway between the tracks.
-const {underside, rail, deck, track, edge, lane, side, west, east, halls} = sobu
+const {underside, rail, deck, track, edge, lane, west, east, halls, shell} = sobu
 const girder = 1.3
 const reach = 118
 
@@ -67,6 +66,7 @@ function stationBay(part: Group, i: number, x: number, floor: Material) {
     stripBay(part, s, i, x)
     rearBay(part, s, i, x, floor)
   }
+  if (x > shell.x[0] && x < shell.x[1]) shellBay(part, x)
 }
 
 // Beyond the station only the two tracks continue across the streets.
@@ -146,7 +146,9 @@ export async function buildOverpass(root: Group) {
   for (const x of [westEdge + .95, 21, 33, eastEdge - .95, -36, -49, -62]) {
     const base = -7.5
     const lines = pierLines.flatMap(u => [u, -u])
-    for (const s of [-1, 1] as Side[]) if (hallDepth(s, x) > side) lines.push(s * (halls[s].depth - .7))
+    for (const s of [-1, 1] as Side[]) if (hallDepth(s, x) > lane + 2) lines.push(s * (halls[s].depth - .7))
+    // The rooms behind the halls rest on a row beside track 4.
+    if (x === eastEdge - .95) lines.push(...[...hallLines, ...shellLines].map(z => z - sobu.z))
     for (const z of lines) {
       const top = Math.abs(z) > pierLines[1] ? 6.95 : underside
       box(g, cast, x, (base + top - .5) / 2, z, 1.1, top - .5 - base, 1.1)
@@ -154,11 +156,13 @@ export async function buildOverpass(root: Group) {
     }
   }
   // Columns between tracks 2 and 3 carry the halls over the platforms.
-  for (const s of [-1, 1] as Side[]) for (const u of [12.5, halls[s].depth - .25]) {
-    rod(g, beam, midline, -1.4, s * u, midline, 6.7, s * u, .19, 14)
-    box(g, plate, midline, 6.82, s * u, 1.3, .26, .5)
-    box(g, cast, midline, -1.2, s * u, .7, .6, .7)
-    sunken.push({x: midline, z: sobu.z + s * u, w: .35, d: .35, height: 6.7})
+  const middle = ([-1, 1] as Side[]).flatMap(s => [12.5, halls[s].depth - .25].map(u => [s * u, 6.7]))
+  middle.push(...[...hallLines, ...shellLines].map(z => [z - sobu.z, underside - .15]), [24.5, 6.7])
+  for (const [z, top] of middle) {
+    rod(g, beam, midline, -1.4, z, midline, top, z, .19, 14)
+    box(g, plate, midline, top + .12, z, 1.3, .26, .5)
+    box(g, cast, midline, -1.2, z, .7, .6, .7)
+    sunken.push({x: midline, z: sobu.z + z, w: .35, d: .35, height: top})
   }
   for (const x of [47, 62, 77, 92, east - 8, east - 23, east - 38]) {
     for (const s of [-1, 1]) box(g, cast, x, -1.3, s * 3.4, 1.25, 12.4, 1.25)
@@ -186,8 +190,8 @@ export async function buildOverpass(root: Group) {
     txt(c, '架線注意', 384, 66, 66, '#b5281b', 800)
   })
   for (const s of [-1, 1] as Side[]) {
-    for (const x of [12.6, -30.4]) {
-      const u = hallDepth(s, x) + .26
+    // On the street side of the hall, and on the entrance hall towards Okachimachi
+    for (const [x, u] of [[12.6, hallDepth(s, 12.6) + .26], s < 0 ? [-42, halls[s].depth + .26] : [-13.25, shell.to + .26]]) {
       box(g, dark, x, deck + .32, s * u, 6.3, 1.08, .1)
       sheet(g, name, x, deck + .32, s * (u + .06), 6.16, 1, s > 0 ? 0 : Math.PI)
     }

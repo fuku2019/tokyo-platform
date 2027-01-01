@@ -2,7 +2,7 @@ import * as T from 'three'
 import { BVHShaderGLSL as glsl, MeshBVH, MeshBVHUniformStruct, FloatVertexAttributeTexture, SAH } from 'three-mesh-bvh'
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js'
 import { buildModel, futureModel } from '../src/model'
-import { channelEdge, deckEdge, localXGLSL } from '../src/layout'
+import { eastEdge, islands, westEdge } from '../src/layout'
 import { trackLevel, waterExtinction } from '../src/waterline'
 import { batchScene } from '../src/batch'
 import { sunDir, solarPower, summerSun, summerPower, cells, origin, pitch, skyGLSL } from '../src/daylight'
@@ -58,6 +58,23 @@ function geometryOf(group:T.Group,future:boolean) {
   return {bvh,paint}
 }
 
+// Inside the walls of the viaduct, which follow the outer tracks
+const inside=islands.map(({x,inner,bends},i)=>{
+  const at=(s:1|-1)=>{
+    const {k,from,to,r}=bends[s]
+    return `${k}*(ramp(abs(z)-${from}.,${r}.)-ramp(abs(z)-${to}.,${r}.))`.replaceAll(/(\.\d+)\./g,'$1')
+  }
+  const edge=i?eastEdge:westEdge
+  return `x ${i?'>':'<'} ${edge.toFixed(3)}${inner>0?'+':'-'}(z>0.?${at(1)}:${at(-1)})`
+}).join(' && ')
+const channelGLSL=`
+  float ramp(float t,float r){
+    float s=clamp(t+r,0.,2.*r);
+    return s*s/(4.*r)+max(0.,t-r);
+  }
+  bool inChannel(float x,float z){return ${inside};}
+`
+
 const rays=384
 const rows=384
 const pathTrace=/*glsl*/`
@@ -67,11 +84,11 @@ const pathTrace=/*glsl*/`
   ${glsl.bvh_struct_definitions}
   ${glsl.bvh_ray_functions}
   ${skyGLSL}
-  ${localXGLSL}
+  ${channelGLSL}
   uniform BVH sceneBVH;
   uniform sampler2D swatches;
-  uniform vec3 solarPower, origin, cells;
-  uniform float pitch, firstRow;
+  uniform vec3 solarPower, origin, cells, pitch;
+  uniform float firstRow;
   uniform sampler2D directions;
   float seed;
   float rng() {
@@ -104,8 +121,7 @@ const pathTrace=/*glsl*/`
       #ifdef SUMMER
       // Transport through the flooded track bed. Narrow moving caustics
       // are resolved at display time, only the average tint belongs here.
-      float across=abs(localX(pos.x));
-      if(pos.y<${trackLevel} && (across>${deckEdge} || abs(pos.z)>54.) && across<${channelEdge+.01})
+      if(pos.y<${trackLevel} && inChannel(pos.x,pos.z))
         weight*=exp(vec3(${waterExtinction.toArray().join(',')})*(pos.y-(${trackLevel})));
       #endif
       vec3 surf=n;

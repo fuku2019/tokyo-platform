@@ -1,5 +1,7 @@
 import * as T from 'three'
 import { yieldPage } from './startup'
+import { curved } from './curve'
+import { bend, drift } from './layout'
 
 type StaticMesh=T.Mesh<T.BufferGeometry,T.Material>
 type AtlasSlot={atlas:T.CanvasTexture,id:number,x:number,y:number,w:number,h:number,aw:number,ah:number}
@@ -215,6 +217,8 @@ async function combine(batch:Batch) {
     const surfaceV=emissiveAttr?Math.round(metalness*255):Math.round(metal*25.5)
     const red=Math.round(color?.r*65535), green=Math.round(color?.g*65535), blue=Math.round(color?.b*65535)
     const shade=colors && !tint && c?packed(c,3):null
+    // Floors keep their pattern in place while their outline gives way.
+    const bent=!!mesh.userData.bent, tile=bent && srcMat.userData.tile
     // The same arithmetic as Vector3.applyMatrix4 and applyNormalMatrix.
     for(let j=0,i=0;j<p.count;j++,i+=3) {
       const idx=(base+j)*3, four=(base+j)*4, two=(base+j)*2
@@ -224,7 +228,13 @@ async function combine(batch:Batch) {
       positions[idx+1]=(e[1]*x+e[5]*y+e[9]*z+e[13])*w
       positions[idx+2]=(e[2]*x+e[6]*y+e[10]*z+e[14])*w
       x=facing[i]; y=facing[i+1]; z=facing[i+2]
-      const nx=q[0]*x+q[3]*y+q[6]*z, ny=q[1]*x+q[4]*y+q[7]*z, nz=q[2]*x+q[5]*y+q[8]*z
+      const nx=q[0]*x+q[3]*y+q[6]*z, ny=q[1]*x+q[4]*y+q[7]*z
+      let nz=q[2]*x+q[5]*y+q[8]*z
+      const across=positions[idx], along=positions[idx+2]
+      if(bent){
+        nz-=nx*drift(across,along)
+        positions[idx]=bend(across,along)
+      }
       const unit=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1)
       normals[four]=Math.round(nx*unit*32767)
       normals[four+1]=Math.round(ny*unit*32767)
@@ -238,7 +248,7 @@ async function combine(batch:Batch) {
         uv[two]=(slot.x+u0*slot.w)/slot.aw
         uv[two+1]=(slot.ah-slot.y-slot.h+v0*slot.h)/slot.ah
       } else if(st) {
-        uv[two]=st.getX(j)
+        uv[two]=st.getX(j)+(tile?(positions[idx]-across)/tile:0)
         uv[two+1]=st.getY(j)
       }
       if(emissiveGain) emissiveGain[base+j]=srcMat.emissiveIntensity
@@ -280,7 +290,7 @@ async function combine(batch:Batch) {
 export async function batchScene(root:T.Group) {
   const batches=new Map<string,Batch>()
   const world=new T.Group()
-  const candidates:StaticMesh[]=[]
+  let candidates:StaticMesh[]=[]
   const atlasCandidates=new Set<T.CanvasTexture>()
   const disqualified=new Set<T.CanvasTexture>()
   root.updateMatrixWorld(true)
@@ -302,6 +312,7 @@ export async function batchScene(root:T.Group) {
     }
   })
   for(const tex of disqualified) atlasCandidates.delete(tex)
+  candidates=curved(root,candidates,world)
   packAtlasTextures([...atlasCandidates])
 
   for(const o of candidates){

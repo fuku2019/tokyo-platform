@@ -1,6 +1,6 @@
 import * as T from 'three'
-import { channelEdge, deckEdge, islands, localX, stairs } from './layout'
-import { bankX, trackLevel, puddleLevel, ripples } from './waterline'
+import { bend, channelEdge, deckEdge, hole, islands, localX, railNorth, railSouth, straighten } from './layout'
+import { bankLength, bankX, bankZ, trackLevel, puddleLevel, ripples } from './waterline'
 
 // Rectangles covering every possible reflecting surface. Read the actual
 // puddle mask once, including a texel guard for bilinear interpolation.
@@ -8,13 +8,20 @@ export function reflectionBounds(bank:T.DataTexture) {
   const channels:T.Box3[]=[],pools:T.Box3[]=[]
   const bounds=(x:number,z:number,x1:number,z1:number,y:number)=>
     new T.Box3(new T.Vector3(x,y,z),new T.Vector3(x1,y,z1))
-  for(let z=-177;z<177;z+=3){
-    const edge=z>=54||z< -54?0:deckEdge
-    const [west,east]=islands.map(island=>island.x)
-    channels.push(bounds(east-channelEdge,z,east-edge,z+3,trackLevel),
-      bounds(east+edge,z,west-edge,z+3,trackLevel),bounds(west+edge,z,west+channelEdge,z+3,trackLevel))
+  // The edges of a channel, as far out as they come between two rows
+  const across=(x:number,x1:number,z:number)=>{
+    const [a,b,c,d]=[bend(x,z),bend(x,z+3),bend(x1,z),bend(x1,z+3)]
+    return bounds(Math.min(a,b),z,Math.max(c,d),z+3,trackLevel)
   }
-  for(const {x} of islands)channels.push(bounds(x-.96,stairs.head-7.5,x+.96,stairs.head,trackLevel))
+  for(let z=railSouth+3;z<railNorth-3;z+=3){
+    const [west,east]=islands.map(({x,range})=>({x,edge:z+3>range[1]||z<range[0]?0:deckEdge}))
+    channels.push(across(east.x-channelEdge,east.x-east.edge,z),
+      across(east.x+east.edge,west.x-west.edge,z),across(west.x+west.edge,west.x+channelEdge,z))
+  }
+  for(const {x,pits} of islands)for(const pit of pits){
+    const [from,to]=hole(pit)
+    channels.push(bounds(x-.96,from+.2,x+.96,to,trackLevel))
+  }
   const {width:w,height:h,data}=bank.image
   if(!data)throw Error('水たまりのマスクを読み込めません')
   for(let y=0;y<h;y+=48)for(let x=0;x<w;x+=w/4){
@@ -25,9 +32,9 @@ export function reflectionBounds(bank:T.DataTexture) {
       if(i>b)b=i
     }
     if(a>b)continue
-    const texel=bankX(a+1)-bankX(a)
-    pools.push(bounds(bankX(a)-texel,(y-1)/h*108-54,
-      bankX(b)+2*texel,(y+49)/h*108-54,puddleLevel))
+    const texel=bankX(a+1)-bankX(a),z=bankZ(y-1,x),z1=z+50/h*bankLength
+    const [from,to]=[bankX(a)-texel,bankX(b)+2*texel]
+    pools.push(bounds(Math.min(bend(from,z),bend(from,z1)),z,Math.max(bend(to,z),bend(to,z1)),z1,puddleLevel))
   }
   const frustum=new T.Frustum()
   const clip=new T.Matrix4()
@@ -51,7 +58,7 @@ export function reflectionBounds(bank:T.DataTexture) {
       // canopy drops and the full displacement of any nearby footfall.
       let slope=(flooded?1:.33)*.093*Math.SQRT1_2+.023*1.44
       for(const s of ripples){
-        if(time-s.z>=1.68 || Math.abs(localX(s.x))>deckEdge!==flooded)continue
+        if(time-s.z>=1.68 || Math.abs(localX(straighten(s.x,s.y)))>deckEdge!==flooded)continue
         corner.set(s.x,level,s.y)
         slope+=.13*1.44*Math.exp(-6*Math.max(0,box.distanceToPoint(corner)-1.52))
       }

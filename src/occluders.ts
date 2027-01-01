@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { MeshBasicNodeMaterial } from 'three/webgpu'
-import { midline } from './layout'
+import { midline, northEnd, southEnd } from './layout'
 
 // Number each distinct point, so that the corners of a box are shared by its
 // faces. The coordinates stay exactly those of the surfaces drawn afterwards.
@@ -31,7 +31,8 @@ function weld(points:Float32Array){
 // Copy actual triangles, never boxes: gaps in the roof, rails and gates matter.
 export function stationOccluders(root:T.Group,hidden:(p:ArrayLike<number>,a:number,b:number,c:number)=>boolean){
   // Rows of 4 m along the platforms, so that the visible part is one range
-  const rows=Array.from({length:41},():number[]=>[])
+  const from=Math.floor(southEnd/4)-7, to=Math.ceil(northEnd/4)+7
+  const rows=Array.from({length:to-from+1},():number[]=>[])
   const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3()
   for(const mesh of root.children){
     if(!(mesh instanceof T.Mesh) || mesh instanceof T.InstancedMesh || !mesh.visible)continue
@@ -45,13 +46,13 @@ export function stationOccluders(root:T.Group,hidden:(p:ArrayLike<number>,a:numb
       const j=ix[i]*3, k=ix[i+1]*3, l=ix[i+2]*3
       a.fromArray(p,j)
       // Small details and distant buildings cost more to submit than they save.
-      if(Math.abs(a.x-midline)>17.5 || Math.abs(a.z)>80)continue
+      if(Math.abs(a.x-midline)>17.5 || a.z<from*4 || a.z>to*4)continue
       b.fromArray(p,k).sub(a)
       c.fromArray(p,l).sub(a)
       if(b.cross(c).lengthSq()<.01)continue // area < 0.05 m²
       if(hidden(p,j,k,l))continue
       const middle=(Math.min(p[j+2],p[k+2],p[l+2])+Math.max(p[j+2],p[k+2],p[l+2]))/2
-      rows[Math.max(0,Math.min(40,Math.round(middle/4)+20))]
+      rows[Math.max(0,Math.min(to-from,Math.round(middle/4)-from))]
         .push(a.x,a.y,a.z,p[k],p[k+1],p[k+2],p[l],p[l+1],p[l+2])
     }
   }
@@ -72,13 +73,13 @@ export function stationOccluders(root:T.Group,hidden:(p:ArrayLike<number>,a:numb
   return {
     mesh,
     select(frustum:T.Frustum){
-      let from=0,to=spans.length-1
-      while(from<=to&&!frustum.intersectsBox(spans[from].box))from++
-      while(to>from&&!frustum.intersectsBox(spans[to].box))to--
-      mesh.visible=from<=to
-      if(from>to)return
-      const start=from?spans[from-1].end:0
-      geometry.setDrawRange(start,spans[to].end-start)
+      let first=0,last=spans.length-1
+      while(first<=last&&!frustum.intersectsBox(spans[first].box))first++
+      while(last>first&&!frustum.intersectsBox(spans[last].box))last--
+      mesh.visible=first<=last
+      if(first>last)return
+      const start=first?spans[first-1].end:0
+      geometry.setDrawRange(start,spans[last].end-start)
     }
   }
 }

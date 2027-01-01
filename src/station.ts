@@ -1,6 +1,6 @@
 import { BufferGeometry, Float32BufferAttribute, Mesh, Vector2, Vector3, ShapeUtils, TubeGeometry, CatmullRomCurve3,
   type Group, type Material } from 'three'
-import type { Island } from './layout'
+import { furniture, islands, type Island } from './layout'
 import { box, block, rod, once, paint, slab, label, random } from './parts'
 import { sheet, group, rect, txt, mincho, ink } from './stationArt'
 import { installSigns } from './stationSigns'
@@ -19,6 +19,7 @@ const straw = paint(0xcead79,.4,.055)
 function display(parent: Group,z: number, papers: Material[], index: number) {
   block(0,z,.55,1.997,2.2)
   const g = group(parent,0,0,z,Math.PI/2)
+  g.userData.rigid=true
   box(g,steel,0,1.434,0,1.978,1.462,.125)
   slab(g,metal,0,2.167,0,2.023,.063,.192,.011)
   box(g,steel,0,.688,0,1.976,.039,.156)
@@ -101,6 +102,7 @@ export function seating(parent: Group, z: number, count: number, seat: BufferGeo
   const length=count*.53
   block(0,z,1.28,length+.11,1)
   const g=group(parent,0,0,z,Math.PI/2)
+  g.userData.rigid=true
   for(const x of [length*.382,-length*.382]) {
     slab(g,steel,x,.052,0,.104,.098,.955,.024)
     for(const side of [-1,1]) {
@@ -135,7 +137,8 @@ export function seating(parent: Group, z: number, count: number, seat: BufferGeo
   }
 }
 
-export const paperZ=-13.87
+// Someone has left the evening paper on the bench nearest to the start.
+export const paperZ=furniture[0].benches[2]+.03
 function newspaper(g: Group) {
   const print = label(480,680,c=>{
     rect(c,'#cec7b3',0,0,480,680)
@@ -190,18 +193,17 @@ export async function buildStation(root: Group,island: Island) {
   g.name = '駅設備'
   installSigns(g,island)
   await yieldPage()
-  installVending(g,second)
+  const {benches,displays}=furniture[islands.indexOf(island)]
+  installVending(g,furniture[islands.indexOf(island)],second)
   await yieldPage()
   const seat=once('seat',shell)
-  // Everything stands between the two rows of columns, clear of the stairs
-  // that rise to the line overhead and those down to the subway.
-  const benches=second ? [-48.5,-41.6,-30.5,-20.4,-10.3,8.2,22.6,51] : [-47.2,-37,-23.9,-13.9,15.2,21.9,50.6]
+  // Everything stands between the two rows of columns, clear of whatever leads
+  // up or down.
   for (const z of benches) seating(g,z,5,seat,z<0===second ? amber:straw)
   if(!second) {
     newspaper(g)
     umbrella(g,2.114,-16.083,-.3)
-    umbrella(g,-.171,-12.383,-Math.PI/2)
+    umbrella(g,-.171,paperZ+1.487,-Math.PI/2)
   }
-  const locations=second ? [-45.9,-25.4,-15.4,12.4] : [-42.1,-33,-18.9,18.6]
-  locations.forEach((z,i)=>display(g,z,prints,(i*3+(second?1:2))%4))
+  displays.forEach((z,i)=>display(g,z,prints,(i*3+(second?1:2))%4))
 }

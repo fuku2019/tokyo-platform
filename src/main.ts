@@ -7,7 +7,7 @@ import { isMobile } from './device'
 import { sectionStation } from './visibility'
 import { ageMaps, breeze } from './patina'
 import { stationUI, StartupError } from './ui'
-import { illuminate } from './illumination'
+import { illuminate, shadowLength } from './illumination'
 import { trainSpeed } from './daylight'
 import { checkTextureSupport, readTexture } from './ktx'
 import { loadSurfaces, scuffMap, setScuffMap } from './surface'
@@ -31,6 +31,7 @@ const startInFuture=params.get('year')==='2126'
 const showPerf=params.get('perf')==='1'
 const ui=stationUI(startInFuture)
 
+type Gpu={gpu?:{requestAdapter:(options:object)=>Promise<{limits:{maxTextureDimension2D:number}}|null>}}
 async function boot() {
   const canvas=document.querySelector('canvas')!
   const scene=new T.Scene()
@@ -39,7 +40,11 @@ async function boot() {
   ;(camera as unknown as {_reversedDepth:boolean})._reversedDepth=true
   let renderer:WebGPURenderer
   try {
-    renderer=new WebGPURenderer({canvas,powerPreference:'high-performance',reversedDepthBuffer:true,trackTimestamp:true})
+    // The shadow map is as long as the platforms. See illuminate().
+    const adapter=isMobile?null:await (navigator as unknown as Gpu).gpu?.requestAdapter({powerPreference:'high-performance'})
+    const wide=(adapter?.limits.maxTextureDimension2D??0)>=shadowLength
+    renderer=new WebGPURenderer({canvas,powerPreference:'high-performance',reversedDepthBuffer:true,trackTimestamp:true,
+      requiredLimits:wide?{maxTextureDimension2D:shadowLength}:undefined})
     // The depth pass in occluders.ts only works if every material puts a vertex
     // at exactly the same depth. Without this, some GPU compilers round them
     // differently, and parts of the station flicker as they fail the depth test.
@@ -60,7 +65,7 @@ async function boot() {
   }
   renderer.onDeviceLost=onLost
   checkTextureSupport(renderer)
-  const maxTexDim=(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096
+  const maxTexDim=Math.min(8192,(renderer.backend as unknown as {device?:{limits?:{maxTextureDimension2D?:number}}}).device?.limits?.maxTextureDimension2D??4096)
   setMaxAtlasSize(isMobile?Math.min(4096,maxTexDim):maxTexDim)
   const compressionReady=prewarmCompression(renderer)
   ui.progress(2)

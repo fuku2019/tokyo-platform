@@ -1,7 +1,6 @@
 import { type Group, type Material } from 'three'
-import { bracket, columnRows, columnX } from './canopy'
-import { pierLines } from './climb'
-import { roofed, roofHeight, sobu, type Island, type Side, type Track } from './layout'
+import { bracket, columnX, sidesOf } from './canopy'
+import { climb, along, girders as pairs, hallLines, islands, isTaken, overhead, roofed, roofHeight, shellLines, slim, sobu, taken, type Island, type Side, type Track } from './layout'
 import { board, circling, clock, departureBoard, dial, printDepartures, stopping, type Print } from './departures'
 import { box, rod, slab, once, paint, label, signFaceDepth } from './parts'
 import { columnSign } from './sobuArt'
@@ -73,18 +72,25 @@ const route = ({number, line}: Track): Route => {
 const screen = ({number, line}: Track) => line === 'yamanote' ? circling(bound[number].short, ['2', '6'])
   : stopping(bound[number].last.map((last, i) => ({last, time: ['17:26', '17:31'][i]})))
 
-// Heights of what a sign can hang from: the roof, or rails below the girders
-// of the line overhead.
-const roofAt = (z: number) => (x: number) => roofed(z) ? Math.abs(x) < .15 ? 4.37 : roofHeight(x) : sobu.underside - .05
-const girders = pierLines.flatMap(u => [sobu.z - u, sobu.z + u]).sort((a, b) => a - b)
-function rail(g: Group, x: number, z: number) {
+// Heights of what a sign can hang from: the roof, rails below the girders
+// of the line and the halls overhead, or their floor.
+const girders = [...pairs.flatMap(u => [sobu.z - u, sobu.z + u]), ...hallLines, ...shellLines].sort((a, b) => a - b)
+const spanAt = (island: Island, x: number, z: number) => {
   const i = girders.findIndex(at => at > z), from = girders[i - 1] - .2, to = girders[i] + .2
-  box(g, trim, x, sobu.underside - .035, (from + to) / 2, .07, .07, to - from)
+  // No rail passes through the walls of the stairs.
+  return Math.abs(x) < 1.6 && taken(island).some(([a, b]) => a < to && b > from && a > -40 && b - a > 9.9 && !(a > z && b > to + 1.9) && !(b < z && a < from - 1.9)) ? null : [from, to]
+}
+const roofAt = (island: Island, z: number, at = 0) => (x: number) =>
+  roofed(island, z) ? Math.abs(x) < .15 ? 4.37 : roofHeight(x) : spanAt(island, at, z) ? sobu.underside - .05 : overhead(island, x, z)
+function rail(g: Group, island: Island, x: number, z: number, sign = x) {
+  const span = spanAt(island, sign, z)
+  if (span) box(g, trim, x, sobu.underside - .035, (span[0] + span[1]) / 2, .07, .07, span[1] - span[0])
 }
 
 function suspend(parent: Group, name: string, x: number, z: number, w: number, h: number,
-    front: Material, back: Material, { casing = trim, y = 2.42, yaw = 0, grip = .35, top = roofAt(z) } = {}) {
+    front: Material, back: Material, { casing = trim, y = 2.42, yaw = 0, grip = .35, top }: {casing?: Material, y?: number, yaw?: number, grip?: number, top: (x: number) => number}) {
   const g = group(parent, x, y + h / 2, z, yaw)
+  g.userData.rigid = true
   g.name = name
   const reach = (offset: number) => top(x + offset * Math.cos(yaw)) - g.position.y
   slab(g, casing, 0, 0, 0, w, h, .17, .015)
@@ -114,16 +120,19 @@ function suspend(parent: Group, name: string, x: number, z: number, w: number, h
 
 // Both platforms have a local centre line at x = 0. Hang the two faces along
 // the tracks, with Kanda always toward -Z, regardless of the viewing side.
-function suspendName(g: Group, z: number, west: Material, east: Material) {
-  suspend(g, 'name', 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2 })
+function suspendName(g: Group, island: Island, z: number, west: Material, east: Material) {
+  suspend(g, 'name', 0, z, 2.32, .767, west, east, { casing: frame, y: 2.38, yaw: Math.PI / 2, top: roofAt(island, z) })
 }
 
 // Departures on both sides of a clock. Flat straps carry the boards, and two
 // rails right above them hold the row together.
-function departureRow(g: Group, z: number, boards: Record<Side, Print[]>) {
-  const bar = barAt(z), {w, h} = board
+function departureRow(parent: Group, island: Island, at: number, boards: Record<Side, Print[]>) {
+  const bar = roofed(island, at) ? 3.88 : sobu.underside - .105, {w, h} = board, z = 0
+  if (!roofed(island, at)) for (const x of [-1.5, 1.5]) rail(parent, island, x, at, 2)
+  const g = group(parent, 0, 0, at)
+  g.name = 'row'
+  g.userData.rigid = true
   box(g, trim, 0, bar, z, 2 * columnX, .07, .07)
-  if (!roofed(z)) for (const x of [-1.5, 1.5]) rail(g, x, z)
   for (const y of [.048, .114]) box(g, trim, 0, rowHeight + h / 2 + y, z, 3.2, .03, .042)
   for (const side of [-1, 1] as Side[]) {
     const sign = group(g, side * (w / 2 + .26), rowHeight, z)
@@ -158,17 +167,21 @@ function columns(g: Group, island: Island) {
     txt(c, '非常停止ボタン', 200, 197, 45)
     txt(c, 'EMERGENCY STOP BUTTON', 200, 237, 23)
   }))
-  for (const [i, z] of columnRows.entries()) {
-    // The faces towards the stairs up carry the number of the track above.
-    const ahead = Math.sign(sobu.z - z)
-    if (Math.abs(z - sobu.z) < 34) for (const sign of [-1, 1]) {
-      const strip = group(g, columnX * sign, 0, z - ahead * .165, ahead > 0 ? Math.PI : 0)
+  const ways = island.flights.map(f => ({number: f.number, at: along(f, climb.foot), dir: f.dir}))
+  for (const [i, z] of island.rows.entries()) for (const s of sidesOf(island, z)) {
+    const post = group(g, columnX * s, 0, z)
+    post.userData.rigid = true
+    // The faces towards the nearest stairs up carry the number of the track above.
+    const near = ways.filter(w => (w.at - z) * w.dir > 0 && Math.abs(w.at - z) < 26)
+      .sort((a, b) => Math.abs(a.at - z) - Math.abs(b.at - z))[0]
+    if (near && !isTaken(island, z)) {
+      const strip = group(post, 0, 0, -near.dir * .165, near.dir > 0 ? Math.PI : 0)
       // They end below the plate with the numbers of the platform.
       box(strip, trim, 0, 1.5, 0, .27, 1.16, .03)
-      sheet(strip, columnSign(ahead > 0 ? 5 : 6, '↑'), 0, 1.5, .017, .25, 1.143)
+      sheet(strip, columnSign(near.number, '↑'), 0, 1.5, .017, .25, 1.143)
     }
-    for (const sign of [-1, 1] as Side[]) {
-      const side = group(g, (columnX + .164) * sign, 0, z, Math.PI*.5*sign)
+    for (const sign of (s ? [s] : [-1, 1]) as Side[]) {
+      const side = group(post, .164 * sign, 0, 0, Math.PI*.5*sign)
       if (i % 3 !== 0 || sign < 0) {
         box(side, trim, 0, 1.745, 0, .218, 1.141, .032)
         sheet(side, plate(island.tracks[sign]), 0, 1.745, .017, .211, 1.127)
@@ -185,34 +198,34 @@ function columns(g: Group, island: Island) {
   }
 }
 
-// Positions along the platform, after photographs of the station. The name
+// Positions along each platform, after photographs of the station. The name
 // boards hang in the middle between two rows of columns. Departures and a clock
 // share a bar between the columns, one bay before the stairs. The numbers of
 // the tracks hang outside the columns, from the brackets of the roof.
-export const nameBoards = [-44, -28, -12, 8.5, 41.5]
-const trainBoards = [-36.5, -16.5, sobu.z, 48.5]
-const numbers = [-40, -24, 20.2, 40]
+export const nameBoards = [[-44, -4.8, 61, 91.8, 124, 148], [-84, -44, -10, 16.8, 91.4]]
+const trainBoards = [[-36.5, 12, 56, 97.5], [-68.5, -36.7, 55.6, 88.1]]
+const numbers = [[-40, -8, 20.2, 54], [-88, -56, -40, 20.2, 54]]
 const rowHeight = 2.78
-const barAt = (z: number) => roofed(z) ? 3.88 : sobu.underside - .105
 
 export function installSigns(g: Group, island: Island) {
-  const {tracks} = island
+  const {tracks} = island, i = islands.indexOf(island)
   const west = stationName(tracks[1], 1), east = stationName(tracks[-1], -1)
-  for (const z of nameBoards) {
-    suspendName(g, z, west, east)
-    if (!roofed(z)) rail(g, 0, z)
+  for (const z of nameBoards[i]) {
+    suspendName(g, island, z, west, east)
+    if (!roofed(island, z)) rail(g, island, 0, z)
   }
   // Seen from the north, +X lies to the right.
   const boards = (side: Side) => printDepartures(route(tracks[side]), screen(tracks[side]), side > 0)
   const row = {[-1]: boards(-1), 1: boards(1)} as Record<Side, Print[]>
-  for (const z of trainBoards) departureRow(g, z, row)
+  for (const z of trainBoards[i]) departureRow(g, island, z, row)
   for (const sign of [-1, 1] as Side[]) {
     const track = route(tracks[sign])
     const number = [sign > 0, sign < 0].map(right => numberBoard(track, right))
-    for (const z of numbers) {
-      suspend(g, 'number', sign * 2.72, z, 1.36, .5, number[0], number[1],
-        {y: 2.5, top: roofed(z) ? x => bracket(Math.abs(x)) : roofAt(z)})
-      if (!roofed(z)) for (const offset of [-.476, .476]) rail(g, sign * 2.72 + offset, z)
+    for (const z of numbers[i]) {
+      const covered = roofed(island, z), x = sign * 2.72
+      suspend(g, 'number', x, z, 1.36, .5, number[0], number[1],
+        {y: 2.5, top: covered ? at => bracket(Math.abs(at), slim(island, z)) : roofAt(island, z, x)})
+      if (!covered) for (const offset of [-.476, .476]) rail(g, island, x + offset, z)
     }
   }
   columns(g, island)

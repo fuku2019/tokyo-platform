@@ -7,6 +7,7 @@ import {
   uv, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
 import { sunDir, summerSun, trains } from './daylight'
+import { swerveTSL } from './layout'
 import { transit, reveal, collapse } from './transit'
 import { createTimeFrontTSL } from './chronology'
 import { createShallowsTSL, reflectionView } from './water'
@@ -266,13 +267,18 @@ export function optics(renderer:WebGPURenderer, camera:T.PerspectiveCamera, curr
   // Use the same object motion for history lookup and shutter blur.
   const previousClip=Fn(([world]:[any])=>{
     const prior=world.toVar()
-    for(const train of Object.values(trains)){
+    for(const [line,train] of Object.entries(trains)){
+      const swerve=line==='keihin'?swerveTSL(train.x,world.z):0
       const onCar=abandoned.lessThan(.5)
-        .and(abs(world.x.sub(train.x)).lessThan(1.55))
+        .and(abs(world.x.sub(train.x).sub(swerve)).lessThan(1.55))
         .and(abs(world.z.sub(train.y)).lessThan(train.z))
         .and(world.y.greaterThan(-.9))
         .and(world.y.lessThan(3.99))
-      If(onCar,()=>{prior.z.subAssign(transit.velocity.mul(deltaU).mul(train.w))})
+      If(onCar,()=>{
+        const run=transit.velocity.mul(deltaU).mul(train.w)
+        prior.z.subAssign(run)
+        if(line==='keihin')prior.x.addAssign(swerveTSL(train.x,world.z.sub(run)).sub(swerve))
+      })
     }
     return previousView.mul(vec4(prior,1))
   })

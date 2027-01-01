@@ -3,10 +3,10 @@ import { NodeMaterial } from 'three/webgpu'
 import {
   Fn, If, abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix,
   clamp, cos, distance, dot, exp, float, frontFacing, instanceIndex, length, mat2,
-  max, mix, normalize, positionGeometry, pow, select, sin, smoothstep, texture, uv,
+  max, mix, normalize, positionGeometry, pow, round, select, sin, smoothstep, texture, uv,
   varyingProperty, vec2, vec3, vec4, viewportSize
 } from 'three/tsl'
-import { islands, islandSpan, localXTSL, midline, start } from './layout'
+import { bend, islands, islandSpan, localXTSL, midline, start } from './layout'
 import { random } from './parts'
 import { collapse, transit } from './transit'
 
@@ -54,13 +54,14 @@ function tickets() {
   geometry.index=plane.index
   geometry.attributes=plane.attributes
   const rng=random(172446)
-  const count=368
-  const a=new Float32Array(count*4)
-  for(let i=0;i<count;i++){
-    const x=islands[i%4<2?0:1].x+(i%2?1:-1)*(1.39+1.83*rng())
-    const z=i*105/count-52.5+rng()
-    a.set([x,z,rng(),rng()],i*4)
-  }
+  const pitch=.57
+  const spots=islands.flatMap(({x,range:[from,to]})=>
+    Array.from({length:Math.floor((to-from-4)/pitch)},(_,i)=>{
+      const z=from+1.5+i*pitch+rng()
+      return [bend(x+(i%2?1:-1)*(1.39+1.83*rng()),z),z,rng(),rng()]
+    }))
+  const count=spots.length
+  const a=new Float32Array(spots.flat())
   a.set([start.x+.02,start.z-.8,.78,.95],0)
   geometry.setAttribute('seed',new T.InstancedBufferAttribute(a,4))
   geometry.instanceCount=count
@@ -142,11 +143,14 @@ function tickets() {
   return new T.Mesh(geometry,mat)
 }
 
+// The sparks fade out long before this distance, so a stretch of them that
+// keeps the viewer in its middle is enough.
+const stretch=122
 function embers() {
   const count=19000
   const rng=random(516)
   const dots=new Float32Array(count*3)
-  for(let i=0;i<count;i++) dots.set([midline+(rng()-.5)*(islandSpan+21),rng(),rng()*122-59],i*3)
+  for(let i=0;i<count;i++) dots.set([midline+(rng()-.5)*(islandSpan+21),rng(),rng()*stretch],i*3)
   const plane=new T.PlaneGeometry(1,1)
   const geo=new T.InstancedBufferGeometry()
   geo.index=plane.index
@@ -162,12 +166,13 @@ function embers() {
   mat.depthWrite=false
   mat.fog=false
   mat.vertexNode=Fn(()=>{
-    const origin=attribute('origin','vec3')
+    const seed=attribute('origin','vec3')
+    const origin=vec3(seed.xy,seed.z.add(round(cameraPosition.z.sub(seed.z).div(stretch)).mul(stretch))).toVar()
     const tr=transit.field
     const sec=tr.x
     const id=float(instanceIndex)
     const phase=id.mul(2.413)
-    const air=smoothstep(3.9,4.6,abs(localXTSL(origin.x)))
+    const air=smoothstep(3.9,4.6,abs(localXTSL(origin.x,origin.z)))
     const age=sec.sub(.78).sub(origin.y.mul(3.42))
     const v=clamp(age.mul(.19),0,1)
     const rush=smoothstep(10.93,12.93,sec)

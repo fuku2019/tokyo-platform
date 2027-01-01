@@ -114,19 +114,20 @@ export function doorArt() {
     weather(ctx, 768, 200, 82)
   })
 
-  const boards = label(768, 2016, ctx => {
-    for (let i = 0; i < 21; i++) {
+  const boards = label(1024, 3168, ctx => {
+    for (let i = 0; i < 44; i++) {
+      const car = Math.floor(i / 4) + 1
       ctx.save()
-      ctx.translate(i % 3 * 256, Math.floor(i / 3) * 288)
+      ctx.translate(i % 4 * 256, Math.floor(i / 4) * 288)
       ctx.fillStyle = '#f0f1ed'
       ctx.fillRect(0, 0, 256, 288)
       ctx.fillStyle = '#3a3637'
       ctx.fillRect(0, 0, 256, 172)
-      print(ctx, String(3 + Math.floor(i / 4)), 92, 38, 72, '#fff')
-      print(ctx, '号車', 26, 92, 90, '#fff')
+      print(ctx, String(car), car > 9 ? 76 : 92, car > 9 ? 42 : 38, 72, '#fff')
+      print(ctx, '号車', 26, car > 9 ? 106 : 92, 90, '#fff')
       print(ctx, String(i % 4 + 1), 82, 146, 75, '#fff')
       print(ctx, '番ドア', 23, 209, 90, '#fff')
-      print(ctx, 'Car ' + (3 + Math.floor(i / 4)) + '   Door ' + (i % 4 + 1), 23, 128, 145, '#d9d9d5')
+      print(ctx, 'Car ' + car + '   Door ' + (i % 4 + 1), 23, 128, 145, '#d9d9d5')
       ctx.fillStyle = '#fac500'
       ctx.beginPath()
       ctx.moveTo(34, 186)

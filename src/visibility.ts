@@ -3,7 +3,7 @@ import { smallPart } from './batch'
 import { reflectionFloor, trackLevel } from './waterline'
 import { yieldPage } from './startup'
 import { stationOccluders } from './occluders'
-import { climb, deckEdge, eastEdge, islandSpan, midline, sobu, westEdge } from './layout'
+import { along, arrivals, climb, deckEdge, eastEdge, islandSpan, midline, northEnd, sobu, southEnd, westEdge } from './layout'
 
 // Diameter of a stud on the tactile paving
 const studWidth=.026
@@ -21,12 +21,18 @@ const zone=(x0:number,y0:number,z0:number,x1:number,y1:number,z1:number)=>
 // Where the eyes can be, each step including the one before: on either platform
 // with head motion and both reflected eyes, in a jump, and anywhere at all. In
 // 2026 that is upstairs and on the way there, in 2126 in the flooded tracks.
-const platforms=(top:number)=>zone(-islandSpan-4,-3,-54,4,top,54)
-const {west,east,deck,halls,z:line}=sobu
-const reach=(future:boolean)=>[[platforms(2)],[platforms(3.4)],future?[zone(eastEdge,-3,-54,westEdge,3.4,54)]:[
+const platforms=(top:number)=>zone(-islandSpan-4,-3,southEnd,4,top,northEnd)
+const {west,east,deck,halls,wings,z:line}=sobu
+// Along the platforms: everywhere on the flights that are open
+const climbs=arrivals.flatMap(({flight})=>[along(flight,climb.back),along(flight,climb.foot+.5)])
+const reach=(future:boolean)=>[[platforms(2)],[platforms(3.4)],future?[zone(eastEdge,-3,southEnd,westEdge,3.4,northEnd)]:[
   platforms(3.4),
   zone(east,deck+.8,line-halls[-1].depth,west,deck+3.4,line+halls[1].depth),
-  zone(climb.arrival-islandSpan-.2,.8,line-climb.foot-.5,climb.half,deck+3.4,line+climb.foot+.5),
+  ...wings.map(({side,x,shut})=>{
+    const [from,to]=[line+side*halls[side].depth,line+side*shut].sort((a,b)=>a-b)
+    return zone(x[0],deck+.8,from,x[1],deck+3.4,to)
+  }),
+  zone(climb.arrival-islandSpan-.2,.8,Math.min(...climbs),climb.half,deck+3.4,Math.max(...climbs)),
 ]]
 const columnEdges=[eastEdge,-islandSpan-deckEdge,-islandSpan,-islandSpan+deckEdge,midline,-deckEdge,0,deckEdge,westEdge]
 
@@ -55,7 +61,7 @@ function strips(mesh:T.Mesh,zones:T.Box3[][]):Stream[]{
   const g=mesh.geometry, material=mesh.material as T.MeshStandardMaterial
   const ix=g.index!, p=g.attributes.position.array
   // Small parts and coarse versions repeat the same cells in their own streams.
-  const n=ix.count/3, rows=131, sets=columnEdges.length+4, columns=sets*3
+  const n=ix.count/3, rows=141, sets=columnEdges.length+4, columns=sets*3
   const smallFrom=(g.userData.smallFrom??Infinity)/3
   const coarseFrom=(g.userData.coarseFrom??Infinity)/3
   const solid=material.side===T.FrontSide && material.userData.finish==='paint'
@@ -70,7 +76,7 @@ function strips(mesh:T.Mesh,zones:T.Box3[][]):Stream[]{
     // The last three rows stay in the initial shadow and probe draws.
     let away=0
     while(solid && away<3 && zones[away].every(eyes=>facesAway(eyes,p,a,b,c)))away++
-    const row=away?rows-4+away:Math.max(0,Math.min(rows-4,64-Math.floor((z0+z1)/8)))
+    const row=away?rows-4+away:Math.max(0,Math.min(rows-4,69-Math.floor((z0+z1)/8)))
     const below=Math.max(p[a+1],p[b+1],p[c+1])<trackLevel-.02
     // Separate long beams and cables so they don't enlarge a 4 m cell.
     let col=0

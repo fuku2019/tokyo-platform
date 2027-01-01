@@ -1,13 +1,13 @@
 import * as T from 'three'
-import { roofHeight, type Island } from './layout'
+import { lost, roofHeight, shafts, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
 
-// Lost bays of each roof, clear of the wells over the stairs.
+// Lost bays of each roof: the side, and from where to where
 const gaps = [
-  [[1,-49,-41], [1,-36,-27], [1,-23.5,-3], [1,36,47],
-    [-1,-46,-38], [-1,-31,-21], [-1,-16,-4], [-1,38,49]],
-  [[1,-45,-33], [1,-28,-19], [1,-12,-3], [1,38,49],
-    [-1,-49,-40], [-1,-34,-24], [-1,-19,-7], [-1,36,44]],
+  [[1,-49,-41], [1,-36,-27], [1,-23.5,-3], [1,36,47], [1,76,86], [1,95,107], [1,118,127], [1,140,151],
+    [-1,-46,-38], [-1,-31,-21], [-1,-16,-4], [-1,38,47], [-1,73,81], [-1,90,99], [-1,110,121], [-1,131,142]],
+  [[1,-98,-88], [1,-80,-70], [1,-66,-57], [1,-46,-37], [1,32,41], [1,83,94], [1,99,108],
+    [-1,-93,-83], [-1,-75,-64], [-1,-55,-44], [-1,37,46], [-1,78,88], [-1,95,105]],
 ]
 export const roofGaps = ({seed}:Island) => gaps[seed?1:0]
 
@@ -49,16 +49,18 @@ export function damageRoof(root:T.Group,island:Island) {
     // Fixture rods, sockets and tubes are individual pieces in the source.
     if(name==='lamp'){
       const span=Math.floor(z/4)*4+2
-      if(missing(holes,x,span)||Math.sin(span*19+side*63)>.35)mesh.visible=false
+      if(missing(holes,x,span)||lost(island,z)||Math.sin(span*19+side*63)>.35)mesh.visible=false
     }
     if(name==='tie' && missing(holes,x,z) && rng()<.89)mesh.visible=false
   }
   for(const [side,from,to] of holes){
     const start=side*3.27
     const span=to-from
+    // Nothing hangs into the wells over the stairs.
+    const inner=shafts(island).some(([a,b])=>a<to&&b>from) ? 1.85 : .7
     for(let j=0;j<5;j++){
       const z=from+.15+rng()*.8
-      const x=side*(.7+j*.72)
+      const x=side*(inner+j*(3.58-inner)/4)
       const drop=.24+rng()*.89
       const angle=.36+rng()*.89
       const h=drop/Math.sin(angle)
@@ -86,7 +88,7 @@ export function damageRoof(root:T.Group,island:Island) {
     for(let k=0;k<4;k++){
       const length=1.53+rng()*(span*.63)
       const z=from+.35+rng()*(span-length-.4)
-      const x=(k<2?4.078:1.3)*side
+      const x=(k<2?4.078:Math.max(1.3,inner))*side
       const sag=.46+rng()*(k<2?2.09:.72)
       const points=Array.from({length:8},(_,i)=>{
         const t=i/7

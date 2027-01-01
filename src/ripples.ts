@@ -90,7 +90,7 @@ export function createRippleTSL(waves:T.Texture, steps:T.Vector3[], timeNode:any
     Loop(6,({i})=>{
       const s:any=stepArr.element(i)
       const t=timeNode.sub(s.z)
-      const below=abs(localXTSL(s.x)).greaterThan(deckEdge)
+      const below=abs(localXTSL(s.x,s.y)).greaterThan(deckEdge)
       If(t.lessThan(1.68).and(select(flooded,below,below.not())),()=>{
         slope.addAssign(ring(p.sub(s.xy),t,.9).mul(.13))
       })

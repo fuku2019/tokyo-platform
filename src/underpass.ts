@@ -1,15 +1,13 @@
 import { Group } from 'three'
-import { islands, midline, stairs, subway } from './layout'
+import { islands, stairs, subway } from './layout'
 import { box, label, once, paint, rod } from './parts'
 import { lines, rect, sheet } from './stationArt'
 import { concrete, paving } from './surface'
 
-const {south, north, west, east, height} = subway
+const {length, height, reach} = subway
 const floor = stairs.floor
 const ceiling = floor + height
-const middle = (south + north) / 2
-// The passage was tiled in twelve bays from one end to the other.
-const bay = (west - east) / 12
+const bay = 1.54
 
 function tiles() {
   return label(768, 1230, c => {
@@ -39,11 +37,13 @@ export function buildUnderpass(root: Group) {
   const wall = tiles()
   const plate = (x: number, z: number, w: number, d: number) => box(g, yellow, x, floor + .004, z, w, .009, d)
 
-  for (const {x} of islands) {
+  for (const {x, inner, pits} of islands) for (const {head, kind} of pits) {
+    if (kind !== 'stairs') continue
+    const north = head - stairs.foot, south = north - length, middle = (south + north) / 2
     // The passage ended just past the stairs on the outside and ran on below
     // the tracks on the inside.
-    const outward = x < midline ? -1 : 1
-    const end = x < midline ? east : west
+    const outward = -inner
+    const end = x + outward * reach
     const width = 2 * bay, centre = end - outward * bay
     paving(g, ground, centre, middle, width, north - south, 3.54, floor)
     for (const i of [.5, 1.5]) sheet(g, wall, end - outward * i * bay, floor + height / 2, south, bay, height)
@@ -62,7 +62,7 @@ export function buildUnderpass(root: Group) {
     // which slopes down to the ceiling.
     box(g, dark, x, ceiling - .21, north - .02, 1.86, .37, .06)
     box(g, white, x, ceiling + .09, north + .1, 2.1, .18, .4)
-    const rise = -1.72 - ceiling, run = stairs.opening + .1 - north
+    const rise = -1.72 - ceiling, run = head - stairs.opening + .1 - north
     box(g, white, x, (ceiling - 1.72) / 2 + .055, north + run / 2, 1.94, .1, Math.hypot(rise, run) + .12,
       -Math.atan2(rise, run))
   }

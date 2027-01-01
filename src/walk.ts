@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { footing } from './footing'
-import { localX, start as origin } from './layout'
+import { localX, start as origin, straighten } from './layout'
 import { Soundscape } from './audio'
 import { waterMargin, splash } from './waterline'
 import { transit, tremor, reveal, collapse } from './transit'
@@ -244,9 +244,9 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     }
     const x=pos.x+side*Math.cos(facing)-.17*Math.sin(facing)
     const z=pos.y-side*Math.sin(facing)-.17*Math.cos(facing)
-    const wet=transit.age.value>.5?smoothstep(waterMargin(x,z),0,.21):0
+    const wet=transit.age.value>.5?smoothstep(waterMargin(straighten(x,z),z),0,.21):0
     if(wet>0)splash(x,z,t)
-    audio.step(force,footing.solid && Math.abs(localX(pos.x))>2.95,wet,side)
+    audio.step(force,footing.solid && Math.abs(localX(straighten(pos.x,pos.y)))>2.95,wet,side)
   }
   function takeOff(t:number){
     jump=0

@@ -4,11 +4,11 @@ import {
   Discard, Fn, If, abs, attribute, cameraViewMatrix, cameraWorldMatrix, clamp, diffuseColor, dot,
   exp, float, floor, fract, fwidth, mat3, materialEmissive, materialEnvIntensity,
   materialMetalness, materialReference, materialRoughness, max, min, mix, mod, normalView, normalWorld,
-  normalWorldGeometry, normalize, pmremTexture, positionViewDirection, positionWorld,
+  normalWorldGeometry, normalize, pmremTexture, positionLocal, positionViewDirection, positionWorld,
   pow4, roughness, select, sign, sin, smoothstep, step, texture, texture3D, uv, vec2, vec3, vec4
 } from 'three/tsl'
-import { cells, origin, pitch, trains, sunDir, summerSun } from './daylight'
-import { climb, localXTSL, sobu, stairs, subway, type Line } from './layout'
+import { cells, origin, pitch, probeEnd, trains, sunDir, summerSun } from './daylight'
+import { along, climb, islands, localXTSL, midline, sobu, stairs, subway, swerveTSL, type Line } from './layout'
 import { reflectionFloor } from './waterline'
 import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
@@ -49,27 +49,50 @@ class RadianceOnlyEnvironmentNode extends EnvironmentNode {
 const lod0=float(0)
 const matRef=(name:string,type:string):any=>materialReference(name,type)
 
-// The passage lies below the probe field and only has its own tubes. Fade to
-// their light on the way down the stairs.
+// What leads down lies below the probe field and only has its own tubes. Fade to
+// their light on the way down. At the foot of the stairs is the end of a passage.
+const feet=islands.map(({pits})=>{
+  const {head}=pits.find(p=>p.kind==='stairs')!
+  return head-stairs.foot
+})
 const subwayTSL=Fn(([p]:[any])=>{
   const out=float(0).toVar()
-  If(p.y.lessThan(-.6).and(p.y.greaterThan(stairs.floor-.3)).and(p.z.greaterThan(subway.south-.2)).and(p.z.lessThan(stairs.top)),()=>{
-    const passage=p.z.lessThan(subway.north+.06).and(p.y.lessThan(stairs.floor+subway.height+.05))
-      .and(p.x.greaterThan(subway.east-.1)).and(p.x.lessThan(subway.west+.1))
-    const flight=abs(localXTSL(p.x)).lessThan(1.01).and(p.z.greaterThan(subway.north))
-    out.assign(select(passage,float(1),select(flight,smoothstep(.6,3.4,p.y.negate()),float(0))))
+  If(p.y.lessThan(-.6).and(p.y.greaterThan(stairs.floor-.3)),()=>{
+    for(const {x,pits,inner} of islands)for(const {head,dir,kind} of pits){
+      const d=p.z.sub(head).mul(dir),inside=abs(p.x.sub(x))
+      const flight=inside.lessThan(1.01).and(d.greaterThan(-.03)).and(d.lessThan(stairs.foot+(kind==='stairs'?.2:2)))
+      out.assign(select(flight,smoothstep(.6,3.4,p.y.negate()),out))
+      if(kind!=='stairs')continue
+      const from=p.x.sub(x).mul(-inner)
+      const passage=d.greaterThan(stairs.foot-.06).and(d.lessThan(stairs.foot+subway.length+.2)).and(p.y.lessThan(stairs.floor+subway.height+.05))
+        .and(from.greaterThan(-1.9)).and(from.lessThan(subway.reach+.1))
+      out.assign(select(passage,float(1),out))
+    }
   })
   return out
 })
 
 function subwayLightTSL(p:any,n:any){
   // Soften the corners and let the light pool under each fixture.
-  const across=min(p.z.sub(subway.south),float(subway.north).sub(p.z).abs())
+  const second=p.x.lessThan(midline), north=select(second,feet[1],feet[0])
+  const across=min(p.z.sub(north).add(subway.length),north.sub(p.z).abs())
   const corner=smoothstep(-.02,.55,min(across,p.y.sub(stairs.floor))).mul(.34).add(.66)
-  const bay=(subway.west-subway.east)/6
-  const pool=abs(fract(p.x.sub(subway.east).div(bay)).sub(.5)).mul(-.34).add(1.09)
+  const pool=abs(fract(p.x.sub(select(second,islands[1].x,islands[0].x)).div(3.08)).sub(.5)).mul(-.34).add(1.09)
   const facing=mix(float(.36),float(.74),n.y.mul(.5).add(.5))
   return vec3(.97,1,.93).mul(facing).mul(corner).mul(pool)
+}
+
+// Foot and direction of the flight of stairs up that is closest along a platform.
+// Both platforms have them in the same order.
+function flightTSL(second:any,z:any){
+  const [a,b]=islands.map(({flights})=>flights)
+  const foot=(i:number)=>select(second,b[i].foot,a[i].foot)
+  let out:any=vec2(foot(a.length-1),a[a.length-1].dir)
+  for(let i=a.length-2;i>=0;i--){
+    const limit=(Math.max(...[a,b].flatMap(f=>[f[i].foot,along(f[i],0)]))+Math.min(...[a,b].flatMap(f=>[f[i+1].foot,along(f[i+1],0)])))/2
+    out=select(z.lessThan(limit),vec2(foot(i),a[i].dir),out)
+  }
+  return out
 }
 
 // The probes end just above the canopies. Around the line overhead, estimate
@@ -78,29 +101,41 @@ function subwayLightTSL(p:any,n:any){
 // which the probes on the platform reach but cannot resolve.
 const aloftTSL=Fn(([p,n]:[any,any])=>{
   const out=vec3(0).toVar()
+  const {shell,wings}=sobu, [large,...passages]=wings
   const u=abs(p.z.sub(sobu.z)).toVar()
-  If(p.y.greaterThan(-.05).and(u.lessThan(climb.foot+.2)).and(p.x.greaterThan(sobu.east-1)).and(p.x.lessThan(sobu.west+1)),()=>{
+  If(p.y.greaterThan(-.05).and(u.lessThan(shell.to+1.5)).and(p.x.greaterThan(sobu.east-1)).and(p.x.lessThan(sobu.west+1)),()=>{
     const {[-1]:south,1:north}=sobu.halls
-    const within=(hall:typeof south)=>select(p.x.greaterThan(hall.east).and(p.x.lessThan(hall.west)),float(hall.depth),float(sobu.narrow))
-    const depth=select(p.z.lessThan(sobu.z),within(south),within(north)).toVar()
+    const second=p.x.lessThan(midline).toVar(), ahead=p.z.lessThan(sobu.z).toVar()
+    const between=([a,b]:number[])=>p.x.greaterThan(a).and(p.x.lessThan(b))
+    const within=(hall:typeof south)=>select(between([hall.east,hall.west]),float(hall.depth),float(sobu.narrow))
+    // How far the building reaches, here and above the stairs
+    const rooms=u.greaterThan(shell.from-.1).and(between(shell.x)).or(between(passages[0].x)).or(between(passages[1].x))
+    const depth=select(ahead,select(between(large.x),float(large.to),within(south)),select(rooms,float(shell.to),within(north))).toVar()
     // Faces on the outside of the building see the whole street.
     const outward=n.z.mul(sign(p.z.sub(sobu.z)))
     const facade=smoothstep(depth.sub(.1),depth.add(.05),u).mul(smoothstep(.2,.7,outward))
     const hall=smoothstep(sobu.rail-.3,sobu.rail+.4,p.y)
-    const between=smoothstep(4.4,1.6,u).mul(.5)
+    const gap=smoothstep(4.4,1.6,u).mul(.5)
     // Daylight falls through the roof lights and the windows at the back.
-    const lights=smoothstep(sobu.narrow-1.4,sobu.narrow+2,u).mul(.16)
+    const lights=smoothstep(sobu.narrow-1.4,sobu.narrow+2,u).mul(smoothstep(19,23,u).oneMinus()).mul(.16)
     const edge=smoothstep(9.6,12.6,u).mul(.3)
-    const upper=float(.3).add(between).add(lights).mul(smoothstep(11.4,12.6,p.y).mul(.5).add(1))
+    const upper=float(.3).add(gap).add(lights).mul(smoothstep(11.4,12.6,p.y).mul(.5).add(1))
     const under=float(.1).add(smoothstep(8,12.4,u).mul(.24))
-    const well=abs(localXTSL(p.x)).lessThan(climb.half+.06)
-    const slope=clamp(float(climb.foot).sub(u).mul(climb.rise/climb.tread),0,climb.landing)
-    const flight=select(well.and(u.greaterThan(sobu.lane)).and(p.y.greaterThan(slope.sub(.24))).and(p.y.lessThan(sobu.deck-.4)),smoothstep(climb.foot-3.2,climb.foot+.2,u).oneMinus(),float(0))
-    const inside=select(u.greaterThan(sobu.side).and(p.y.lessThan(sobu.deck-.4)),float(.3).add(edge.mul(.1)),mix(under,upper,hall))
-    const beside=max(smoothstep(sobu.side,sobu.side+3.4,u).oneMinus(),smoothstep(5,6.6,p.y).mul(smoothstep(depth.add(.3),depth.add(1.2),u).oneMinus()))
-    const shaft=well.and(u.greaterThan(sobu.side)).and(p.y.lessThan(sobu.deck-.4))
+    const flightAt=flightTSL(second,p.z).toVar()
+    const along=float(climb.foot).sub(p.z.sub(flightAt.x).mul(flightAt.y)).toVar()
+    const local=localXTSL(p.x,p.z).toVar()
+    const well=abs(local).lessThan(climb.half+.06).and(along.greaterThan(climb.back)).and(along.lessThan(climb.foot+.2))
+    const slope=clamp(float(climb.foot).sub(along).mul(climb.rise/climb.tread),0,climb.landing)
+    const flight=select(well.and(p.y.greaterThan(slope.sub(.24))).and(p.y.lessThan(sobu.deck-.4)),smoothstep(climb.foot-3.2,climb.foot+.2,along).oneMinus(),float(0))
+    const inside=select(u.greaterThan(climb.side).and(p.y.lessThan(sobu.deck-.4)),float(.3).add(edge.mul(.1)),mix(under,upper,hall))
+    // Stretches of the platforms below that have no roof of their own
+    const bare=select(ahead,smoothstep(select(second,large.to-3,climb.side+1),select(second,large.to,climb.side+4),u).oneMinus(),
+      max(smoothstep(climb.side,climb.side+3.4,u).oneMinus(),smoothstep(shell.from,shell.from+2,u).mul(smoothstep(shell.to-2,shell.to,u).oneMinus())))
+    const beside=max(bare,smoothstep(5,6.6,p.y).mul(smoothstep(depth.add(.3),depth.add(1.2),u).oneMinus()))
+    // Above the roofs of the platforms the flights run in housings.
+    const landing=along.greaterThan(climb.back-.1).and(along.lessThan(climb.side+.15)).and(local.greaterThan(climb.arrival)).and(local.lessThan(climb.half+.1))
+    const shaft=well.and(along.lessThan(climb.shaft+.1)).or(landing).and(p.y.greaterThan(climb.landing-.1).or(well)).and(p.y.lessThan(sobu.deck+2.6))
     const covered=select(shaft,float(1),facade.oneMinus().mul(beside)).mul(smoothstep(1,4.6,p.y))
-      .mul(max(step(u,climb.shaft+.1),step(5,p.y)))
     // Above the roofs nothing shades the sheets.
     out.assign(vec3(max(covered.mul(smoothstep(12.8,13.3,p.y).oneMinus()),flight),inside,flight))
   })
@@ -109,7 +144,7 @@ const aloftTSL=Fn(([p,n]:[any,any])=>{
 
 function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boolean, below:boolean){
   const outdoors=smoothstep(origin.x-.25,origin.x+1.35,p.x).oneMinus()
-    .add(smoothstep(6.4,8,p.x)).add(smoothstep(51,56,abs(p.z)))
+    .add(smoothstep(6.4,8,p.x)).add(smoothstep(probeEnd-3,probeEnd,p.z)).add(smoothstep(origin.z,origin.z+3,p.z).oneMinus())
     .add(smoothstep(3.9,5,p.y)).add(smoothstep(.3,1.8,p.y.negate())).toVar()
   const ny=n.y.mul(.5).add(.5)
   const open=mix(vec3(.125,.098,.082),vec3(.48,.57,.73),ny)
@@ -128,18 +163,18 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
   const back=needBack?extBack!.toVar():null
   If(outdoors.lessThan(1),()=>{
     const gridMin=vec3(origin.x,origin.y,origin.z)
-    const gridSize=vec3(cells.x,cells.y,cells.z)
+    const gridSize=vec3(cells.x,cells.y,cells.z),steps=vec3(pitch.x,pitch.y,pitch.z)
     const n2=n.mul(n)
     const fx=select(n.x.greaterThanEqual(0),float(0),float(1))
     const fy=select(n.y.greaterThanEqual(0),float(2),float(3))
     const fz=select(n.z.greaterThanEqual(0),float(4),float(5))
-    const qF=p.add(n.mul(.185)).sub(gridMin).div(pitch)
+    const qF=p.add(n.mul(.185)).sub(gridMin).div(steps)
     const uvF=clamp(qF,vec3(0),gridSize.sub(1)).add(.5).div(gridSize)
     const sampleF=(face:any)=>texture3D(field,vec3(face.add(uvF.x).div(6),uvF.y,uvF.z)).level(lod0).rgb
     const radF=sampleF(fx).mul(n2.x).add(sampleF(fy).mul(n2.y)).add(sampleF(fz).mul(n2.z))
     front.assign(mix(radF,extFront,outdoors))
     if(needBack){
-      const qB=p.sub(n.mul(.185)).sub(gridMin).div(pitch)
+      const qB=p.sub(n.mul(.185)).sub(gridMin).div(steps)
       const uvB=clamp(qB,vec3(0),gridSize.sub(1)).add(.5).div(gridSize)
       const sampleB=(face:any)=>texture3D(field,vec3(face.add(uvB.x).div(6),uvB.y,uvB.z)).level(lod0).rgb
       const radB=sampleB(float(1).sub(fx)).mul(n2.x).add(sampleB(float(5).sub(fy)).mul(n2.y)).add(sampleB(float(9).sub(fz)).mul(n2.z))
@@ -168,6 +203,16 @@ const eclipseElectricalTSL=Fn(([atStation]:[any])=>{
   })
   return out
 })
+
+// Each car of the train on an outer track stands on the curve with its two
+// bogies, and stays straight itself.
+function carriageTSL(){
+  const {x,y,z}=positionLocal as any, train=trains.keihin
+  const car=clamp(floor(z.div(-20)),0,9), middle=car.mul(-20).sub(10)
+  const at=middle.add(train.y).add(train.z)
+  const north=swerveTSL(train.x,at.add(6.9)), south=swerveTSL(train.x,at.sub(6.9))
+  return vec3(x.add(north.add(south).mul(.5)).add(z.sub(middle).mul(north.sub(south)).div(13.8)),y,z)
+}
 
 type StationMaterialOptions={
   field:T.Data3DTexture
@@ -226,8 +271,10 @@ class StationLightingModel extends PhysicalLightingModel {
       // The fixed shadow map excludes the moving trains. Intersect the key light
       // against each occupied span to shade the tracks and platforms as they pass.
       const sun=vec3(this.opts.sunVec.x,this.opts.sunVec.y,this.opts.sunVec.z)
-      for(const train of Object.values(trains)){
-        const middle=vec3(train.x,1.07,train.y),size=vec3(1.475,1.45,train.z)
+      for(const [line,train] of Object.entries(trains)){
+        // The outer tracks bend. Take the spot where the ray meets this one.
+        const swerve=line==='keihin'?swerveTSL(train.x,positionWorld.z.add(train.x.sub(positionWorld.x).mul(sun.z).div(sun.x))):0
+        const middle=vec3(train.x.add(swerve),1.07,train.y),size=vec3(1.475,1.45,train.z)
         const a=middle.sub(size).sub(positionWorld).div(sun)
         const b=middle.add(size).sub(positionWorld).div(sun)
         const lo=min(a,b),hi=max(a,b)
@@ -271,7 +318,7 @@ class StationLightingModel extends PhysicalLightingModel {
       shade.addAssign(key.mul(vec3(.26,.088,.028).mul(corona).mul(float(1).add(phase.mul(.071))).add(vec3(.012,.035,.058))))
       // A few emergency tubes retain power. Cool pools under the lights
       // contrast with the low amber light raking the platform.
-      const across=localXTSL(atStation.x)
+      const across=localXTSL(atStation.x,atStation.z)
       const lamp=vec3(atStation.x.sub(across).add(sign(across).mul(2.97)),3.2,floor(atStation.z.sub(4).div(12)).mul(12).add(10))
       const rawOffset=lamp.sub(atStation)
       const offset=vec3(rawOffset.x,rawOffset.y,sign(rawOffset.z).mul(max(0,abs(rawOffset.z).sub(1.28))))
@@ -335,6 +382,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
         : materialEmissive
       this.emissiveNode=baseEm.mul(eclipseElectricalTSL(positionWorld))
     }
+    if(opts.moving==='keihin')this.positionNode=carriageTSL()
     if(opts.weather){
       const motion=source.userData.swim?undulateTSL():opts.finish==='riverGrass'?currentTSL():source.userData.sway?flutterTSL():null
       if(motion){
@@ -407,7 +455,10 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
     if(isFloor){
       // The upper platforms are laid with large square tiles in dark joints.
       const hall=finish==='hall'
-      const st=vec2(hall?positionWorld.x:localXTSL(positionWorld.x),positionWorld.z).toVar()
+      // Only the tiles along an edge follow it around a bend.
+      const straight=hall?positionWorld.x:localXTSL(positionWorld.x,positionWorld.z).toVar()
+      const level=positionWorld.x.sub(select(positionWorld.x.lessThan(midline),islands[1].x,islands[0].x))
+      const st=vec2(finish==='floor'?level:straight,positionWorld.z).toVar()
       const tiles=st.div(hall?vec2(.4,.4):finish==='edge'?vec2(.32,.45):vec2(.295,.59))
       const square=floor(tiles)
       const g=fract(tiles).sub(.5)
@@ -422,7 +473,7 @@ export class StationNodeMaterial extends MeshStandardNodeMaterial {
       const scuffs=texture(abrasions,st.mul(.126)).r
       const pits=texture(aggregate,st.mul(.525)).g
       const dirt=texture(aggregate,st.mul(.089)).g
-      const edgeDirt=hall?float(0):smoothstep(0,.43,abs(abs(st.x).sub(3))).oneMinus()
+      const edgeDirt=hall?float(0):smoothstep(0,.43,abs(abs(straight).sub(3))).oneMinus()
       const grain=float(.97).add(clamp(pits.sub(.108).mul(1.12),-.13,.21))
       const abrasion=clamp(scuffs.mul(1.05).sub(.05),.28,1)
       diffuseColor.rgb.mulAssign(vec3(.96,.99,1).mul(float(.875).add(t.mul(.2))).mul(grain).mul(abrasion))

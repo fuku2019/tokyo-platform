@@ -1,5 +1,5 @@
 import { Group } from 'three'
-import { islandSpan, midline, sobu, trackX, type Island, type Side } from './layout'
+import { bend, girders, hallLines, islandSpan, midline, northEnd, railNorth, railSouth, shellLines, sobu, southEnd, trackX, type Island, type Side } from './layout'
 import { box, label, once, paint, rod, slab, sunken } from './parts'
 import { face } from './railsArt'
 import { buildGates } from './railsGates'
@@ -16,18 +16,25 @@ const rust = paint(0x7b4530, .88, .25)
 const dark = paint(0x1f201f, .72, .29)
 
 const mast = 8.03
+// About 30 m apart, clear of the stairs and girders around the line overhead
+export const portals = [...Array.from({length: 7}, (_, i) => railSouth + 30 * i), -6.5, 34, ...Array.from({length: 8}, (_, i) => 60 + 30 * i)]
+const isNear = (z: number) => z > southEnd - 26 && z < northEnd + 26
+// Girders that the feeders pass below
+const low = [...girders.flatMap(u => [sobu.z - u, sobu.z + u]), ...hallLines, ...shellLines]
 
 // Open truss joining the concrete poles outside tracks 1 and 4. A slimmer
 // mast between tracks 2 and 3 carries the arms of both Yamanote wires.
 function portal(g: Group, z: number, near: boolean) {
-  const width = islandSpan + 2 * mast + .06
+  // The poles follow the outer tracks.
+  const west = bend(mast, z), east = bend(-islandSpan - mast, z), centre = (west + east) / 2
+  const width = west - east + .06, n = 2 * Math.round(width / 1.22)
   for (const y of [5.62, 6.21]) {
-    box(g, angleIron, midline, y, z, width, .106, .292)
+    box(g, angleIron, centre, y, z, width, .106, .292)
     if (!near) continue
-    for (const sign of [-1, 1]) box(g, shell, midline, y, z + sign * .132, width, .135, .034)
+    for (const sign of [-1, 1]) box(g, shell, centre, y, z + sign * .132, width, .135, .034)
   }
-  for (let i = 0; i < 52; i++) {
-    const x = midline + (i - 25.5) * .61
+  for (let i = 0; i < n; i++) {
+    const x = centre + (i - (n - 1) / 2) * (width - .14) / n
     box(g, alloy, x, 5.916, z, .058, .847, .22, 0, 0, i % 2 ? .802 : -.802)
     if (i % 2 === 0) box(g, shell, x - .305, 5.916, z, .069, .602, .252)
   }
@@ -41,7 +48,7 @@ function portal(g: Group, z: number, near: boolean) {
     rod(g, dark, midline + .118, -.9, z, midline + .118, 4.3, z, .017, 6)
   }
   for (const side of [-1, 1]) rod(g, angleIron, midline, 4.74, z, midline + side * .74, 5.6, z, .034)
-  for (const [side, x] of [[1, mast], [-1, -islandSpan - mast]]) {
+  for (const [side, x] of [[1, west], [-1, east]]) {
     rod(g, pole, x, -1.55, z, x, 6.82, z, .147, 12)
     box(g, pole, x, -1.17, z, .438, .613, .484)
     box(g, angleIron, x, 5.924, z, .408, .723, .459)
@@ -100,43 +107,48 @@ function suspension(g: Group, x: number, side: number, z: number, near: boolean,
 
 // The wire touching the pantograph stays level and alternates sideways at
 // successive portals. Hangers follow the sag of the upper messenger wire.
-function span(g: Group, x: number, to: number, side: number, z: number, inner: boolean) {
-  rod(g, conductor, x, 4, z, to, 4, z + 30, .012, 6)
+function span(g: Group, x: number, to: number, side: number, z: number, end: number, inner: boolean) {
+  const long = end - z
+  rod(g, conductor, x, 4, z, to, 4, end, .012, 6)
   const sag = (s: number) => 4 * s * (1 - s)
-  // The feeders dip below the girders of the line that crosses overhead.
-  const under = z < sobu.z && z + 30 > sobu.z
+  // The feeders dip below the girders and stairs around the line overhead.
+  const under = z > -40 && end < 100
   const feeder = (s: number) => under && s > 0 && s < 1 ? 5.14 : 6.85 - (under ? 0 : .417 * sag(s))
   for (let i = 0; i < 6; i++) {
     const s = i / 6, t = (i + 1) / 6
     const x1 = x + (to - x) * s, x2 = x + (to - x) * t
     const y1 = 5.04 - .53 * sag(s), y2 = 5.04 - .53 * sag(t)
-    const z1 = z + i * 5, z2 = z1 + 5
+    const z1 = z + i * long / 6, z2 = z1 + long / 6
     rod(g, conductor, x1, y1, z1, x2, y2, z2, .018, 6)
     if (i) rod(g, conductor, x1, 4, z1, x1, y1, z1, .008, 4)
     if (inner) continue
     for (const lx of [6.723, 7.58]) {
       rod(g, cable, side * lx, feeder(s), z1, side * lx, feeder(t), z2, .023, 6)
-      if (under && i) rod(g, cable, side * lx, 5.14, z1, side * lx, 5.4, z1, .045, 8)
     }
     const u = 8.178 * side
     rod(g, cable, u, 3.473 - .369 * sag(s), z1, u, 3.473 - .369 * sag(t), z2, .019, 6)
+  }
+  if (under && !inner) for (const at of low) if (at > z + long / 6 && at < end - long / 6) {
+    for (const lx of [6.723, 7.58]) rod(g, cable, side * lx, 5.14, at, side * lx, 5.4, at, .045, 8)
   }
 }
 
 // Starting signals stand past the departure end of each track, facing the
 // trains. The Yamanote train has the road.
-const signalsFor = ({tracks}: Island) => ([1, -1] as Side[]).flatMap(side => {
+const signalsFor = ({tracks, range}: Island) => ([1, -1] as Side[]).flatMap(side => {
   const {line, toward, number} = tracks[side]
+  const end = range[toward > 0 ? 1 : 0]
   return [
-    [4.086 * side, 57 * toward, -toward, line === 'yamanote' ? 2 : 0, 2 * number],
-    [7.89 * side, 75 * toward, -toward, 0, 2 * number + 1],
-    [4.086 * side, 142 * toward, -toward, 0, 8 + number],
+    [4.086 * side, end + 3 * toward, -toward, line === 'yamanote' ? 2 : 0, 2 * number],
+    [7.89 * side, end + 21 * toward, -toward, 0, 2 * number + 1],
+    [4.086 * side, end + 75 * toward, -toward, 0, 8 + number],
   ]
 })
 
 function signal(group: Group, plates: ReturnType<typeof label>, signals: number[][], index: number) {
   const [x, z, toward, on] = signals[index]
   const g = new Group()
+  g.userData.rigid = true
   group.add(g)
   g.position.set(x, 0, z)
   g.rotation.y = toward > 0 ? 0 : Math.PI
@@ -180,21 +192,20 @@ function signal(group: Group, plates: ReturnType<typeof label>, signals: number[
 }
 
 export function buildPortals(scene: Group) {
-  for (let i = -6; i <= 6; i++) portal(scene, 30 * i, Math.abs(30 * i) < 80)
+  for (const z of portals) portal(scene, z, isNear(z))
 }
 
 export function buildRails(scene: Group, island: Island) {
   buildGates(scene, island)
   buildTrack(scene, island)
-  for (let i = -6; i <= 6; i++) {
-    const z = 30 * i
-    const near = Math.abs(z) < 80
+  for (const [i, z] of portals.entries()) {
+    const near = isNear(z)
     for (const side of [-1, 1]) {
       const offset = i % 2 ? .152 : -.152
       const x = trackX * side + offset
       const inner = side === island.inner
       suspension(scene, x, side, z, near, inner)
-      if (i < 6) span(scene, x, x - 2 * offset, side, z, inner)
+      if (i < portals.length - 1) span(scene, x, x - 2 * offset, side, z, portals[i + 1], inner)
     }
   }
   const signals = signalsFor(island)

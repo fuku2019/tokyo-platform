@@ -1,10 +1,11 @@
 import { random } from './parts'
 import { trains } from './daylight'
-import { islands, type Line } from './layout'
+import { furniture, islands, type Line } from './layout'
 import { score } from './score'
 import { transit } from './transit'
 
-const vendors=[[.48,10],[-.48,-28.3],[islands[1].x-.48,17],[islands[1].x+.48,-36.4]]
+const vendors=islands.flatMap(({x},i)=>[...furniture[i].machines.map(([z,side])=>[x+.48*side,z]),
+  ...furniture[i].across.map(([z,dir])=>[x,z+.48*dir])])
 
 // Spatially quiet layers of traffic, overhead air and fluorescent ballast.
 // Sound only starts on user interaction.
@@ -194,7 +195,7 @@ export class Soundscape {
     const from=this.previousLead[line],to=middle*heading+half
     this.previousLead[line]=to
     if(this.muted || to<=from || to-from>2)return
-    for(let seam=-75;seam<=75;seam+=25) {
+    for(let seam=-175;seam<=175;seam+=25) {
       const d=Math.hypot(z*heading-seam,Math.max(0,Math.abs(track-x)-6))
       const near=to-seam
       if(d>31 || near<0 || near>=2*half)continue

@@ -33,6 +33,20 @@ function place(lat,lon) {
   return [e*west[0]+n*west[1]-3.978,e*north[0]+n*north[1]+18.27]
 }
 
+// Both platforms and how far their outer edges come in, as in layout.ts: the
+// centre line, the ends, and [slope, from, to, radius] to the south and north
+const platforms=[
+  {x:0,out:1,from:-64,to:165.5,bends:[[.09,59.8,125.4,15],[.085,94.2,163.6,12]]},
+  {x:-15.78,out:-1,from:-112,to:127.5,bends:[[.064,50.2,142.4,15],[.095,91.5,153.6,12]]},
+]
+const ramp=(t,r)=>Math.max(0,Math.min(2*r,t+r))**2/(4*r)+Math.max(0,t-r)
+const pull=({bends},z)=>{
+  const [k,from,to,r]=bends[z<0?0:1], at=Math.abs(z)
+  return k*(ramp(at-from,r)-ramp(at-to,r))
+}
+// Distance along the tracks to the nearer end of the platforms
+const beyond=z=>Math.max(0,-112-z,z-165.5)
+
 function read(tile) {
   const text=readFileSync(cache+tile+'.gml','latin1')
   const found=[]
@@ -52,7 +66,7 @@ function read(tile) {
     const outline=list(s,Math.max(0,s.indexOf('<bldg:lod0')))
     if(!outline)continue
     const {points}=ring(outline)
-    if(points.every(([x,z])=>Math.hypot(x+7.9,Math.max(0,Math.abs(z)-50))>250))continue
+    if(points.every(([x,z])=>Math.hypot(x+7.9,beyond(z))>250))continue
     const roofs=[...s.matchAll(/<bldg:RoofSurface[^]*?<\/bldg:RoofSurface>/g)].map(m=>ring(list(m[0])))
     const floor=[...s.matchAll(/<bldg:GroundSurface[^]*?<\/bldg:GroundSurface>/g)].map(m=>ring(list(m[0])).bottom)
     if(!roofs.length || !floor.length)continue
@@ -76,8 +90,8 @@ const inside=(ring,x,z)=>{
 const areaOf=r=>Math.abs(r.reduce((s,[x,z],i)=>{const [u,v]=r[(i+1)%r.length];return s+x*v-u*z},0))/2
 
 // Kept clear for the railways and the line overhead, which the scene builds.
-const railway=(x,z)=>x>-49.4 && x<9.3 && Math.abs(z)<190 || Math.abs(z-15.2)<5.4 ||
-  x>-72 && x<39.4 && z>4.6 && z<26 || x>-54 && x<22 && z>-4 && z<30.2
+const railway=(x,z)=>x>-49.4 && x<9.3-pull(platforms[0],z) && z>-215 && z<275 || Math.abs(z-15.2)<5.4 ||
+  x>-72 && x<39.4 && z>4.6 && z<26 || x>-54 && x<22 && z>-4 && z<30.2 || x>-37 && x<16.2 && z>=30.2 && z<33
 
 // The commonest direction of the walls, weighted by their length.
 function heading(points) {
@@ -273,7 +287,8 @@ const station=[
 const stationIds=['4ab5a1','d43487','d4bc68','4ba966','cb3c27','1f8449','28d0a1','026207','5277f0','6ddee5']
 
 // The evening sun of 2026 passes over these buildings. They keep their place
-// and outline, but end just below the rays that reach the platforms.
+// and outline, but end just below the rays that reach the platforms around the
+// stairs to the upper station.
 const lowered=new Set(['666d52','e18ba7','ac9619','09c8c4','72603e','0d77e2','877479','23965a','atre','ee84f8','68fc55','cbd82b'])
 const sun=[.55,.245,-.8]
 const street=7.5
@@ -296,7 +311,11 @@ const ceiling=list=>Math.min(...list.flatMap(b=>floor.map(([x,z])=>cross(b,x,z,s
 // Everything that can be seen from the lower platforms, from head height and
 // from a raised camera. The walls beside the outer tracks and the
 // railways further east hide the streets.
-const eyes=centres.flatMap(c=>[-3.8,0,3.8].flatMap(x=>Array.from({length:14},(_,i)=>[1.6,2.7].map(y=>[c+x,y,-52+8*i])).flat()))
+const eyes=platforms.flatMap(p=>{
+  const n=Math.round((p.to-p.from-4)/8)
+  return Array.from({length:n+1},(_,i)=>p.from+2+i*(p.to-p.from-4)/n).flatMap(z=>
+    [-3.8,0,3.8-pull(p,z)].flatMap(x=>[1.6,2.7].map(y=>[p.x+p.out*x,y,z])))
+})
 const walls=[[8.5,.05],[-24.6,1.2],[-34.2,.3],[-48.9,.9]]
 const reach=240, density=.0076
 
@@ -308,6 +327,8 @@ function survey(all) {
     b.radius=Math.hypot(b.w,b.d)/2
   }
   for(const [ex,ey,ez] of eyes) {
+    walls[0][0]=8.5-pull(platforms[0],ez)
+    walls[1][0]=-24.6+pull(platforms[1],ez)
     const list=all.map(b=>{
       const dx=b.x-ex,dz=b.z-ez,r=Math.hypot(dx,dz)
       return {b,r,ux:dx/r,uz:dz/r,near:r-b.radius}
@@ -392,7 +413,7 @@ function lot(b) {
   const right=b.faces[(i+3)%4], left=b.faces[(i+1)%4], rear=b.faces[(i+2)%4]
   const low=Math.max(b.base,Math.min(...b.faces.filter(visible).map(f=>f.low))-1)
   const x=b.x+front.nx*front.out, z=b.z+front.nz*front.out
-  const near=Math.hypot(Math.max(0,x-4,-20-x),Math.max(0,Math.abs(z)-50))
+  const near=Math.hypot(Math.max(0,x-4,-20-x),beyond(z))
   const sides=(visible(right)?1:0)+(visible(left)?2:0)+(visible(rear)?4:0)
   const detail=near<85 && front.seen>4e-3 && b.base<1 ? lowered.has(b.id) ? 2 : 1 : 0
   const num=(v,n=1)=>+v.toFixed(n)

@@ -52,7 +52,7 @@ https://github.com/norio/tokyo-platform
 https://www.mlit.go.jp/plateau/
 CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 
-東側の線路の位置：© OpenStreetMap contributors（ODbL）
+線路、1〜4番線のホームと階段、東側の線路の位置：© OpenStreetMap contributors（ODbL）
 https://www.openstreetmap.org/copyright
 ```
 

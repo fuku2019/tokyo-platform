@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { asin, atan, clamp, float, renderGroup, smoothstep, texture, uniform, vec2 } from 'three/tsl'
-import { midline, type Line } from './layout'
+import { midline, northEnd, southEnd, type Line } from './layout'
 
 export const sunDir = new T.Vector3(.55,.245,-.8).normalize()
 export const solarPower = new T.Color(15.8,9.18,4.77)
@@ -8,10 +8,12 @@ export const solarPower = new T.Color(15.8,9.18,4.77)
 // direction identical in the HDR sky, probe bake, shadows and water.
 export const summerSun = new T.Vector3(.729,1,.534).normalize()
 export const summerPower = new T.Color(9.6,9.26,8.12)
-// The probe field spans both platforms and all four tracks.
-export const cells = new T.Vector3(64,12,224)
-export const pitch = .5
-export const origin = new T.Vector3(midline-(cells.x-1)*pitch/2,-.75,-55.75)
+// The probe field spans both platforms and all four tracks. It is coarser along
+// the platforms, where the light changes more slowly than across them.
+export const cells = new T.Vector3(64,12,352)
+export const pitch = new T.Vector3(.5,.5,.8)
+export const origin = new T.Vector3(midline-(cells.x-1)*pitch.x/2,-.75,(southEnd+northEnd-(cells.z-1)*pitch.z)/2)
+export const probeEnd = origin.z+(cells.z-1)*pitch.z
 export const trainSpeed = 14.85
 // One set of cars per line runs in both directions on alternate tracks.
 // x: track centre, y: middle of the train, z: half its length, w: heading.

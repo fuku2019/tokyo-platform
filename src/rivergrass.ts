@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { cos, positionLocal, sin, uv, vec3 } from 'three/tsl'
-import { islands, trackX, wreckFront } from './layout'
+import { bend, islands, trackX, wreckFront } from './layout'
 import { random } from './parts'
 import { yieldPage } from './startup'
 import { addCoarse } from './visibility'
@@ -22,7 +22,9 @@ export async function riverGrass(root:T.Group){
   // The same blades in two or three segments, for the far end of the tracks.
   const coarse:number[]=[]
   const colors=[0x718f24,0xb7c951,0x6f9221,0x99b630,0x458b34,0x98bc42].map(c=>new T.Color(c))
-  function clump(x:number,z:number,height:number){
+  // At a place along straight platforms
+  function clump(at:number,z:number,height:number){
+    const x=bend(at,z)
     const base=colors[Math.floor(rng()*colors.length)]
     const leafCount=7+Math.floor(7*rng())
     const drift=sin(z*1.72)+.52*cos(x*2.1)
@@ -61,10 +63,10 @@ export async function riverGrass(root:T.Group){
     }
   }
 
-  for(const {x:centre,wreck} of islands)for(const side of [-1,1]){
+  for(const {x:centre,wreck,range:[south,north]} of islands)for(const side of [-1,1]){
     if(side===1||!wreck)await yieldPage()
-    for(let j=0;j<196;j++){
-      const z=range(-57,57)
+    for(let j=0;j<(north-south+6)*1.72;j++){
+      const z=range(south-3,north+3)
       if(wreck && side<0 && z<wreckFront)continue
       const outer=rng()<.49
       const x=outer?range(6.96,7.89):range(4.44,5.06)
@@ -73,7 +75,7 @@ export async function riverGrass(root:T.Group){
         clump(centre+side*(x+range(-.15,.15)),z+range(-.42,.42),h*range(.56,1))
       }
     }
-    for(let j=-86;j<87;j++){
+    for(let j=Math.ceil(south/.625);j<north/.625;j++){
       if(wreck&&side<0&&j*.625<wreckFront)continue
       // The centres of the sleepers lie half a pitch away from each joint.
       if(rng()<.49)continue
