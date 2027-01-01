@@ -34,7 +34,7 @@ export function coffee() {
     txt(c,'珈 琲',0,-89,82,'#eae4d3',900,mincho)
     txt(c,'東   京   焙   煎',0,-13,31,'#f3ba65')
     txt(c,'BLACK',0,60,66,white,900,'Georgia')
-    txt(c,'無  糖',0,132,44,'#ead39c')
+    txt(c,'深 煎 り',0,132,44,'#ead39c')
     for(let i=0;i<430;i++){
       const x=rand()*250-125,y=rand()*402-200,r=rand()**3*6+.6
       rect(c,'#00000073',x,y,r,r,r*.5)

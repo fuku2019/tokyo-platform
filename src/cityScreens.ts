@@ -34,7 +34,7 @@ export function visionScreen() {
     rect(c, '#f3f6ff', 761, 168, 10, 48)
     rect(c, '#ff5a78', 752, 148, 28, 28, 14)
     c.textAlign = 'left'
-    txt(c, '電気まつり', 330, 168, 112, white, 900)
+    txt(c, '電光夜市', 330, 160, 136, white, 900)
     txt(c, '8.29 SAT – 8.30 SUN', 330, 268, 50, '#ffe27a', 800)
     txt(c, '秋葉原 電気街口広場', 330, 340, 42, white, 700)
     for (let x = 0; x < 1024; x += 64) rect(c, '#0005', x, 0, 2, 576)
@@ -47,7 +47,7 @@ export function storeSigns() {
   const banner = printed(2048, 512, .34, c => {
     rect(c, '#d71920', 0, 0, 2048, 512)
     rect(c, '#ffe100', 0, 392, 2048, 120)
-    txt(c, '東光カメラ', 760, 208, 288, white, 900)
+    txt(c, '電波カメラ', 735, 208, 270, white, 900)
     rect(c, white, 1430, 60, 550, 270, 24)
     txt(c, 'AKIBA', 1705, 146, 128, '#d71920', 900)
     txt(c, '本 店', 1705, 262, 104, '#1d2a6b', 900)
@@ -108,7 +108,7 @@ export function tracksideBoards() {
       for (let i = 0; i < 5; i++) rect(c, '#23323a', 330 + i * 80, 232, 58, 50, 8)
       for (let i = 0; i < 6; i++) rect(c, '#1b2a33', 330 + i * 70, 350, 36, 36, 18)
       txt(c, '鉄道模型フェア', 384, 104, 92, '#1b2a33', 900)
-      txt(c, '模型工房 秋葉原本店 ８階', 384, 450, 48, '#f6c415', 800)
+      txt(c, '豆機関車 秋葉原本店 ８階', 384, 450, 48, '#f6c415', 800)
     },
     (c: CanvasRenderingContext2D) => {
       const sky = c.createLinearGradient(0, 0, 0, h)
@@ -137,7 +137,7 @@ export function tracksideBoards() {
         c.fill()
       }
       rect(c, '#fff6dc', 84, 70, 600, 372, 20)
-      txt(c, '電気まつり', 384, 180, 112, '#b3122a', 900)
+      txt(c, '電光夜市', 384, 172, 134, '#b3122a', 900)
       txt(c, '８月２９日 ・ ３０日', 384, 290, 58, '#24252b', 800)
       txt(c, '秋葉原 電気街口広場', 384, 380, 44, '#24252b', 700)
     },

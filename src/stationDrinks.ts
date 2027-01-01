@@ -15,18 +15,18 @@ const glass = new MeshStandardMaterial({
 })
 
 const brands = [
-  ['天然水','ALPS', '#daebfb','#077597',0xb3dbed],
-  ['緑茶','若 葉','#6cb122','#f8ffdc',0xb1a12e],
-  ['濃い茶','深 む し','#165e32','#f3de79',0x9e8b1d],
+  ['天然水','WATER', '#daebfb','#077597',0xb3dbed],
+  ['緑茶','煎 茶','#6cb122','#f8ffdc',0xb1a12e],
+  ['玉露','緑 茶','#165e32','#f3de79',0x9e8b1d],
   ['SODA','POP','#0849c4','#f2f7ff',0x9de1ff],
   ['BLACK','珈 琲','#14171c','#dca865',0x1b1611],
   ['LATTE','MILK','#ded9bb','#3b2117',0xbf7d38],
   ['林檎','青 森','#da2b16','#ffffff',0xff9915],
   ['LEMON','SQUASH','#f4d929','#186346',0xffd839],
   ['珈琲','微 糖','#a8511d','#ffdb7c',0x312113],
-  ['Cola','CLASSIC','#be071e','#ffeee7',0x2a1511],
-  ['SWEAT','SPORT','#79d5de','#0949a7',0xb2dcdf],
-  ['紅茶','午後の旅','#f5cda9','#932718',0xd87b23],
+  ['Cola','SPICE','#be071e','#ffeee7',0x2a1511],
+  ['SPORT','DRINK','#79d5de','#0949a7',0xb2dcdf],
+  ['紅茶','無 糖','#f5cda9','#932718',0xd87b23],
 ] as const
 
 function stock() {
@@ -96,7 +96,7 @@ export function machineGraphics() {
   },.64)
   const logo = label(731,105,c => {
     rect(c,'#f3faf7',0,0,731,105)
-    txt(c,'aqua+',158,45,91,'#00a3bc',900)
+    txt(c,'のみもの',164,52,74,'#00a3bc',900)
     txt(c,'駅で、ひといき。',492,51,35,'#045672')
     rect(c,'#0885b0',652,0,79,105)
     txt(c,'24h',690,59,31,white)
@@ -113,7 +113,7 @@ export function machineGraphics() {
       rect(c,'#ffffff20',x-s,y-s,s*2,s*2,s)
       rect(c,'#ffffff50',x-s*.58,y-s*.46,s*.37,s*.32,s)
     }
-    txt(c,'水のふるさとへ。',318,112,70,white,600,mincho)
+    txt(c,'冷たい、ひと口。',318,112,70,white,600,mincho)
     txt(c,'信 州 の 天 然 水',315,225,36,white)
     c.translate(734,141)
     c.rotate(.25)

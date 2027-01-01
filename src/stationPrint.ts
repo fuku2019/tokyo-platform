@@ -94,7 +94,7 @@ function festival() {
     }
     txt(c,'AKIHABARA  ELECTRIC  NIGHTS',400,442,38,blue)
     txt(c,'東京 秋葉原',400,565,121,blue,700,mincho)
-    txt(c,'電気まつり',400,731,141,red,700,mincho)
+    txt(c,'電光夜市',400,731,170,red,700,mincho)
     rect(c,blue,0,843,800,257)
     txt(c,'8.29 土  ‒  30 日',400,931,85,white)
     txt(c,'午後５時から８時　電気街口広場',400,1028,34,white)
@@ -133,7 +133,7 @@ async function printPosters() {
     txt(c,'最後の一滴まで。',402,153,88,white,700,mincho)
     rect(c,'#c32815',639,323,98,435)
     vertical(c,'旨辛味噌',687,425,64,white)
-    txt(c,'麺処　杉の家',329,924,78,white,700,mincho)
+    txt(c,'麺処　導線',329,924,78,white,700,mincho)
     txt(c,'秋葉原駅電気街口 徒歩３分',311,1028,34,white)
     txt(c,'年中無休',670,1028,30,'#ffc756')
     paper(c)
