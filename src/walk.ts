@@ -6,13 +6,16 @@ import { waterMargin, splash } from './waterline'
 import { transit, tremor, reveal, collapse } from './transit'
 import type { stationUI } from './ui'
 import { headCamera } from './head'
-import { StepCycle, runSpeed, walkSpeed } from './steps'
+import { StepCycle, haste, runSpeed, walkSpeed } from './steps'
 
 const {damp,clamp,smoothstep}=T.MathUtils
 const start={...origin,yaw:.046,pitch:-.17}
 const gravity=9.8
 // Just enough to get from the flooded tracks back onto a platform
 const jumpHeight=1.5
+// The body moves in short steps. In a long frame it would otherwise pass through
+// a thin fence, or a running jump reach the other platform across the tracks.
+const stepLength=.1
 // A key pressed just before touching down still counts.
 const patience=.14
 const isMovementKey=(code:string)=>/^Key[WASD]$/.test(code)
@@ -24,6 +27,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   const velocity=new T.Vector2()
   const target=new T.Vector2()
   const last=new T.Vector2()
+  const before=new T.Vector2()
   const keys=new Set<string>()
   const audio=new Soundscape()
   const help=(show:boolean)=>document.body.classList.toggle('help',show)
@@ -32,6 +36,8 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   let aim=yaw,tilt=pitch,crouch=0
   // Height above the floor and vertical speed, and the knees giving on landing
   let lift=0,rising=0,jump=0,squat=0,bend=0
+  // A small hop on the stairs
+  let hopping=false
   // How far the water slows the viewer down
   let wade=0
   let dragging=false, crouchToggle=false
@@ -94,6 +100,7 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
   }
   function restart(){
     lift=rising=squat=bend=wade=0
+    hopping=false
     pos.set(start.x,start.z)
     footing.restart()
     aim=yaw=start.yaw
@@ -252,28 +259,31 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     jump=0
     footfall(Math.floor(steps.cycle/Math.PI)%2?.111:-.111,1.6,t)
     // Stay clear of the ceiling over the stairs.
-    const low=footing.area==='above' && !footing.upstairs
-    rising=Math.sqrt(2*gravity*(low?.24:jumpHeight))
+    hopping=footing.area==='above' && !footing.upstairs
+    rising=Math.sqrt(2*gravity*(hopping?.24:jumpHeight))
   }
   function touchDown(speed:number,t:number){
     lift=rising=0
+    hopping=false
     squat=clamp(speed*.07,.08,.34)
     for(const side of [-.111,.111])footfall(side,.62*speed,t)
   }
-  // Moves the viewer over the ground, or off the edge of it. The floor changes
-  // smoothly along the stairs, and suddenly at the kerb above the tracks.
-  function travel(dt:number){
+  // Moves the viewer over the ground, off the edge of it or through the air. The
+  // floor changes smoothly along the stairs, and suddenly at the kerb above the
+  // tracks.
+  function travel(dt:number,t:number){
+    const airborne=lift>0 || rising>0
     const {height,area}=footing
+    last.copy(pos)
     pos.addScaledVector(velocity,dt)
     if(velocity.lengthSq()>0 || footing.adrift(pos))footing.constrain(pos,last,lift)
-    return area==='platform' && footing.area==='track' || lift>0 || rising>0?height-footing.height:0
-  }
-  // Moves the viewer through the air for one frame.
-  function fly(dt:number,t:number){
-    lift+=travel(dt)+(rising-.5*gravity*dt)*dt
+    const drop=height-footing.height
+    // Running upstairs is faster than a hop, which goes along with the steps.
+    if(airborne || area==='platform' && footing.area==='track')lift+=hopping?Math.max(0,drop):drop
+    if(!airborne || !dt)return
+    lift+=(rising-.5*gravity*dt)*dt
     rising-=gravity*dt
-    // Running upstairs, the steps come up to meet the feet.
-    if(dt && lift<=0)touchDown(Math.max(1,-rising),t)
+    if(lift<=0)touchDown(Math.max(1,-rising),t)
   }
   function update(dt:number,t:number){
     const time=transit.seconds
@@ -318,14 +328,14 @@ export function walker(canvas:HTMLCanvasElement, camera:T.PerspectiveCamera, ui:
     const airborne=lift>0 || rising>0
     // There is little to push against in the air.
     velocity.lerp(target,1-Math.exp(-dt*(airborne?2.4:wading?6:target.lengthSq()?10:14)))
-    last.copy(pos)
-    if(airborne)fly(dt,t)
-    else lift=travel(dt)
-    const traveled=pos.distanceTo(last)
+    before.copy(pos)
+    const count=Math.max(1,Math.ceil(velocity.length()*dt/stepLength))
+    for(let i=0;i<count;i++)travel(dt/count,t)
+    const traveled=pos.distanceTo(before)
     const speed=traveled/Math.max(.0001,dt)
     if(airborne)steps.fly(dt,Math.min(speed,runSpeed),crouch)
     else if(steps.advance(dt,traveled,speed,crouch,rotation)){
-      footfall(Math.floor(steps.cycle/Math.PI)%2?.111:-.111,Math.max(speed,Math.abs(steps.turn)),t)
+      footfall(Math.floor(steps.cycle/Math.PI)%2?.111:-.111,Math.max(speed/haste,Math.abs(steps.turn)),t)
     }
     squat=damp(squat,0,8,dt)
     bend=damp(bend,squat,26,dt)

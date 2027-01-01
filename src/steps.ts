@@ -2,11 +2,14 @@ import { MathUtils } from 'three'
 
 const {clamp,damp,smoothstep}=MathUtils
 const {PI,abs}=Math
-export const walkSpeed=1.69,runSpeed=3.12
+// The platforms are long, so the viewer covers them faster than a person would.
+// The strides grow with it and keep their rhythm.
+export const haste=2
+export const walkSpeed=1.69*haste,runSpeed=3.12*haste
 
 export class StepCycle {
   cycle=PI/2
-  stride=.77
+  stride=.77*haste
   weight=0
   run=0
   turn=0
@@ -40,7 +43,7 @@ export class StepCycle {
     this.weight=damp(this.weight,Math.min(speed/walkSpeed,1),14,dt)
     // Keep the running posture through a cut, even as the player brakes.
     this.run=damp(this.run,smoothstep(speed,walkSpeed,runSpeed),10-9.5*abs(this.turn),dt)
-    const step=.77+.29*this.run
+    const step=(.77+.29*this.run)*haste
     this.stride=step*(1-.38*crouch)
     if(this.weight<.001 && this.pivot<.001 && abs(this.turn)<.001)this.reset()
     const old=Math.floor(this.cycle/PI)
