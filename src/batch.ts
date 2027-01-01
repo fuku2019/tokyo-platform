@@ -11,8 +11,10 @@ type Batch={
   emissiveAttr?:boolean
 }
 
-const ATLAS_PAD=4
-// 4160 allows two 2048px+pad (2056px) signs side-by-side on 8K-capable GPUs;
+// Each mipmap halves the gap between two prints. Narrower ones let the colours
+// of a neighbour show as dots along the edges of signs seen from a few metres.
+const ATLAS_PAD=8
+// 4160 allows two 2048px+pad (2064px) signs side-by-side on 8K-capable GPUs;
 // automatically clamped to device maxTextureDimension2D (e.g. 4096 on mobile).
 let atlasMax=4160
 export function setMaxAtlasSize(limit:number) {
@@ -163,6 +165,15 @@ function isSmall({geometry:g,matrixWorld}:StaticMesh){
   return Math.max(max.x-min.x,max.y-min.y,max.z-min.z)<smallPart
 }
 
+type Attribute=T.BufferAttribute|T.InterleavedBufferAttribute
+/** An attribute as a tightly packed array, read in place whenever it is one. */
+function packed(a:Attribute,size:number):ArrayLike<number>{
+  if(a instanceof T.BufferAttribute && a.itemSize===size && !a.normalized)return a.array
+  const out=new Float64Array(a.count*size)
+  for(let i=0;i<a.count;i++)for(let k=0;k<size;k++)out[i*size+k]=a.getComponent(i,k)
+  return out
+}
+
 async function combine(batch:Batch) {
   const {material,tint,atlasSlots,emissiveAttr}=batch
   const small=tint?batch.meshes.filter(isSmall):[]
@@ -173,12 +184,14 @@ async function combine(batch:Batch) {
     indices+=g.index?.count??g.attributes.position.count
   }
   const positions=new Float32Array(vertices*3)
-  const normals=new Int16Array(vertices*3)
+  // WebGPU strides are multiples of four bytes: three.js would otherwise pad
+  // 16-bit triples vertex by vertex during the upload.
+  const normals=new Int16Array(vertices*4)
   const uv=tint?new Uint8Array(vertices*2):new Float32Array(vertices*2)
-  const colors=tint?new Uint16Array(vertices*3):material.vertexColors?new Float32Array(vertices*3):null
+  const colors=tint?new Uint16Array(vertices*4):material.vertexColors?new Float32Array(vertices*3):null
   const emissiveGain=emissiveAttr?new Float32Array(vertices):null
   const index=vertices>65535?new Uint32Array(indices):new Uint16Array(indices)
-  const v=new T.Vector3(), nm=new T.Matrix3()
+  const nm=new T.Matrix3()
   let base=0,offset=0,nextPause=100000
   let smallFrom=Infinity
   for(const mesh of meshes){
@@ -196,48 +209,58 @@ async function combine(batch:Batch) {
     const {color,roughness,metalness}=srcMat
     const slot=atlasSlots?.get(srcMat.map as T.CanvasTexture)
     const r=Math.round(roughness*10), metal=Math.round(metalness*10)
-    nm.getNormalMatrix(m)
-    for(let j=0;j<p.count;j++) {
-      const idx=(base+j)*3
-      v.fromBufferAttribute(p,j).applyMatrix4(m).toArray(positions,idx)
-      v.fromBufferAttribute(n,j).applyNormalMatrix(nm)
-      normals[idx]=Math.round(v.x*32767)
-      normals[idx+1]=Math.round(v.y*32767)
-      normals[idx+2]=Math.round(v.z*32767)
+    const e=m.elements, q=nm.getNormalMatrix(m).elements
+    const from=packed(p,3), facing=packed(n,3)
+    const surfaceU=emissiveAttr?Math.round(roughness*255):Math.round(r*25.5)
+    const surfaceV=emissiveAttr?Math.round(metalness*255):Math.round(metal*25.5)
+    const red=Math.round(color?.r*65535), green=Math.round(color?.g*65535), blue=Math.round(color?.b*65535)
+    const shade=colors && !tint && c?packed(c,3):null
+    // The same arithmetic as Vector3.applyMatrix4 and applyNormalMatrix.
+    for(let j=0,i=0;j<p.count;j++,i+=3) {
+      const idx=(base+j)*3, four=(base+j)*4, two=(base+j)*2
+      let x=from[i], y=from[i+1], z=from[i+2]
+      const w=1/(e[3]*x+e[7]*y+e[11]*z+e[15])
+      positions[idx]=(e[0]*x+e[4]*y+e[8]*z+e[12])*w
+      positions[idx+1]=(e[1]*x+e[5]*y+e[9]*z+e[13])*w
+      positions[idx+2]=(e[2]*x+e[6]*y+e[10]*z+e[14])*w
+      x=facing[i]; y=facing[i+1]; z=facing[i+2]
+      const nx=q[0]*x+q[3]*y+q[6]*z, ny=q[1]*x+q[4]*y+q[7]*z, nz=q[2]*x+q[5]*y+q[8]*z
+      const unit=1/(Math.sqrt(nx*nx+ny*ny+nz*nz)||1)
+      normals[four]=Math.round(nx*unit*32767)
+      normals[four+1]=Math.round(ny*unit*32767)
+      normals[four+2]=Math.round(nz*unit*32767)
       if(tint) {
-        if(emissiveAttr){
-          uv[(base+j)*2]=Math.round(roughness*255)
-          uv[(base+j)*2+1]=Math.round(metalness*255)
-        }else{
-          uv[(base+j)*2]=Math.round(r*25.5)
-          uv[(base+j)*2+1]=Math.round(metal*25.5)
-        }
+        uv[two]=surfaceU
+        uv[two+1]=surfaceV
       } else if(st && slot) {
         const u0=Math.max(0,Math.min(1,st.getX(j)))
         const v0=Math.max(0,Math.min(1,st.getY(j)))
-        uv[(base+j)*2]=(slot.x+u0*slot.w)/slot.aw
-        uv[(base+j)*2+1]=(slot.ah-slot.y-slot.h+v0*slot.h)/slot.ah
+        uv[two]=(slot.x+u0*slot.w)/slot.aw
+        uv[two+1]=(slot.ah-slot.y-slot.h+v0*slot.h)/slot.ah
       } else if(st) {
-        uv[(base+j)*2]=st.getX(j)
-        uv[(base+j)*2+1]=st.getY(j)
+        uv[two]=st.getX(j)
+        uv[two+1]=st.getY(j)
       }
       if(emissiveGain) emissiveGain[base+j]=srcMat.emissiveIntensity
-      if(colors) {
-        if(tint) {
-          colors[idx]=Math.round(color.r*65535)
-          colors[idx+1]=Math.round(color.g*65535)
-          colors[idx+2]=Math.round(color.b*65535)
-        }
-        else if(c)v.fromBufferAttribute(c,j).toArray(colors,idx)
-        else colors.fill(1,idx,idx+3)
-      }
+      if(!colors)continue
+      if(tint) {
+        colors[four]=red
+        colors[four+1]=green
+        colors[four+2]=blue
+        colors[four+3]=65535
+      } else if(shade) {
+        colors[idx]=shade[i]
+        colors[idx+1]=shade[i+1]
+        colors[idx+2]=shade[i+2]
+      } else colors.fill(1,idx,idx+3)
     }
     const length=g.index?.count??p.count
     const reversed=m.determinant()<0
+    const order=g.index?.array
     for(let j=0;j<length;j+=3) {
-      index[offset++]=base+(g.index?.getX(j)??j)
-      const b=base+(g.index?.getX(j+1)??j+1)
-      const d=base+(g.index?.getX(j+2)??j+2)
+      index[offset++]=base+(order?order[j]:j)
+      const b=base+(order?order[j+1]:j+1)
+      const d=base+(order?order[j+2]:j+2)
       index[offset++]=reversed?d:b
       index[offset++]=reversed?b:d
     }
@@ -247,9 +270,9 @@ async function combine(batch:Batch) {
   geo.setIndex(new T.BufferAttribute(index,1))
   geo.userData.smallFrom=smallFrom
   geo.setAttribute('position',new T.BufferAttribute(positions,3))
-  geo.setAttribute('normal',new T.BufferAttribute(normals,3,true))
+  geo.setAttribute('normal',new T.BufferAttribute(normals,4,true))
   geo.setAttribute('uv',new T.BufferAttribute(uv,2,tint))
-  if(colors) geo.setAttribute('color',new T.BufferAttribute(colors,3,tint))
+  if(colors) geo.setAttribute('color',new T.BufferAttribute(colors,tint?4:3,tint))
   if(emissiveGain) geo.setAttribute('emissiveGain',new T.BufferAttribute(emissiveGain,1))
   return new T.Mesh(geo,material)
 }
