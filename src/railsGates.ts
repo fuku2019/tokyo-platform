@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, Group, Mesh, Path, Shape, ShapeGeometry } from 'three'
-import { doorsAt, fenced, limits, type Door, type Island, type Side, type Track } from './layout'
+import { doorsAt, fenceStart, limits, type Door, type Island, type Side, type Track } from './layout'
 import { ball, box, once, rod, paint } from './parts'
-import { casingArt, doorArt, face, routeArt } from './railsArt'
+import { backPlate, casingArt, doorArt, face } from './railsArt'
 import { lines } from './stationArt'
 
 const white = paint(0xe9ebe8, .33, .06)
@@ -42,7 +42,8 @@ const styles: Record<Track['number'], Style> = {
 type Graphics = ReturnType<typeof doorArt> & ReturnType<typeof casingArt> & Style & {
   shell: ReturnType<typeof paint>
   stripe: ReturnType<typeof paint>
-  route?: ReturnType<typeof routeArt>
+  // Only the other platform with the same line looks at the backs.
+  back?: ReturnType<typeof backPlate>
 }
 
 // Straight extrusion of a convex outline, given as [z, y] pairs.
@@ -180,6 +181,7 @@ function besideDoor(g: Group, dir: number, {car, door, half}: Door, art: Graphic
   lock(g, x + dir * .29, art.bands[0][0])
   lock(g, x - dir * .3, .118)
   if (dir < 0) {
+    if (art.back) face(g, art.back, x - .04, .98, -front - .002, .42, .19).rotation.y = Math.PI
     face(g, art.boards, edge - .166, .9, front + .001, .238, .306, (car - 1) * 4 + door - 1, 4, 11)
     // Status lamp for the train crew
     ball(g, white, edge - .21, 1.285, .03, .062, .017, .034)
@@ -193,13 +195,12 @@ function besideDoor(g: Group, dir: number, {car, door, half}: Door, art: Graphic
   box(g, chrome, edge + dir * .3, .86, -front - .008, .071, .021, .014)
 }
 
-function middle(g: Group, x: number, width: number, n: number, art: Graphics, map: boolean) {
+function middle(g: Group, x: number, width: number, n: number, art: Graphics) {
   unit(g, x, width, art, art.wide[n % 2])
   // Next to a wide opening only a strip is left of it.
   if (width < .2) return
   for (const s of [-1, 1]) g.add(new Mesh(rib(), joint).translateX(x + s * width / 2))
-  if (art.route && map) face(g, art.route, x + .06, .83, front + .001, .57, .4)
-  else if (width > .5) flap(g, x - width * .2, art)
+  if (width > .5) flap(g, x - width * .2, art)
 }
 
 // Where the trains of the other line are longer, a fence of flat slats closes
@@ -235,13 +236,13 @@ export function buildGates(scene: Group, island: Island) {
       ...once('doors/' + number, () => casingArt(style.body)),
       shell: paint(style.body, .4, .12),
       stripe: paint(lines[line].color, .42),
-      route: loop ? once('doors/route', routeArt) : undefined,
+      back: loop ? once('doors/back', backPlate) : undefined,
     }
     // Local +x points north on the western edge and south on the eastern one.
     const doors = doorsAt(island, side)
     if (side < 0) doors.reverse()
-    const ends = limits(island), closed = fenced(island)
-    const edgeOf = (north: boolean) => north ? loop ? ends[1] : closed[0] : ends[0]
+    const ends = limits(island), closed = fenceStart(island, side)
+    const edgeOf = (north: boolean) => north ? loop ? ends[1] : closed : ends[0]
     doors.forEach((door, i) => {
       const g = new Group()
       g.name = 'gate'
@@ -261,7 +262,7 @@ export function buildGates(scene: Group, island: Island) {
       const fill = (dir: number, width: number) => {
         // No single casing is wider than the longest one in the middle of a car.
         const parts = Math.ceil(width / 2.6)
-        for (let k = 0; k < parts; k++) middle(g, dir * (half + beside + (k + .5) * width / parts), width / parts, i, art, next !== undefined && i % 16 === 6 && parts === 1)
+        for (let k = 0; k < parts; k++) middle(g, dir * (half + beside + (k + .5) * width / parts), width / parts, i, art)
       }
       const gap = next ? reach(next.z) - next.half - beside : 0
       if (next) fill(1, gap)
@@ -270,6 +271,6 @@ export function buildGates(scene: Group, island: Island) {
       // What the ruined version needs to take it apart
       g.userData.door = {half, seam: half + beside, meet, gap, last: !next || !before}
     })
-    if (!loop) fence(scene, side, [closed[0], ends[1]], art)
+    if (!loop) fence(scene, side, [closed, ends[1]], art)
   }
 }

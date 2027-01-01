@@ -4,7 +4,8 @@ import {
 } from 'three'
 import { lots } from './cityPlan'
 import { barriers, level, lines } from './cityRails'
-import { bend, climb, eastEdge, hallDepth, islandSpan, midline, northEnd, sobu, southEnd, start, straighten, westEdge, type Side } from './layout'
+import { bend, climb, eastEdge, hallDepth, islandSpan, midline, northEnd, sobu, southEnd, start, straighten, wallDepth, westEdge, type Side } from './layout'
+import { lowWall } from './cityStreet'
 import { fallen, torn } from './overpass'
 import { box, paint, random, rod, sunken } from './parts'
 import { woodland } from './wildTrees'
@@ -223,7 +224,7 @@ function concreteGarden(grove: Grove, rand: Rng) {
     // on the sun side preserve openings below the overhanging tree crowns.
     for (let z = southEnd - 12; z < northEnd + 12; z += 1.43 + rand() * 3.89) {
       const tall = rand() < .21 && !(side > 0 && z > start.z - 17.3 && z < start.z - 1.3)
-      const p = new Vector3(bend(x, z), .04, z)
+      const p = new Vector3(bend(x, z), side > 0 && z > lowWall.from ? lowWall.top + .04 : .04, z)
       if (tall) grove.tree(p.x, p.y, p.z, 1.86 + rand() * 2.89, true)
       for (let i = 0; i < 3; i++) {
         grove.cluster(p, .56 + rand() * 1.1, true, 6)
@@ -287,7 +288,7 @@ function crossingLine(grove: Grove, rand: Rng) {
     }
     // Saplings have rooted on both upper platforms.
     for (let x = sobu.east + 2; x < sobu.west; x += 5 + rand() * 7) {
-      const z = side * (4.6 + rand() * (torn(x, climb.side) ? 4 : hallDepth(side, x) - 6)), height = 1.6 + rand() * 2.6
+      const z = side * (4.6 + rand() * (torn(x, climb.side) ? 4 : wallDepth(side, x) - 6)), height = 1.6 + rand() * 2.6
       if (!fallen(x, z)) grove.tree(x, sobu.deck - .05, sobu.z + z, height, true)
     }
   }

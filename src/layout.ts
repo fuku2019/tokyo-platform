@@ -5,7 +5,9 @@ import { abs, clamp, max, select, vec4 } from 'three/tsl'
 // modelled around its own centre line, with one track on either side.
 export type Side = -1 | 1
 export type Line = 'yamanote' | 'keihin'
-export type Track = {number: 1 | 2 | 3 | 4, line: Line, toward: Side}
+// The same door of two trains doesn't face itself across a platform: those of
+// tracks 1 and 3 lie a little further north, by `shift`, as photos show.
+export type Track = {number: 1 | 2 | 3 | 4, line: Line, toward: Side, shift: number}
 // A way up to the line overhead: a lower flight climbs along the platform from
 // its foot towards `dir`, and turns east on a landing. Only the open ones can
 // be walked. The others are fenced off.
@@ -18,6 +20,7 @@ export type Riser = {number: 5 | 6, foot: number, dir: Side}
 // The outer edge comes in towards an end of the platform: along a curve of
 // radius r/(k/2), then straight, and back again from `to`.
 type Bend = {k: number, from: number, to: number, r: number}
+export type Room = {from: number, to: number, half: number, high: number}
 export type Island = {
   x: number
   // Offsets every random sequence so that the platforms weather differently.
@@ -39,8 +42,10 @@ export type Island = {
   pits: Pit[]
   risers: Riser[]
   lift: number
-  // A small room takes up the middle of one end.
-  room: {from: number, to: number, half: number}
+  // Closed rooms at the ends, and the storey above one of them. `low` is its underside.
+  rooms: Room[], storey: Room & {low: number}
+  // Fences across the platform
+  ends: [number, number]
 }
 
 export const trackX = 5.99
@@ -60,8 +65,8 @@ export const islands: Island[] = [
   {
     x: 0, seed: 0, inner: -1, wreck: true,
     tracks: {
-      1: {number: 1, line: 'keihin', toward: 1},
-      [-1]: {number: 2, line: 'yamanote', toward: 1},
+      1: {number: 1, line: 'keihin', toward: 1, shift: 2.3},
+      [-1]: {number: 2, line: 'yamanote', toward: 1, shift: 0},
     } as Island['tracks'],
     range: [-64, 165.5], first: -60.5,
     bends: {
@@ -80,13 +85,15 @@ export const islands: Island[] = [
       {head: 72, dir: -1, kind: 'stairs', exit: 'both'},
     ],
     risers: [{number: 6, foot: 82.6, dir: -1}],
-    lift: 16.5, room: {from: -63.8, to: -55.4, half: 1.4},
+    lift: 16.5, ends: [-62.55, 161.5],
+    rooms: [{from: -63.6, to: -54.2, half: 1.9, high: 2.5}],
+    storey: {from: -62.2, to: -55.8, half: 2.25, low: 2.5, high: 7.5},
   },
   {
     x: -islandSpan, seed: 6173, inner: 1, wreck: false,
     tracks: {
-      1: {number: 3, line: 'yamanote', toward: -1},
-      [-1]: {number: 4, line: 'keihin', toward: -1},
+      1: {number: 3, line: 'yamanote', toward: -1, shift: .5},
+      [-1]: {number: 4, line: 'keihin', toward: -1, shift: 0},
     } as Island['tracks'],
     range: [-112, 127.5], first: -100.5,
     bends: {
@@ -105,7 +112,9 @@ export const islands: Island[] = [
       {head: 67, dir: -1, kind: 'stairs', exit: 'both'},
     ],
     risers: [{number: 5, foot: -63, dir: 1}, {number: 6, foot: 80.3, dir: -1}],
-    lift: 12, room: {from: 119.4, to: 127.3, half: 1},
+    lift: 12, ends: [-102.35, 121.5],
+    rooms: [{from: 119.4, to: 125.7, half: 1.65, high: 2.8}, {from: 126, to: 127.4, half: 1.2, high: 2.6}, {from: -110.1, to: -102.8, half: 1.5, high: 3.6}],
+    storey: {from: 113.2, to: 125.8, half: 2.15, low: 2.95, high: 6.2},
   },
 ]
 export const southEnd = Math.min(...islands.map(({range}) => range[0]))
@@ -224,6 +233,9 @@ export const sobu = {
     [-1]: {depth: 18.9, west: 21.25, east: -53.5},
     1: {depth: 17.25, west: 15.5, east: -36.25},
   } as Record<Side, {depth: number, west: number, east: number}>,
+  // The west of both halls is taken up by toilets and shops. Their fronts are in
+  // line with the back of the narrow part, and only the shops are open.
+  annexes: {[-1]: [4, 21.25], 1: [-7.5, 15.5]} as Record<Side, [number, number]>,
   // Behind the halls: a large one above platform 3/4 in the south and two
   // passages in the north, each up to a wall that shuts off the rest.
   wings: [
@@ -242,6 +254,11 @@ export const shellLines = [50.5, 57.5, 64.5]
 export const hallDepth = (side: Side, x: number) => {
   const {depth, west, east} = sobu.halls[side]
   return x > east && x < west ? depth : sobu.narrow
+}
+// The same for the wall that can be seen from the platform.
+export const wallDepth = (side: Side, x: number) => {
+  const [from, to] = sobu.annexes[side]
+  return x > from && x < to ? sobu.narrow : hallDepth(side, x)
 }
 
 export const wingAt = (side: Side, x: number) =>
@@ -344,11 +361,11 @@ export const inPitTSL = (x: any, z: any): any => islands.flatMap(({x: centre, pi
 })).reduce((a: any, b: any) => a.or(b))
 
 // Stretches in the middle of the platform that something stands on or leads down from
-export const taken = ({flights, pits, risers, lift, room}: Island): [number, number][] => [
+export const taken = ({flights, pits, risers, lift, rooms}: Island): [number, number][] => [
   ...flights.map(f => [along(f, climb.foot + .12), along(f, climb.back)]),
   ...pits.map(hole),
   ...risers.map(up => [up.foot - up.dir * apron, up.foot + up.dir * riser.length]),
-  [lift - 1.15, lift + 1.15], [room.from, room.to],
+  [lift - 1.15, lift + 1.15], ...rooms.map(({from, to}) => [from, to]),
 ].map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as [number, number]).sort((a, b) => a[0] - b[0])
 export const isTaken = (island: Island, z: number, margin = 0) =>
   taken(island).some(([from, to]) => z > from - margin && z < to + margin)
@@ -384,9 +401,9 @@ export type Door = {car: number, door: number, z: number, half: number, plain: b
 export const carLength = 20
 export const carsOf = (line: Line) => line === 'yamanote' ? 11 : 10
 export function doorsAt(island: Island, side: Side): Door[] {
-  const {line} = island.tracks[side], cars = carsOf(line), loop = line === 'yamanote'
+  const {line, shift} = island.tracks[side], cars = carsOf(line), loop = line === 'yamanote'
   return Array.from({length: cars * 4}, (_, i) => {
-    const car = Math.floor(i / 4) + 1, door = i % 4 + 1, z = island.first + 2.5 + 5 * i
+    const car = Math.floor(i / 4) + 1, door = i % 4 + 1, z = island.first + 2.5 + 5 * i + shift
     if (i === 0) return {car, door, z: z + 1, half: 1.45, plain: false, long: -1}
     if (car === 11 && door === 4) return {car, door, z: z - 1, half: 1.45, plain: false, long: 1}
     if (car === 10 && door === 4) return {car, door, z: z - 1.18, half: 1.32, plain: false, long: 1}
@@ -397,23 +414,23 @@ export function doorsAt(island: Island, side: Side): Door[] {
   })
 }
 // The Keihin-Tōhoku trains are a car shorter. A fixed fence fills the rest.
-export const fenced = (island: Island): [number, number] => [island.first + 200, island.first + 220]
-// Fences across the platform, just past the longer trains
-export const limits = ({first, range}: Island): [number, number] => [(first + range[0]) / 2 - .3, first + 222]
+export const fenceStart = (island: Island, side: Side) => island.first + island.tracks[side].shift + 200
+// The fences stand just past the longer trains, or in front of the shed in the south of platform 3/4.
+export const limits = ({ends}: Island) => ends
 
 // Runs of platform doors swept into the water by 2126, as the positions of
-// their openings along the [west, east] edge. The flooded tracks can be
+// their openings along the [west, east] edge before the shift. The flooded tracks can be
 // reached through them.
 export const swept = [
   [[-38, -33, -18, -13, -8, 2, 12, 32, 37, 62, 67, 92, 112, 117], [-43, -33, -13, -8, -3, 12, 37, 42, 62, 82, 87, 122]],
   [[-83, -78, -43, -28, -13, -8, 7, 22, 37, 42, 67, 82], [-73, -68, -38, -23, -18, 2, 17, 22, 37, 72, 77]],
-]
+].map((edges, k) => edges.map((doors, i) => doors.map(z => z + islands[k].tracks[i ? -1 : 1].shift)))
 // Each door takes along the casings beside it and the wide one on its right.
 export const openings = swept.map(edges => edges.map((doors, i) => {
   const runs: [number, number][] = []
   for (const z of doors) {
     const from = z - (i ? 3.25 : 1.75), to = from + 5
-    if (runs.length && runs[runs.length - 1][1] === from) runs[runs.length - 1][1] = to
+    if (runs.length && Math.abs(runs[runs.length - 1][1] - from) < .01) runs[runs.length - 1][1] = to
     else runs.push([from, to])
   }
   return runs

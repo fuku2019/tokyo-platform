@@ -1,12 +1,12 @@
-import { BoxGeometry, CircleGeometry, ExtrudeGeometry, Mesh, Shape, type Group, type Material } from 'three'
+import { BoxGeometry, CircleGeometry, ExtrudeGeometry, Mesh, PlaneGeometry, Shape, ShapeGeometry, type Group, type Material } from 'three'
 import { roofing } from './canopy'
 import { roofLine } from './climb'
 import { haunch } from './pier'
-import { arrivals, climb, hallDepth, hallLines, islands, shellLines, sobu, wingAt, type Side } from './layout'
+import { arrivals, climb, hallDepth, hallLines, islands, shellLines, sobu, wallDepth, wingAt, type Side } from './layout'
 import { board, clock, departureBoard } from './departures'
 import { ball, box, label, obstacles, once, paint, rod, slab, upperObstacles } from './parts'
 import { columnBand, columnStop, downSign, endSign, guideBoard, liftDoors, lockers, milkBanner, milkCase, milkStand, restroom, restroomSign, shelves, shopShelves, shopTitle,
-  siding, slit, stopMark, trackBoard, upperDepartures, upperName, wrapTop, wrapFront, type Upper } from './sobuArt'
+  siding, slit, stationPlan, stopMark, trackBoard, upperDepartures, upperName, waysOut, wrapTop, wrapFront, type Upper } from './sobuArt'
 import { curb } from './sobuGates'
 import { seating, shell as seatShell } from './station'
 import { group, rect, sheet, txt, white } from './stationArt'
@@ -39,10 +39,18 @@ function shutter(ja: string, en: string) {
 // around the crossing, a hall as deep again. The stairs come up in rooms behind
 // those halls. Distances u are measured from halfway between the tracks, s is the
 // side of the line.
-const {deck, edge, lane, underside, west, east, narrow, halls, wings, shell: hall} = sobu
+const {deck, edge, lane, underside, west, east, narrow, halls, annexes, wings, shell: hall} = sobu
 export const bay = 5.75
 export const row = lane - .32
 export const first = 5.7
+// Shops in the rooms at the back: [side, x, width]
+const stands = [[1, 1.125, 5.5], [-1, 6.9, 4.6]] as const
+const store = {x: 16.6, wide: 7.4, deep: 3.1}
+const fronts: Record<Side, [number, number][]> = {
+  1: [[stands[0][1] - 2.83, stands[0][1] + 2.83]],
+  [-1]: [[stands[1][1] - 2.38, stands[1][1] + 2.38], [store.x - store.wide / 2, store.x + store.wide / 2]],
+}
+const lintel = 3.12
 // Openings in the floor over the stairs, with their distances from the line
 export const wells = arrivals.map(a => ({...a, u: a.z.map(z => a.side * (z - sobu.z)).sort((p, q) => p - q)}))
 const openings = wells.filter(({x: [a, b]}) => b > a + .1)
@@ -243,9 +251,12 @@ export function ladder(part: Group, s: Side) {
 // Everything behind the second row of columns.
 export function rearBay(part: Group, s: Side, i: number, x0: number, floor: Material) {
   const depth = hallDepth(s, x0), deep = depth > narrow, wing = wingAt(s, x0)
+  // Nobody sees what lies above the rooms at the back and behind their shops.
+  const close = wallDepth(s, x0), open = deep && close === depth
+  const within = deep && !open ? narrow + store.deep + .05 : depth
   const name = (o: {name: string}, kind: string) => { o.name = 'rear ' + kind }
   name(box(part, shade, 0, deck - .16, s * (lane + depth) / 2, bay, .3, depth - lane), 'slab')
-  name(paving(part, floor, 0, s * (lane + depth) / 2, bay, depth - lane, 3.54, deck), 'floor')
+  name(paving(part, floor, 0, s * (lane + within) / 2, bay, within - lane, 3.54, deck), 'floor')
   const {west: hallWest, east: hallEast} = halls[s]
   if (deep) {
     for (const u of [12.5, depth - .25]) {
@@ -260,11 +271,13 @@ export function rearBay(part: Group, s: Side, i: number, x0: number, floor: Mate
     const slopes = s < 0 ? [[narrow, back], [back, depth + .35]] : [[narrow, depth + .35]]
     for (const [a, b] of slopes) {
       name(sheeting(part, s, 0, bay, a, b), 'roof')
-      for (const t of [0, 1 / 3, 2 / 3]) {
+      if (open) for (const t of [0, 1 / 3, 2 / 3]) {
         const u = a + (b - a) * t
         name(box(part, web, 0, roofY(u + .001, s) - .06, s * u, bay, .12, .07), 'roof')
       }
     }
+  }
+  if (open) {
     // A narrow roof light far from the tracks in every other bay
     if (i % 2 === 0) {
       const [a, b] = s < 0 ? [15, 17.8] : [13.9, 16.5]
@@ -295,8 +308,12 @@ export function rearBay(part: Group, s: Side, i: number, x0: number, floor: Mate
 
   // Back wall. On the sunny side it stops below a strip of open windows. Rooms
   // behind it leave only the part above their ceiling.
-  const top = roofY(depth - .001, s) + .02, solid = s < 0 ? deck + 2.45 : top
-  if (wing) {
+  const top = roofY(depth - .001, s) + .02, solid = s < 0 && close === depth ? deck + 2.45 : top
+  if (deep && !open) {
+    box(part, wall, 0, (deck - .3 + top) / 2, s * (depth + .07), bay, top - deck + .3, .13)
+    box(part, cladding(), 0, deck - .1, s * (depth + .175), bay, 2.5, .07)
+    shopfront(part, s, x0)
+  } else if (wing) {
     const low = ceilingOf(wing)
     box(part, wall, 0, (low + .02 + top) / 2, s * (depth + .07), bay, top - low - .02, .13)
     sheet(part, siding(), 0, (low + top) / 2, s * depth, bay, top - low, s > 0 ? Math.PI : 0)
@@ -315,14 +332,53 @@ export function rearBay(part: Group, s: Side, i: number, x0: number, floor: Mate
     }
   }
   // Columns of the wall, and the walls that close the hall at both ends.
-  box(part, cream, -bay / 2, (deck + top) / 2, s * (depth - .08), .22, top - deck, .16)
+  const head = roofY(close - .001, s) + .02, post = x0 - bay / 2
+  if (open || !deep || !fronts[s].some(([a, b]) => post > a - .12 && post < b + .12)) {
+    box(part, cream, -bay / 2, (deck + head) / 2, s * (close - .08), .22, head - deck, .16)
+  }
+  // The side of the rooms at the back, up to the slope of the roof
+  const [end] = annexes[s]
+  if (open && Math.abs(end - bay / 2 - x0) < .01) {
+    const shape = new Shape(), corners = [[narrow, deck], [depth, deck], [depth, roofY(depth - .001, s)], ...s < 0 ? [[back, roofY(back, s)]] : [], [narrow, valley]]
+    for (const [i, [u, y]] of corners.entries()) i ? shape.lineTo(s * u, y) : shape.moveTo(s * u, y)
+    const side = new ShapeGeometry(shape), uv = side.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, (Math.abs(uv.getX(i)) - narrow) / (depth - narrow), (uv.getY(i) - deck) / (top - deck))
+    // Its position tells the ruined version where it stands.
+    const centre = s * (narrow + depth) / 2, m = new Mesh(side.translate(-centre, 0, 0), siding())
+    m.position.set(bay / 2 - .004, 0, centre)
+    m.rotation.y = -Math.PI / 2
+    part.add(m)
+  }
   if (deep) for (const [at, turn] of [[hallWest, -1], [hallEast, 1]]) {
     if (Math.abs(at - x0) > bay * .51) continue
     const x = at - x0, high = roofY(depth - .1, s), long = depth - narrow
     box(part, wall, x - turn * .07, (deck - .3 + high) / 2, s * (narrow + depth + .2) / 2, .13, high - deck + .3, long + .1)
-    sheet(part, siding(), x + turn * .008, (deck + high) / 2, s * (narrow + depth) / 2, long, high - deck, turn * Math.PI / 2)
+    if (open) sheet(part, siding(), x + turn * .008, (deck + high) / 2, s * (narrow + depth) / 2, long, high - deck, turn * Math.PI / 2)
     box(part, cladding(), x - turn * .175, deck - .1, s * (narrow + depth + .3) / 2, .07, 2.5, long - .1)
   }
+}
+
+// The wall in front of the rooms at the back, open where there are shops
+function shopfront(part: Group, s: Side, x0: number) {
+  const top = roofY(narrow - .001, s) + .02, [from, to] = [x0 - bay / 2, x0 + bay / 2]
+  const piece = (a: number, b: number, low: number) => {
+    if (b - a < .02) return
+    const x = (a + b) / 2 - x0, y = (low + top) / 2
+    box(part, wall, x, y, s * (narrow + .07), b - a, top - low, .13)
+    const boards = sheet(part, siding(), x, y, s * narrow, b - a, top - low, s > 0 ? Math.PI : 0)
+    boards.geometry = new PlaneGeometry(b - a, top - low)
+    const uv = boards.geometry.attributes.uv
+    for (let i = 0; i < uv.count; i++) uv.setXY(i, ((s > 0 ? to - b : a - from) + uv.getX(i) * (b - a)) / bay, (low - deck + uv.getY(i) * (top - low)) / (top - deck))
+  }
+  let at = from
+  for (const [a, b] of fronts[s]) {
+    const start = Math.max(a, from), stop = Math.min(b, to)
+    if (stop - start < .02) continue
+    piece(at, start, deck)
+    piece(start, stop, deck + lintel)
+    at = stop
+  }
+  piece(at, to, deck)
 }
 
 // A wall across the line between two distances, with the openings of the stairs in it
@@ -498,7 +554,7 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
   const face = (s: Side) => s > 0 ? Math.PI : 0
   for (const s of [-1, 1] as Side[]) {
     const number: Upper = s < 0 ? 5 : 6
-    const at = (x: number) => hallDepth(s, x)
+    const at = (x: number) => wallDepth(s, x)
     for (const {island, side, wing, x: [a, b], u: [u1, u2]} of wells) {
       if (side !== s) continue
       const middle = (u1 + u2) / 2
@@ -559,7 +615,7 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
     }
 
     // Rows of machines with their bins along the back walls, and advertisements between them.
-    const vending = s < 0 ? [17.4, 15.9, 14.4, -42.1, -43.6, -45.1] : [11.34, 12.59, 13.84, -4.4, -20.5, -22, -23.5, -34]
+    const vending = s < 0 ? [2.9, 1.4, -.1, -42.1, -43.6, -45.1] : [-2.5, -3.75, -5, -20.5, -22, -23.5, -34]
     for (const [i, x] of vending.entries()) {
       furnish(g, x, s * (at(x) - .62), o => {
         const sign = s < 0 ? -1 : 1
@@ -570,14 +626,14 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
         sheet(o, wrapTop(), .746, 1.793, 0, 1.2, .135, Math.PI / 2)
       })
     }
-    for (const x of s < 0 ? [18.65, -40.85] : [14.97, -24.75]) {
+    for (const x of s < 0 ? [-1.25, -40.85] : [-6.15, -24.75]) {
       const u = at(x) - .4
       box(g, milk, x, deck + .55, s * u, .96, 1.1, .46)
       box(g, steel, x, deck + 1.12, s * u, 1, .05, .5)
       for (const e of [-.22, .22]) rod(g, frame, x + e, deck + .82, s * (u - .22), x + e, deck + .82, s * (u - .238), .1, 14)
       stand(x, s * u, .96, .46, 1.2)
     }
-    const bills = s < 0 ? [-3.4, -5.2, -32.2, -36.1, 23.6, 25.4, -56, -58] : [2.4, .6, -.9, -2.7, -15.4, -17.2, -32.2, 36, -38.4, -40.2, -60]
+    const bills = s < 0 ? [-3.4, -5.2, -32.2, -33.6, 11.3, 24, 34.4, -56, -58] : [-15.4, -17.2, -32.2, 29.9, 36, -38.4, -40.2, -60]
     for (const [i, x] of bills.entries()) {
       box(g, steel, x, deck + 1.45, s * (at(x) - .02), 1.02, 1.38, .05)
       sheet(g, prints[(i + (s > 0 ? 1 : 0)) % prints.length], x, deck + 1.45, s * (at(x) - .048), .94, 1.29, face(s))
@@ -618,18 +674,31 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
     }
   }
 
-  // Platform 6: toilets in the narrow part, a milk stand further along.
-  const north = hallDepth(1, 24.2)
-  for (const [x, women] of [[24.2, false], [30, true]] as const) {
-    slab(g, paint(women ? 0xc4212d : 0x1c56a8, .42, .05), x, deck + 1.32, north - .05, 2.42, 2.76, .2, .02)
-    sheet(g, restroom(women), x, deck + 1.3, north - .153, 2.28, 2.6, Math.PI)
+  // Platform 6, as on the plan of the station: toilets with a map and the ways out
+  // between them, and a door for the staff beside the shops
+  for (const [x, women] of [[13.6, false], [6.8, true]] as const) {
+    slab(g, paint(women ? 0xc4212d : 0x1c56a8, .42, .05), x, deck + 1.32, narrow - .05, 2.42, 2.76, .2, .02)
+    sheet(g, restroom(women), x, deck + 1.3, narrow - .153, 2.28, 2.6, Math.PI)
   }
-  for (const [x, way] of [[21.9, 'on'], [33.6, 'back']] as const) {
-    hang(g, 1, x, 8.3, 1.3, .38, restroomSign(way === 'on' ? 'on' : 'back'), restroomSign(way === 'on' ? 'back' : 'on'), -Math.PI / 2, deck + 2.6)
+  for (const [x, w, art] of [[11.44, 1.36, stationPlan()], [10.3, .8, waysOut()]] as const) {
+    box(g, frame, x, deck + 1.55, narrow - .03, w + .08, 1.18, .06)
+    sheet(g, art, x, deck + 1.55, narrow - .064, w, 1.1, Math.PI)
+  }
+  box(g, frame, 9.1, deck + 1.52, narrow - .03, .5, .34, .06)
+  for (const [x, color] of [[9.21, 0x1c56a8], [8.99, 0xc4212d]] as const) box(g, paint(color, .4, .05), x, deck + 1.52, narrow - .062, .2, .26, .008)
+  box(g, steel, 4.75, deck + 1.05, narrow - .015, 1, 2.1, .05)
+  box(g, paint(0xb9bcba, .4, .45), 4.75, deck + 1.03, narrow - .045, .86, 2, .02)
+  rod(g, steel, 5.06, deck + .96, narrow - .09, 5.06, deck + 1.12, narrow - .09, .013, 8)
+  for (const y of [.98, 1.1]) rod(g, steel, 5.06, deck + y, narrow - .05, 5.06, deck + y, narrow - .09, .01, 6)
+  hang(g, 1, 15.9, 8.3, 1.1, .45, restroomSign(true), restroomSign(false), Math.PI, deck + 2.62)
+  // Stairs down to the gate in the west, shut like the others
+  for (const [s, x] of [[1, 24.125], [-1, 29.875]] as const) {
+    box(g, frame, x, deck + 1.3, s * (narrow - .1), 4.5, 2.62, .2)
+    sheet(g, once('sobu/shut2', () => shutter('電気街口', 'Electric Town Gate')), x, deck + 1.28, s * (narrow - .206), 4.3, 2.5, s > 0 ? Math.PI : 0)
   }
   // A milk stand on either platform
-  for (const [s, x, wide] of [[1, 7.6, 6], [-1, 1.9, 4.6]] as const) {
-    const u = halls[s].depth, turn = s > 0 ? Math.PI : 0
+  for (const [s, x, wide] of stands) {
+    const u = narrow + 1.72, turn = s > 0 ? Math.PI : 0
     // Each group goes as a whole in 2126.
     const counter = group(g, x, deck, s * (u - 1.7))
     box(counter, paint(0x1d5b9c, .5, .06), 0, .5, 0, wide, 1, .1)
@@ -642,6 +711,7 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
       sheet(g, shelves(), x + e * wide / 4, deck + 1.72, s * (u - .03), wide / 2 - .04, 1.5, turn)
     }
     box(g, wall, x, deck + 3.02, s * (u - .84), wide + .12, .06, 1.8)
+    box(g, wall, x, deck + 1.5, s * (u + .03), wide + .12, 3, .06)
     box(g, tube, x, deck + 2.94, s * (u - .8), wide - .8, .03, .06)
     // A banner hangs from the fascia.
     const banner = group(g, x - wide / 2 + .34, deck + 2.21, s * (u - 1.7))
@@ -654,7 +724,7 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
   }
   // An advertisement in a lit case hangs in the hall of platform 6.
   {
-    const ad = group(g, -9.6, deck + 2.94, 11.8, Math.PI / 2)
+    const ad = group(g, -17.6, deck + 2.94, 11.8, Math.PI / 2)
     slab(ad, frame, 0, 0, 0, .8, 1.06, .14, .015)
     for (const e of [-1, 1]) sheet(ad, prints[0], 0, 0, e * .074, .72, .99, e < 0 ? Math.PI : 0)
     strap(ad, .8, 1.06, roofY(11.8, 1) - .1 - deck - 2.94)
@@ -662,7 +732,7 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
 
   // Platform 5: shop, lift, lockers and a second way down that is closed.
   {
-    const x = 9.6, u = halls[-1].depth, wide = 7.4, deepness = 3.1
+    const {x, wide, deep: deepness} = store, u = narrow + deepness + .02, rear = halls[-1].depth
     const green = paint(0x2c4b3b, .5, .08), front = u - deepness
     for (const e of [-1, 1]) box(g, green, x + e * (wide / 2 - .05), deck + 1.55, -(u - deepness / 2), .1, 3.1, deepness)
     box(g, frame, x, deck + 3.14, -(u - deepness / 2), wide + .16, .08, deepness + .2)
@@ -683,17 +753,13 @@ export async function furnishHalls(g: Group, columnLines: number[]) {
         box(g, goods[(k * 5 + row * 2 + i) % 6], rx - .45 + i * .18, deck + .82 + row * .13, -(front + .16 + row * .14), .15, .2, .05, .4)
       }
     }
-    for (const e of [-1, 1]) {
-      box(g, steel, x + e * (wide / 2 + .01), deck + 1.5, -(u - 1.6), .03, 1.4, 1.1)
-      sheet(g, prints[e > 0 ? 1 : 2], x + e * (wide / 2 + .03), deck + 1.5, -(u - 1.6), .96, 1.32, e * Math.PI / 2)
-    }
     stand(x, -(u - deepness / 2), wide, deepness, 3.1)
     const shut = once('sobu/shut', () => shutter('昭和通り口', 'Shōwa-dōri Gate'))
-    box(g, frame, -39.6, deck + 1.3, -(u - .1), 4.5, 2.62, .2)
-    sheet(g, shut, -39.6, deck + 1.28, -(u - .206), 4.3, 2.5, 0)
-    box(g, steel, -50, deck + .99, -(u - .28), 4.2, 1.96, .54)
-    sheet(g, lockers(), -50, deck + 1, -(u - .556), 4.12, 1.86, 0)
-    stand(-50, -(u - .28), 4.2, .54, 2)
+    box(g, frame, -39.6, deck + 1.3, -(rear - .1), 4.5, 2.62, .2)
+    sheet(g, shut, -39.6, deck + 1.28, -(rear - .206), 4.3, 2.5, 0)
+    box(g, steel, -50, deck + .99, -(rear - .28), 4.2, 1.96, .54)
+    sheet(g, lockers(), -50, deck + 1, -(rear - .556), 4.12, 1.86, 0)
+    stand(-50, -(rear - .28), 4.2, .54, 2)
     // Free-standing lift shaft
     const lx = -34.6, lu = 14.9, half = 1.25, high = 3.5
     box(g, paint(0xaebcc2, .3, .3), lx, deck + high / 2, -lu, 2 * half - .1, high, 2 * half - .1)

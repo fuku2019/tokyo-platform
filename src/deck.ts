@@ -380,8 +380,8 @@ function ends(root:T.Group,island:Island) {
     // The bars close up where the platform has become narrow.
     const wide=8-pull(island,z), posts=Math.round(wide), bars=Math.round(wide/.125)
     // None of them stand in the room at the end.
-    const {from,to,half}=island.room, middle=bend(island.x,z), there=z>from&&z<to
-    const inside=(x:number)=>there&&Math.abs(bend(island.x+x,z)-middle)<half+.05
+    const room=island.rooms.find(({from,to})=>z>from&&z<to), middle=bend(island.x,z)
+    const inside=(x:number)=>room&&Math.abs(bend(island.x+x,z)-middle)<room.half+.05
     for(let i=0;i<=posts;i++) {
       const x=(i/posts-.5)*8
       if(inside(x))continue
@@ -390,7 +390,9 @@ function ends(root:T.Group,island:Island) {
     }
     for(let j=0;j<=3;j++) rod(root,steel,-4,.163+j*.36,z,4,.163+j*.36,z,.036,12)
     for(let j=1;j<bars;j++) if(!inside((j/bars-.5)*8)) rod(root,steel,(j/bars-.5)*8,.14,z,(j/bars-.5)*8,1.22,z,.012,6)
-    for(const x of there?[-2.9,2.9]:wide>7?[-2.5,.5,2.5]:wide>4?[-1.6,1.6]:[0]) {
+    // The signs hang beside the room.
+    const clear=room?(room.half+.42)*8/wide:0
+    for(const x of room?[-clear,clear]:wide>7?[-2.5,.5,2.5]:wide>4?[-1.6,1.6]:[0]) {
       const sign=new T.Group()
       sign.position.set(x,0,z)
       sign.userData.rigid=true

@@ -3,7 +3,7 @@ import { roofing } from './canopy'
 import { lightbox } from './climb'
 import { pier, pierX } from './pier'
 import { barrier, outOfUse } from './deck'
-import { climb, hallLines, islands, riser, risen, shellLines, sobu, twin, type Island, type Riser } from './layout'
+import { climb, columnX, hallLines, islands, riser, risen, shellLines, sobu, twin, type Island, type Riser, type Room } from './layout'
 import { block, box, label, once, paint, panel, random, rod, slab } from './parts'
 import { liftDoors, upSign } from './sobuArt'
 import { group, rect, sheet, txt, white as paper } from './stationArt'
@@ -25,6 +25,8 @@ const dark = paint(0x23282a, .5, .3)
 const brushed = paint(0xb9bcba, .4, .45)
 const white = paint(0xdadbd6, .5, .06)
 const blue = paint(0x8fc0d8, .5, .05)
+const pool = paint(0x6fa6b4, .55, .1)
+const slate = paint(0x77807a, .8, .05)
 
 const {flat, slope, run, length} = riser
 const {deck} = sobu
@@ -198,9 +200,9 @@ function corridor(g: Group) {
   }
 }
 
-// The official plan of the station shows a small closed room at one end of each platform.
-function room(g: Group, {room: {from, to, half}, seed}: Island) {
-  const hut = group(g, 0, 0, (from + to) / 2), long = to - from, high = 2.5
+// The official plan of the station and the 3D city model show closed rooms at the ends of the platforms.
+function room(g: Group, {from, to, half, high}: Room, north: boolean) {
+  const hut = group(g, 0, 0, (from + to) / 2), long = to - from
   hut.userData.rigid = true
   box(hut, wall, 0, high / 2, 0, 2 * half, high, long)
   box(hut, dark, 0, .09, 0, 2 * half + .03, .18, long + .03)
@@ -213,7 +215,7 @@ function room(g: Group, {room: {from, to, half}, seed}: Island) {
     }
   }
   // Its door faces along the platform.
-  const front = group(hut, 0, 0, (seed ? -1 : 1) * long / 2, seed ? Math.PI : 0)
+  const front = group(hut, 0, 0, (north ? -1 : 1) * long / 2, north ? Math.PI : 0)
   box(front, trim, 0, 1.05, .012, .96, 2.1, .03)
   box(front, brushed, 0, 1.03, .03, .84, 2, .02)
   rod(front, steel, .33, .98, .07, .33, 1.12, .07, .012, 8)
@@ -226,13 +228,81 @@ function room(g: Group, {room: {from, to, half}, seed}: Island) {
   block(0, (from + to) / 2, 2 * half + .1, long + .1)
 }
 
+// Above one of them stands another storey: a plain one in the south of platform 1/2,
+// and one over the north of platform 3/4 that passengers walk under. Both follow the
+// city model, and the second one a panorama of 2019 as well.
+const boards = (colors: string[]) => once('storey/' + colors[0], () => label(512, 640, c => {
+  rect(c, colors[0], 0, 0, 512, 640)
+  for (let x = 0; x < 512; x += 16) {
+    rect(c, colors[1], x, 0, 5, 640)
+    rect(c, colors[2], x + 12, 0, 3, 640)
+  }
+  const grime = c.createLinearGradient(0, 430, 0, 640)
+  grime.addColorStop(0, '#6f6a5c00')
+  grime.addColorStop(1, '#6f6a5c50')
+  c.fillStyle = grime
+  c.fillRect(0, 430, 512, 210)
+}, .03))
+const blinds = () => once('storey/blinds', () => label(384, 272, c => {
+  rect(c, '#dfe1dc', 0, 0, 384, 272)
+  for (const x of [14, 199]) {
+    rect(c, '#8d887a', x, 14, 171, 244)
+    for (let y = 18; y < 256; y += 11) rect(c, '#b9b29f', x, y, 171, 7)
+  }
+}, .05))
+function storey(g: Group, {storey: {from, to, half, low, high}, seed}: Island) {
+  const middle = (from + to) / 2, long = to - from, tall = high - low
+  const hut = group(g, 0, 0, middle)
+  hut.name = 'storey'
+  hut.userData.rigid = true
+  box(hut, dark, 0, (low + high) / 2, 0, 2 * half - .05, tall - .02, long - .05)
+  const print = boards(seed ? ['#c9ccca', '#dfe2e0', '#a5a9a7'] : ['#d6cfbd', '#e6e0d0', '#b5ad99'])
+  for (const [x, z, turn, wide] of [[half, 0, 1, long], [-half, 0, -1, long], [0, long / 2, 0, 2 * half], [0, -long / 2, 2, 2 * half]]) {
+    const side = group(hut, x, (low + high) / 2, z, turn * Math.PI / 2), n = Math.round(wide / 2.1)
+    for (let i = 0; i < n; i++) sheet(side, print, (i + .5 - n / 2) * wide / n, 0, 0, wide / n, tall).name = 'panel'
+  }
+  box(hut, seed ? dark : trim, 0, high + .04, 0, 2 * half + .2, .14, long + .2)
+  box(hut, seed ? slate : wall, 0, high + .12, 0, 2 * half + .1, .03, long + .1)
+  if (!seed) return
+  for (const z of [-4.2, 0, 4.2]) {
+    const pane = group(hut, half, low + 1.62, z, Math.PI / 2)
+    box(pane, trim, 0, 0, .02, 1.62, 1.16, .05)
+    sheet(pane, blinds(), 0, 0, .048, 1.52, 1.07)
+  }
+  for (const z of [-2.1, 2.1, 6]) {
+    rod(hut, wall, half + .08, low + .1, z, half + .08, high - .3, z, .05, 8)
+    rod(hut, wall, half + .08, high - .3, z, half - .02, high - .16, z, .05, 8)
+    for (const y of [low + .7, high - .9]) box(hut, trim, half + .05, y, z, .11, .04, .13)
+  }
+  // The eaves below it, with lamps and the posts that carry it
+  const out = half + .56
+  box(hut, paint(0x5b564d, .8, .1), 0, low - .08, 0, 2 * out, .07, long + .5)
+  for (const s of [-1, 1]) {
+    box(hut, pool, s * out, low - .05, 0, .04, .18, long + .54)
+    box(hut, pool, s * (half + .28), low + .08, 0, .6, .03, long + .54, 0, 0, -s * .2)
+    box(hut, pool, 0, low - .05, s * (long / 2 + .25), 2 * out, .18, .04)
+    for (const z of [-4.2, 0, 4.2]) {
+      box(hut, brushed, s * (half + .2), low - .16, z, .14, .1, 1.3).name = 'lamp'
+      rod(hut, tube, s * (half + .2), low - .225, z - .6, s * (half + .2), low - .225, z + .6, .018, 8).name = 'lamp'
+    }
+    for (const z of [from + .8, from + 4.1]) {
+      const post = group(g, s * columnX, 0, z)
+      post.userData.rigid = true
+      box(post, trim, 0, (low - .1) / 2, 0, .17, low - .1, .17)
+      box(post, dark, 0, .09, 0, .26, .18, .26)
+      block(s * columnX, z, .26, .26)
+    }
+  }
+}
+
 export function buildFacilities(root: Group, island: Island) {
   const g = new Group()
   g.name = 'facilities'
   root.add(g)
   for (const up of island.risers) escalator(g, up)
   lift(g, island.lift)
-  room(g, island)
+  for (const r of island.rooms) room(g, r, r.from > 0)
+  storey(g, island)
   const second = island !== islands[0]
   for (const z of second ? [...hallLines, ...shellLines] : shellLines) for (const x of [-pierX, pierX]) pier(g, x, z)
   if (second) corridor(g)
@@ -245,6 +315,10 @@ export function ruinFacilities(root: Group, {seed, risers}: Island) {
   const rand = random(3301 + seed)
   const rust = paint(0x6b3f27, .88, .38), stones = [0x6d6a5f, 0x8b8272, 0x57554b].map(c => paint(c, .96, .01))
   for (const o of [...g.children]) {
+    // Its boards have come off here and there, and the lamps are gone.
+    if (o.name === 'storey') o.traverse(m => {
+      if (m.name === 'lamp' || m.name === 'panel' && rand() < .24) m.visible = false
+    })
     if (o.name === 'housing') o.visible = false
     else if (o.scale.y < .02 && rand() < .3) o.visible = false
   }

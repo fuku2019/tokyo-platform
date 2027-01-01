@@ -17,7 +17,8 @@ const foot=paint(0x6f6e69,.8,.05)
 const rubber=paint(0x282727,.66,.09)
 const milk=paint(0xe0e3dd,.53,.02)
 const light=paint(0xe6fcff,.29,.07,6.7)
-const teal=paint(0x9fc6d2,.5,.08)
+// The roofs are blue-green in the north and nearly white in the south.
+const rims={north:paint(0x6da39a,.5,.08),south:paint(0xd2d8d6,.5,.08)}
 const lampX=3.66
 
 export const sidesOf=(island:Island,z:number)=>slim(island,z)?[0]:[-1,1]
@@ -491,7 +492,7 @@ function plates(root:T.Group,island:Island,from:number,to:number,wells:number[][
         sheet.name='sheet'
         root.add(sheet)
       }
-      const tooth=new T.Mesh(teeth(),teal)
+      const tooth=new T.Mesh(teeth(),mid>0?rims.north:rims.south)
       tooth.position.set(s*(eaves+.015)-.01,roofHeight(island,eaves,mid)+.005,z)
       tooth.scale.z=width/pieceLength
       tooth.name='edge'

@@ -71,6 +71,9 @@ function avenue(scene: Group, rand: Random) {
   }
 }
 
+// Where the western wall is lower, and how high it is there: just above the water of 2126
+export const lowWall = {from: 78, top: -.42}
+
 function viaduct(root: Group, x: number, edge: Side) {
   // The walls follow the outer tracks.
   const scene = new Group(), middle = (railSouth + railNorth) / 2, long = railNorth - railSouth
@@ -90,11 +93,17 @@ function viaduct(root: Group, x: number, edge: Side) {
     c.fillRect(41, 22, 11, 81)
   })
   const inner = x - edge * .18
-  box(scene, dark, x, -1.14, middle, .24, 2.2, long)
+  // North of the crossing, the wall beside track 1 is lower and carries a railing.
+  const step = edge > 0 ? lowWall.from : railNorth, drop = (z: number) => z > step ? -lowWall.top : 0
+  for (const [a, b] of [[railSouth, step], [step, railNorth]]) if (b > a) {
+    const low = drop((a + b) / 2)
+    box(scene, dark, x, -1.14 - low / 2, (a + b) / 2, .24, 2.2 - low, b - a)
+  }
   box(scene, cast, x - edge * .28, -1.965, middle, .39, .57, long)
   for (let z = railSouth + 1.5; z < railNorth; z += 3) {
-    box(scene, cast, x, -1.13, z, .3, 2.24, 2.983)
-    box(scene, cap, x, 0, z, .346, .099, 2.985)
+    const low = drop(z)
+    box(scene, cast, x, -1.13 - low / 2, z, .3, 2.24 - low, 2.983)
+    box(scene, cap, x, -low, z, .346, .099, 2.985)
     if (z < southEnd - 30 || z > northEnd + 30) continue
     for (const y of [-.8, -.98]) rod(scene, dark, inner, y, z - 1.5, inner, y, z + 1.5, .04)
     box(scene, iron, x - edge * .22, -.88, z, .09, .42, .088)
@@ -186,15 +195,15 @@ function crossStreet(scene: Group) {
   for (const z of [133.6, 159.4]) box(scene, slab, 70, -7.44, z, 106, .1, .35)
 }
 
-// A green railing with fine wire mesh guards the edge of the viaduct above
-// that street.
+// A pale railing with wire mesh guards the edge of the viaduct beside the north
+// of track 1. It shows through the glass of the platform doors.
 function guard(scene: Group) {
   const g = new Group()
   g.userData.curved = true
   scene.add(g)
-  const green = paint(0x3f8a5c, .55, .3)
+  const cream = paint(0xd9d6c8, .55, .2), {from, top} = lowWall
   const wires = label(256, 128, c => {
-    c.strokeStyle = '#4d9a6a'
+    c.strokeStyle = '#d3d1c4'
     c.lineWidth = 3
     for (let x = 0; x <= 256; x += 16) c.strokeRect(x, -2, 0, 132)
     for (let y = 8; y <= 128; y += 28) c.strokeRect(-2, y, 260, 0)
@@ -202,10 +211,10 @@ function guard(scene: Group) {
   wires.alphaTest = .35
   wires.side = DoubleSide
   const x = westEdge + .06
-  for (let z = 126; z < 165; z += 2) {
-    box(g, green, x, .6, z, .09, 1.11, .09)
-    for (const y of [.25, 1.12]) box(g, green, x, y, z + 1, .06, .06, 2)
-    sheet(g, wires, x, .68, z + 1, 1.9, .82, Math.PI / 2)
+  for (let z = from + .1; z < northEnd + 30; z += 2) {
+    box(g, cream, x, top + .48, z, .08, .96, .08)
+    for (const y of [.12, .62, .78, .94]) box(g, cream, x, top + y, z + 1, .05, .05, 2)
+    sheet(g, wires, x, top + .37, z + 1, 1.9, .48, Math.PI / 2)
   }
 }
 

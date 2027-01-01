@@ -62,7 +62,7 @@ const ways=arrivals.map(({island:{x},flight,...rest})=>{
 const within=([x0,x1,z0,z1]:Plan,x:number,z:number,slack=.01)=>
   x>x0-slack&&x<x1+slack&&z>z0-slack&&z<z1+slack
 const floors:Plan[]=([-1,1] as Side[]).flatMap(s=>{
-  const {depth,west,east}=sobu.halls[s]
+  const {depth,east}=sobu.halls[s], [west]=sobu.annexes[s]
   const inner=sobu.edge+1, at=(u:number)=>sobu.z+s*u
   const rooms=sobu.wings.filter(w=>w.side===s).flatMap(wing=>{
     // Around the openings over the stairs: between, beside and behind them.

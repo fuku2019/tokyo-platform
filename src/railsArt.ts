@@ -171,36 +171,16 @@ export function casingArt(body: string) {
   }
 }
 
-// Stations of the loop, unrolled into two rows
-export function routeArt() {
-  const stations = ('東京,有楽町,新橋,浜松町,田町,高輪ゲートウェイ,品川,大崎,五反田,目黒,恵比寿,渋谷,原宿,代々木,新宿,' +
-    '新大久保,高田馬場,目白,池袋,大塚,巣鴨,駒込,田端,西日暮里,日暮里,鶯谷,上野,御徒町,秋葉原,神田').split(',')
-  const { color } = lines.yamanote
-  return label(912, 640, ctx => {
-    ctx.fillStyle = '#f4f5f0'
-    ctx.fillRect(0, 0, 912, 640)
-    ctx.fillStyle = '#3a3637'
-    ctx.fillRect(0, 0, 912, 92)
-    print(ctx, '山手線停車駅のご案内', 43, 268, 38, '#fff')
-    print(ctx, 'Yamanote Line stations', 21, 268, 75, '#d9d9d5')
-    ctx.strokeStyle = color
-    ctx.lineWidth = 38
-    ctx.lineJoin = 'round'
-    ctx.strokeRect(34, 330, 844, 252)
-    stations.forEach((name, i) => {
-      const upper = i < 15
-      const x = 57 + (upper ? i : 29 - i) * 57, y = upper ? 330 : 582
-      const here = name === '秋葉原'
-      ctx.fillStyle = here ? '#d3122f' : '#fff'
-      ctx.beginPath()
-      ctx.arc(x, y, here ? 16 : 11, 0, Math.PI * 2)
-      ctx.fill()
-      const size = name.length > 5 ? 22 : 30
-      ;[...name].forEach((c, k) => print(ctx, c === 'ー' ? '｜' : c, size, x,
-        y - 34 - (name.length - 1 - k) * (size + 2), here ? '#d3122f' : '#202528'))
-    })
-  })
-}
+// Seen from the train: the name of the station and the number of the door
+export const backPlate = () => label(384, 176, ctx => {
+  ctx.fillStyle = '#f7f8f4'
+  ctx.fillRect(0, 0, 384, 176)
+  print(ctx, '秋葉原', 62, 192, 46)
+  print(ctx, 'あきはばら', 30, 192, 98)
+  ctx.fillStyle = lines.yamanote.color
+  ctx.fillRect(0, 124, 384, 40)
+  print(ctx, 'Akihabara', 28, 192, 145, '#fff')
+})
 
 // Each panel on the front of the equipment faces local +z.
 export function face(g: Object3D, material: Material, x: number, y: number, z: number,

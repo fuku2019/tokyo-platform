@@ -224,6 +224,40 @@ function stopPlate(post: Group, out: number, dir: number, c: number) {
   for (const y of [-.13, .13]) box(g, frame, -out * dir * (wide / 2 + .03), y, -.045, .09, .03, .08)
 }
 
+// Minutes to other stations of the line, from a panorama of 2019, and for the loop
+// estimated. They cover the inner faces of one pair of columns.
+const minutes: Record<Track['line'], [string, number][]> = {
+  keihin: [['大宮', 47], ['さいたま新都心', 44], ['与野', 42], ['北浦和', 40], ['浦和', 37], ['南浦和', 35], ['蕨', 32], ['西川口', 29], ['川口', 26],
+    ['赤羽', 23], ['東十条', 20], ['王子', 17], ['上中里', 15], ['田端', 12], ['西日暮里', 10], ['日暮里', 8], ['鶯谷', 6], ['上野', 4], ['御徒町', 2],
+    ['秋葉原', 0], ['神田', 2], ['東京', 4], ['有楽町', 6], ['新橋', 8], ['浜松町', 10], ['田町', 13], ['品川', 16], ['大井町', 19], ['大森', 22],
+    ['蒲田', 25], ['川崎', 29], ['鶴見', 33], ['新子安', 36], ['東神奈川', 39], ['横浜', 42]],
+  yamanote: [['新宿', 29], ['新大久保', 27], ['高田馬場', 25], ['目白', 23], ['池袋', 20], ['大塚', 18], ['巣鴨', 16], ['駒込', 14], ['田端', 12],
+    ['西日暮里', 10], ['日暮里', 8], ['鶯谷', 6], ['上野', 4], ['御徒町', 2], ['秋葉原', 0], ['神田', 2], ['東京', 4], ['有楽町', 6], ['新橋', 8],
+    ['浜松町', 10], ['田町', 13], ['高輪ゲートウェイ', 15], ['品川', 18], ['大崎', 21], ['五反田', 23], ['目黒', 25], ['恵比寿', 27], ['渋谷', 30],
+    ['原宿', 32], ['代々木', 34]],
+}
+const timeGuide = ({line}: Track) => once('times/' + line, () => label(288, 1274, c => {
+  const {color, en} = lines[line], list = minutes[line], step = 1100 / list.length
+  rect(c, white, 0, 0, 288, 1274)
+  txt(c, line === 'keihin' ? '京浜東北・根岸線所要時間案内' : '山手線所要時間案内', 144, 46, line === 'keihin' ? 19 : 26, ink, 800)
+  txt(c, (line === 'keihin' ? 'Keihin-Tōhoku–Negishi Line' : en) + ' Time Guide', 144, 76, 15)
+  txt(c, 'のりかえ、待ち時間は含まれません。', 144, 106, 14)
+  txt(c, '分', 104, 136, 17)
+  rect(c, color, 78, 150, 52, step * list.length)
+  for (const [i, [name, time]] of list.entries()) {
+    const y = 150 + (i + .5) * step
+    if (!time) {
+      rect(c, '#d3122f', 24, y - step * .4, 240, step * .8, 4)
+      txt(c, '秋葉原', 144, y + 1, 24, white, 800)
+      continue
+    }
+    txt(c, String(time), 104, y + 1, 24, line === 'keihin' ? white : ink)
+    rect(c, white, 82, y + step / 2 - 1, 44, 2)
+    txt(c, name, 205, y + 1, Math.min(22, 140 / name.length))
+  }
+}, .1))
+const guided = 110.3
+
 function columns(g: Group, island: Island) {
   const plate = ({line}: Track) => once('column/' + line, () => label(192, 1024, c => {
     const {color, deep, no} = lines[line]
@@ -242,6 +276,11 @@ function columns(g: Group, island: Island) {
     const post = group(g, columnX * s, 0, z)
     post.userData.rigid = true
     const dir = z > 40 === !odd ? 1 : -1
+    if (s && !odd && z === guided) {
+      const inner = group(post, -s * .14, 0, 0, -s * Math.PI / 2)
+      box(inner, trim, 0, 1.07, .016, .4, 1.7, .032)
+      sheet(inner, timeGuide(island.tracks[s as Side]), 0, 1.07, .037, .38, 1.68)
+    }
     if (i % 2 === odd) {
       button(post, dir)
       if (s) stopPlate(post, s, dir, squeeze(island, z))

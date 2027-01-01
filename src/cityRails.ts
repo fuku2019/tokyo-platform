@@ -1,6 +1,7 @@
-import { Group } from 'three'
+import { DoubleSide, Group } from 'three'
 import { eastEdge, northEnd, railNorth, railSouth, sobu, southEnd, type Side } from './layout'
-import { box, paint, rod } from './parts'
+import { box, label, once, paint, rod } from './parts'
+import { sheet } from './stationArt'
 
 // East of platform 4 run the two tracks of the Ueno-Tokyo Line and, beyond
 // them, those of the Tōhoku Shinkansen. No train of either stops here. A noise
@@ -13,7 +14,7 @@ export const lines = [
 const middle = (railSouth + railNorth) / 2, length = railNorth - railSouth
 // The line overhead crosses halfway between two portals.
 const firstPortal = sobu.z - 4.5 * 45
-export const barriers: [x: number, top: number][] = [[eastEdge - .3, 1.2], [-34.15, .3], [-37.45, .3], [-49, .9]]
+export const barriers: [x: number, top: number][] = [[eastEdge - .3, 1.1], [-34.15, .3], [-37.45, .3], [-49, .9]]
 
 const slab = paint(0xa6a399, .9, .03)
 const ballast = paint(0x6b6257, .95, .03)
@@ -24,6 +25,7 @@ const panel = paint(0x93a0a3, .42, .2)
 const frame = paint(0x6e787a, .5, .45)
 const post = paint(0x7c8384, .5, .5)
 const steel = paint(0x85867e, .42, .64)
+const galvanized = paint(0x9aa0a0, .45, .6)
 const wire = paint(0x302823, .46, .53)
 const enamel = paint(0xcac8ae, .29, .04)
 const redLead = paint(0x8a3f31, .66, .35)
@@ -41,6 +43,32 @@ function lattice(g: Group, mat: typeof steel, x: number, foot: number, head: num
       box(g, mat, x, y, z + side, .035, length, .02, 0, 0, s * slope).name = 'steel'
       box(g, mat, x + side, y, z, .02, length, .035, s * slope).name = 'steel'
     }
+  }
+}
+
+// Beside track 4 there is only a fence of wire mesh between galvanized posts.
+function chainLink(g: Group, x: number, bottom: number, top: number) {
+  const foot = bottom + .5, tall = top - foot
+  const wires = once('chain link', () => {
+    const m = label(512, 512, c => {
+      c.strokeStyle = '#9aa1a1'
+      c.lineWidth = 3
+      for (let k = -512; k < 512; k += 32) for (const d of [1, -1]) {
+        c.beginPath()
+        c.moveTo(k, d > 0 ? 0 : 512)
+        c.lineTo(k + 512, d > 0 ? 512 : 0)
+        c.stroke()
+      }
+    })
+    m.alphaTest = .35
+    m.side = DoubleSide
+    return m
+  })
+  box(g, slab, x, (bottom + foot) / 2, middle, .2, foot - bottom, length)
+  rod(g, galvanized, x, top, railSouth, x, top, railNorth, .024, 6)
+  for (let z = railSouth; z < railNorth; z += 2) {
+    rod(g, galvanized, x, foot, z, x, top + .02, z, .03, 6)
+    if (z > southEnd - 40 && z < northEnd + 40) sheet(g, wires, x + .028, foot + tall / 2, z + 1, 2, tall, Math.PI / 2).name = 'panel'
   }
 }
 
@@ -85,6 +113,10 @@ export function buildMainLines(scene: Group) {
   }
   for (const [x, top] of barriers) {
     const bottom = level - .4, height = top - bottom
+    if (x > lines[0].deck[0] + 1) {
+      chainLink(g, x, bottom, top)
+      continue
+    }
     for (let z = railSouth; z < railNorth; z += 4) {
       box(g, panel, x, bottom + height / 2, z + 2, .07, height, 3.94).name = 'panel'
       if (z < southEnd - 36 || z > northEnd + 36) continue

@@ -214,20 +214,66 @@ export const restroom = (women: boolean) => once('restroom/' + women, () => labe
   txt(c, women ? 'Women' : 'Men', 150, 748, 50, white)
 }, .55))
 
-export const restroomSign = (way: 'on' | 'back') => once('restroom sign/' + way, () => label(1024, 300, c => {
-  rect(c, '#f7f8f2', 0, 0, 1024, 300)
-  arrow(c, 126, 150, 200, way)
-  txt(c, '化粧室', 474, 122, 132, ink, 800)
-  txt(c, 'Restrooms', 474, 230, 62)
-  for (const [x, color] of [[784, '#1c56a8'], [910, '#c4212d']] as const) {
+// Parallel to the tracks, with the arrow on the side that it points to
+export const restroomSign = (right: boolean) => once('restroom sign/' + right, () => label(1024, 420, c => {
+  rect(c, '#f7f8f2', 0, 0, 1024, 420)
+  const x0 = right ? 0 : 260
+  txt(c, '化粧室', x0 + 250, 172, 142, ink, 800)
+  txt(c, 'Restrooms', x0 + 250, 306, 68)
+  for (const [x, color] of [[x0 + 530, '#1c56a8'], [x0 + 666, '#c4212d']] as const) {
     c.fillStyle = color
     c.beginPath()
-    c.arc(x, 72, 27, 0, 7)
+    c.arc(x, 112, 31, 0, 7)
     c.fill()
-    rect(c, color, x - 34, 106, 68, 92, 14)
-    for (const d of [-21, 5]) rect(c, color, x + d, 190, 16, 80, 5)
+    rect(c, color, x - 40, 152, 80, 106, 16)
+    for (const d of [-25, 6]) rect(c, color, x + d, 250, 19, 92, 6)
   }
+  txt(c, right ? '→' : '←', right ? 880 : 144, 204, 220, ink, 800)
 }, .8))
+
+// Two boards on the wall between the toilets: where everything is, and the ways out
+const gates = [['電気街改札', 'Electric Town Gate'], ['中央改札', 'Central Gate'], ['昭和通り改札', 'Shōwa-dōri Gate']]
+export const stationPlan = () => once('sobu/plan', () => label(1024, 832, c => {
+  rect(c, '#f7f8f2', 0, 0, 1024, 832)
+  rect(c, ink, 0, 0, 1024, 96)
+  txt(c, '駅構内のご案内', 250, 50, 50, white)
+  txt(c, 'Station Map', 660, 50, 36, white)
+  // Platforms 1 to 4 in grey below the two along the line overhead
+  for (const [y, name] of [[300, '1・2'], [560, '3・4']] as const) {
+    rect(c, '#cfd4d4', 60, y, 904, 74, 8)
+    for (const x of [130, 894]) txt(c, name, x, y + 38, 38)
+  }
+  for (const [x, name] of [[402, '5'], [548, '6']] as const) {
+    rect(c, '#ffe27a', x, 136, 74, 610, 8)
+    txt(c, name, x + 37, 176, 48)
+    for (const y of [300, 560]) for (let k = 0; k < 6; k++) rect(c, '#6a7072', (x < 500 ? x - 84 : x + 86) + k * 12, y + 12, 6, 50)
+  }
+  rect(c, '#9da5a6', 490, 120, 8, 650)
+  rect(c, '#9da5a6', 526, 120, 8, 650)
+  for (const [y, color] of [[214, '#1c56a8'], [256, '#c4212d']] as const) rect(c, color, 630, y, 34, 34, 5)
+  for (const [i, [ja]] of gates.entries()) {
+    const x = 180 + i * 330
+    rect(c, '#f4b51a', x - 128, 766, 256, 48, 8)
+    txt(c, ja, x, 791, 32, ink, 800)
+  }
+  c.fillStyle = '#d3122f'
+  c.beginPath()
+  c.arc(585, 236, 15, 0, 7)
+  c.fill()
+}, .5))
+export const waysOut = () => once('sobu/ways out', () => label(640, 832, c => {
+  rect(c, '#f4b51a', 0, 0, 640, 832)
+  rect(c, ink, 0, 0, 640, 96)
+  txt(c, '出口のご案内', 320, 50, 54, '#f4b51a')
+  for (const [i, [ja, en]] of gates.entries()) {
+    const y = 214 + i * 218
+    rect(c, ink, 44, y - 54, 92, 76, 8)
+    txt(c, '1F', 90, y - 14, 50, '#f4b51a')
+    txt(c, ja, 380, y - 20, ja.length > 5 ? 62 : 72, ink, 800)
+    txt(c, en, 380, y + 48, 36)
+    for (const [k, w] of [470, 392].entries()) rect(c, '#8a6510', 60, y + 92 + k * 18, w, 6)
+  }
+}, .5))
 
 // Painted boards of the back walls, with a dark skirting.
 export const siding = () => once('sobu/siding', () => {
