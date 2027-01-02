@@ -1,11 +1,12 @@
 import { Group, type Material } from 'three'
 import { roofing } from './canopy'
 import { lightbox } from './climb'
-import { pier, pierX } from './pier'
+import { hallX, pier, pierX, post } from './pier'
 import { barrier, outOfUse } from './deck'
-import { climb, columnX, hallLines, islands, riser, risen, shellLines, sobu, twin, type Island, type Riser, type Room } from './layout'
+import { climb, columnX, hallPiers, inFlight, islands, mezzanines, passesUnder, riser, risen, shellLines, sobu, twin, type Island, type Riser, type Room } from './layout'
 import { block, box, label, once, paint, panel, random, rod, slab } from './parts'
 import { liftDoors, upSign } from './sobuArt'
+import { exitStrip } from './sobuShops'
 import { group, rect, sheet, txt, white as paper } from './stationArt'
 
 // What else leads up or down from the platforms. The escalators and the lifts
@@ -131,7 +132,7 @@ function escalator(g: Group, up: Riser) {
   const shelter = new Group()
   shelter.name = 'housing'
   g.add(shelter)
-  const from = riser.shaft, to = length - .6, x = Math.max(climb.half, half - .04) + .08, sill = 3.4
+  const from = riser.shaft, to = length - .6, x = half + .04, sill = 3.4
   const top = (d: number) => Math.min(deck, (d - flat) * slope) + 2.92
   const low = (d: number) => Math.max(sill, under(d) + .2)
   for (const s of [-1, 1]) {
@@ -189,7 +190,7 @@ function corridor(g: Group) {
   const box3 = new Group()
   box3.name = 'housing'
   g.add(box3)
-  const from = -48, to = sobu.z - 50.3 - .1, middle = (from + to) / 2, long = to - from, x = 1.95
+  const from = -48, to = sobu.z - sobu.wings[0].to - .1, middle = (from + to) / 2, long = to - from, x = 1.95
   box(box3, pale, 0, deck - .16, middle, 2 * x, .3, long)
   box(box3, roofing(), 0, deck + 3.05, middle, 2 * x + .3, .08, long + .2)
   for (const s of [-1, 1]) {
@@ -304,7 +305,24 @@ export function buildFacilities(root: Group, island: Island) {
   for (const r of island.rooms) room(g, r, r.from > 0)
   storey(g, island)
   const second = island !== islands[0]
-  for (const z of second ? [...hallLines, ...shellLines] : shellLines) for (const x of [-pierX, pierX]) pier(g, x, z)
+  for (const z of shellLines) for (const s of [-1, 1]) {
+    if (inFlight(island, z)) post(g, s, z, sobu.underside)
+    else pier(g, s * pierX, z)
+  }
+  for (const [s, z] of hallPiers[second ? 1 : 0]) {
+    if (inFlight(island, z)) {
+      post(g, s, z, 6.955)
+      continue
+    }
+    // Frames case those that stand in the corridors.
+    const cased = !passesUnder(island, z) || mezzanines.some(m => m.island === island && m.frames.some(at => Math.abs(at - z) < .2))
+    pier(g, s * hallX, z, cased ? 6.955 : climb.soffit + .16)
+    // Whoever walks towards the escalators down finds a yellow strip on the piers beside them.
+    for (const {head, dir} of island.pits) {
+      const d = (z - head) * dir
+      if (d > 0 && d < 5) sheet(g, exitStrip(s * dir < 0), s * hallX, 1.35, z - dir * .36, .3, 1.2, dir > 0 ? Math.PI : 0)
+    }
+  }
   if (second) corridor(g)
 }
 

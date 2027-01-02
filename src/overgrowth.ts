@@ -5,7 +5,7 @@ import { detritus } from './rubble'
 import { trackLevel, waterMargin } from './waterline'
 import { yieldPage } from './startup'
 import { sidesOf } from './canopy'
-import { columnX, furniture, islands, isTaken, limits, roofed, roofHeight, stairs, start, trackX, twin, wreckFront, type Island } from './layout'
+import { columnX, core, furniture, islands, isTaken, limits, roofed, roofHeight, stairs, start, trackX, twin, wreckFront, type Island } from './layout'
 import { cooling, hood, rise, roofline } from './carbody'
 import { nameBoards } from './stationSigns'
 
@@ -155,14 +155,14 @@ export async function reclaim(root:T.Group,island:Island){
       const z=anywhere(1.5)
       const x=side*(rng()<.5?range(.22,.94):range(2.64,3.63))
       if(margin(x,z)>.06)continue
-      if(Math.abs(x)<1.5&&isTaken(island,z,.3))continue
+      if(Math.abs(x)<core&&isTaken(island,z,.3))continue
       const h=range(.08,.65)
       for(let j=0;j<7;j++)spray(x+range(-.2,.2),0,z+range(-.56,.56),h*range(.31,1.13))
       if(i%2===0)crown(x,0,z,h*range(.51,1.22),i%4===0)
     }
     for(let i=0;i<perMetre(.63);i++){
       const x=side*range(1.01,2.8),z=anywhere(.8)
-      if(margin(x,z)>0||x*side<1.5&&isTaken(island,z,.3))continue
+      if(margin(x,z)>0||x*side<core&&isTaken(island,z,.3))continue
       for(let k=0;k<6;k++)spray(x+.07*k,0,z+range(-.031,.031),range(.06,.21))
     }
   }
@@ -183,7 +183,7 @@ export async function reclaim(root:T.Group,island:Island){
   // A low, continuous fringe, with large leaf clusters in the deeper pockets.
   for(let i=0;i<perMetre(50);i++){
     const x=range(-4.2,4.2),z=anywhere(),d=margin(x,z)
-    if(d>.028||d<-.39||(Math.abs(x)<1.5&&isTaken(island,z,.2)))continue
+    if(d>.028||d<-.39||(Math.abs(x)<core&&isTaken(island,z,.2)))continue
     const h=range(.088,.226)*(.84+.33*sin(z*4.52))
     spray(x,0,z,h)
     if(i%5===0)crown(x,0,z,h*1.12,i%4===0)

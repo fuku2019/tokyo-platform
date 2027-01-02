@@ -1,6 +1,6 @@
 import { type Group, type Material } from 'three'
 import { bracket, sidesOf } from './canopy'
-import { columnX, girders as pairs, hallLines, inValley, islands, overhead, roofed, roofHeight, shellLines, sobu, squeeze, taken, type Island, type Side, type Track } from './layout'
+import { climb, columnX, girders as pairs, inValley, islands, isTaken, overhead, passesUnder, roofed, roofHeight, shellLines, sobu, squeeze, taken, type Island, type Side, type Track } from './layout'
 import { circling, clock, departureBoard, printDepartures, stopping, wideBoard, wideDial, type Print } from './departures'
 import { box, rod, slab, once, paint, label, signFaceDepth } from './parts'
 import { badge, bound, group, ink, lines, numberBoard, rect, sheet, txt, white, type Route } from './stationArt'
@@ -83,16 +83,18 @@ const route = ({number, line}: Track): Route => {
 const screen = ({number, line}: Track) => line === 'yamanote' ? circling(bound[number].short, ['2', '6'])
   : stopping(bound[number].last.map((last, i) => ({last, time: ['17:26', '17:31'][i]})))
 
-// Heights of what a sign can hang from: the roof, rails below the girders
-// of the line and the halls overhead, or their floor.
-const girders = [...pairs.flatMap(u => [sobu.z - u, sobu.z + u]), ...hallLines, ...shellLines].sort((a, b) => a - b)
+// Heights of what a sign can hang from: the roof, a corridor, rails below the girders
+// of the line and the entrance hall overhead, or the floor of the halls.
+const girders = [...pairs.flatMap(u => [sobu.z - u, sobu.z + u]), ...shellLines].sort((a, b) => a - b)
 const spanAt = (island: Island, x: number, z: number) => {
-  const i = girders.findIndex(at => at > z), from = girders[i - 1] - .2, to = girders[i] + .2
+  const i = girders.findIndex(at => at > z)
+  if (i < 1 || girders[i] - girders[i - 1] > 9) return null
+  const from = girders[i - 1] - .2, to = girders[i] + .2
   // No rail passes through the walls of the stairs.
   return Math.abs(x) < 1.6 && taken(island).some(([a, b]) => a < to && b > from && a > -40 && b - a > 9.9 && !(a > z && b > to + 1.9) && !(b < z && a < from - 1.9)) ? null : [from, to]
 }
 const roofAt = (island: Island, z: number, at = 0) => (x: number) =>
-  roofed(island, z) ? roofHeight(island, x, z) : spanAt(island, at, z) ? sobu.underside - .05 : overhead(island, x, z)
+  roofed(island, z) ? passesUnder(island, z) ? overhead(island, x, z) : roofHeight(island, x, z) : spanAt(island, at, z) ? sobu.underside - .05 : overhead(island, x, z)
 function rail(g: Group, island: Island, x: number, z: number, sign = x) {
   const span = spanAt(island, sign, z)
   if (span) box(g, trim, x, sobu.underside - .035, (span[0] + span[1]) / 2, .07, .07, span[1] - span[0])
@@ -136,7 +138,7 @@ function suspend(parent: Group, name: string, x: number, z: number, w: number, h
 // the tracks, with Kanda always toward -Z, regardless of the viewing side.
 // They hang below the duct along the ridge. Where the roof slopes down to its
 // middle, they hang lower, between the two beams.
-const nameY = (island: Island, z: number) => inValley(island, z) ? 2.13 : 2.33
+const nameY = (island: Island, z: number) => inValley(island, z) || passesUnder(island, z) ? 2.13 : 2.33
 function suspendName(g: Group, island: Island, z: number, west: Material, east: Material) {
   suspend(g, 'name', 0, z, 2.7, .89, west, east, { casing: seal, y: nameY(island, z), yaw: Math.PI / 2, grip: .486, posts: true, top: roofAt(island, z) })
 }
@@ -144,14 +146,14 @@ function suspendName(g: Group, island: Island, z: number, west: Material, east: 
 // Departures on both sides of a clock. Each hangs on thin black pipes from the
 // roof, or from a rail below the line overhead.
 function departureRow(parent: Group, island: Island, at: number, boards: Record<Side, Print[]>) {
-  const covered = roofed(island, at), bar = sobu.underside - .105
+  const covered = roofed(island, at), corridor = passesUnder(island, at), bar = corridor ? climb.soffit - .035 : sobu.underside - .105
   // Where the platform narrows, batch.ts draws everything across it closer together
   // but moves rigid parts whole. So the row shrinks to fit between the girders.
   const c = squeeze(island, at), k = Math.min(1, (columnX - .105) * c / (wideDial.w / 2 + .02 + wideBoard.w))
   const size = {w: wideBoard.w * k, h: wideBoard.h * k, plate: wideBoard.plate * k}
   const dial = {w: wideDial.w * k, h: wideDial.h * k}, {w, h} = size, y = lowest + h / 2
   const top = (x: number) => covered ? roofHeight(island, x / c, at) : bar
-  if (!covered) for (const x of [-1.5, 1.5]) rail(parent, island, x, at, 2)
+  if (!covered && !corridor) for (const x of [-1.5, 1.5]) rail(parent, island, x, at, 2)
   const g = group(parent, 0, 0, at)
   g.name = 'row'
   g.userData.rigid = true
@@ -319,8 +321,8 @@ export function installSigns(g: Group, island: Island) {
     const track = route(tracks[sign])
     const number = [sign > 0, sign < 0].map(right => numberBoard(track, right))
     for (const z of numbers[i]) {
-      // Clear of the girder, below two of the purlins
-      const x = sign * 2.99
+      // Clear of the girder and of the walls of a flight, below two of the purlins
+      const x = sign * (isTaken(island, z) ? 3.05 : 2.99)
       suspend(g, 'number', x, z, 1.36, .5, number[0], number[1], {y: 2.35, grip: .17, top: roofAt(island, z, x)})
       if (!roofed(island, z)) for (const offset of [-.231, .231]) rail(g, island, x + offset, z)
     }

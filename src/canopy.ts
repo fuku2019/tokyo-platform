@@ -2,7 +2,7 @@ import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { block, box, label, once, paint, rod, slab, strut } from './parts'
 import { concrete } from './surface'
-import { arch, climb, columnX, eaves, inValley, overhead, pitch, pull, roofed, roofHeight, shafts, slim, squeeze, type Island } from './layout'
+import { arch, climb, columnX, eaves, inValley, overhead, passesUnder, pitch, pull, roofed, roofHeight, shafts, slim, squeeze, type Island } from './layout'
 
 const cream=paint(0xcbc8bc,.58,.16)
 const shade=paint(0xaaa598,.68,.18)
@@ -111,6 +111,9 @@ const outerOf=(single:boolean)=>single?.14:columnX+.14
 // Height of the curved brackets that reach from the columns to the eaves
 export const bracket=(x:number,single=false)=>braced(x,arch.foot,outerOf(single))
 
+// Where the roof goes on beside the walls of whatever rises through it
+const aside=climb.half+.16
+
 // One half of a riveted truss: an arch and a bracket below the chords that carry
 // the roof, tied together by a zigzag of angles.
 function half(atColumn:boolean,open:boolean) {
@@ -138,9 +141,10 @@ function half(atColumn:boolean,open:boolean) {
       plate(g,shade,[[x+d,y+slope*d],[x-d,y-slope*d],[x-.07,y-.15],[x+.07,y-.15]])
       for(const t of [-.11,0,.11])rivet(x+t,y+slope*t)
     }
-    const from=open?climb.half+.16:0
-    bar(g,from,ridged(from),columnX,ridged(columnX),.09,.13,1)
-    bar(g,columnX,ridged(columnX),reach,ridged(reach),.09,.13,1)
+    // Beside a flight or a corridor only the part outside its walls is left.
+    const from=open?aside:columnX
+    if(!open)bar(g,0,ridged(0),columnX,ridged(columnX),.09,.13,1)
+    bar(g,from,ridged(from),reach,ridged(reach),.09,.13,1)
     if(!open) {
       const n=9,at=(i:number)=>inner*Math.sin(i/n*Math.PI/2)
       for(let i=0;i<n;i++)bar(g,at(i),under(at(i))+.052,at(i+1),under(at(i+1))+.052,.08,.145,-1)
@@ -148,11 +152,12 @@ function half(atColumn:boolean,open:boolean) {
       for(const x of [.45,1.43])lower(x)
       for(const x of [0,1.05])upper(x)
     }
-    const n=6,at=(i:number)=>outer+(reach-outer)*(i/n)**1.3
+    const n=6,start=Math.max(outer,open?aside:0),at=(i:number)=>start+(reach-start)*(i/n)**1.3
     for(let i=0;i<n;i++)bar(g,at(i),under(at(i))+.05,at(i+1),under(at(i+1))+.05,.075,.13,-1)
     for(const [a,b] of [[2.79,2.6],[2.79,3],[3.36,3.12],[3.36,3.52]])tie(a,b)
     for(const x of [2.79,3.36])lower(x)
     for(const x of [3.06,3.52])upper(x)
+    if(open)return
     // The gusset where all of them come together above the columns
     const top=ridged(columnX)+.02
     plate(g,shade,[[columnX-.3,top+.04],[columnX-.24,top-.2],[columnX-.12,top-.32],[columnX-.1,low+.5],[columnX-.16,low+.24],
@@ -281,9 +286,12 @@ function post(platform:T.Group,island:Island,side:number,z:number,index:number) 
 
 function lighting(root:T.Group,island:Island,x:number,z:number,dim:boolean) {
   const first=root.children.length, y=2.94
-  // Below the line and the halls overhead the tubes hang from those instead.
-  const top=(at:number)=>overhead(island,x,at)-(roofed(island,at)?.1:-.02)
-  for(const s of [-1,1])rod(root,umber,x,y+.03,z+s*.46,x,top(z+s*.46),z+s*.46,.01,5)
+  // Between the roofs the tubes are fixed to the cable ladder.
+  const top=(at:number)=>roofed(island,at)?overhead(island,x,at)-.1:ladder.y
+  for(const s of [-1,1]) {
+    rod(root,umber,x,y+.03,z+s*.46,x,top(z+s*.46),z+s*.46,.01,5)
+    if(!roofed(island,z+s*.46))box(root,galvanized,x-Math.sign(x)*.14,ladder.y-.02,z+s*.46,.34,.025,.04)
+  }
   box(root,milk,x,y,z,.1,.07,1.24)
   box(root,dim?milk:light,x,y-.045,z,.055,.026,1.2)
   for(const s of [-1,1])box(root,milk,x,y-.03,z+s*.612,.105,.075,.03)
@@ -483,7 +491,7 @@ function plates(root:T.Group,island:Island,from:number,to:number,wells:number[][
     for(let i=0;i<count;i++)for(const s of [-1,1]) {
       const z=a+(i+.5)*width
       // Over a well only the outer part remains.
-      for(const [x1,x2] of [[well?climb.half+.14:0,columnX],[columnX,eaves]]) {
+      for(const [x1,x2] of well?[[aside-.02,eaves]]:[[0,columnX],[columnX,eaves]]) {
         const y1=roofHeight(island,x1,mid),y2=roofHeight(island,x2-.001,mid),pitch=Math.atan2(y2-y1,x2-x1)
         const sheet=new T.Mesh(folded(),underside)
         sheet.position.set(s*(x1+x2)/2,(y1+y2)/2,z)
@@ -497,6 +505,31 @@ function plates(root:T.Group,island:Island,from:number,to:number,wells:number[][
       tooth.scale.z=width/pieceLength
       tooth.name='edge'
       root.add(tooth)
+    }
+  }
+}
+
+// Where there are buildings overhead instead of a roof, a ladder with cables runs along
+// both edges. It is held by the case around the corridor or hangs from above.
+const ladder={x:3.36,y:3.3}
+function ladders(root:T.Group,island:Island) {
+  const {canopies}=island
+  for(let i=1;i<canopies.length;i++)for(const s of [-1,1]) {
+    const [a,b]=[canopies[i-1][1]+.06,canopies[i][0]-.06], n=Math.round((b-a)/5), long=(b-a)/n, x=s*ladder.x
+    for(let k=0;k<n;k++) {
+      const from=a+k*long, mid=from+long/2, part=new T.Group()
+      part.name='ladder'
+      part.position.set(x,ladder.y,mid)
+      root.add(part)
+      for(const t of [-.17,.17])box(part,galvanized,t,.03,0,.022,.085,long)
+      for(let z=-long/2+.25;z<long/2;z+=.5)box(part,galvanized,0,0,z,.34,.022,.04)
+      for(const [t,r] of [[-.09,.034],[-.01,.026],[.07,.03]])rod(part,rubber,t,.03+r,-long/2,t,.03+r,long/2,r,6)
+      for(const z of [from+.7,mid+.7]) {
+        if(passesUnder(island,z)) {
+          const reach=ladder.x-climb.flat-.06
+          box(part,cream,-s*(reach-.17)/2,-.035,z-mid,reach+.17,.045,.05)
+        }else for(const t of [-.19,.19])rod(part,galvanized,t,0,z-mid,t,overhead(island,x+t,z)-ladder.y+.02,z-mid,.011,5)
+      }
     }
   }
 }
@@ -522,8 +555,8 @@ export function buildCanopy(root:T.Group,island:Island) {
     for(const s of [-1,1]) {
       stamp(root,half(column,open),0,z,1,s)
       if(!column)continue
-      stamp(root,knee(),s*columnX,z)
       if(open)continue
+      stamp(root,knee(),s*columnX,z)
       // The ends of the arch at head height are striped like the columns.
       const inner=columnX-.14
       for(const [a,b] of [[.998,.975],[.975,.93]]) {
@@ -553,9 +586,11 @@ export function buildCanopy(root:T.Group,island:Island) {
         edge(cream,eaves-.07,height(eaves)-.15,.12,.014)
         if(!low) {
           // A gutter lies in the fold above the girder.
-          box(root,tin,s*(columnX-.02),height(columnX)-.05,mid,.24,.1,long)
-          const stops=[a,...lines.map(o=>o.z).filter(z=>z>a&&z<b),b]
-          for(let k=1;k<stops.length;k++)if(stops[k]-stops[k-1]>.2)stamp(root,lattice(),s*columnX,(stops[k]+stops[k-1])/2,(stops[k]-stops[k-1])/bay)
+          for(const [p,q] of free(a,b,clear))box(root,tin,s*(columnX-.02),height(columnX)-.05,(p+q)/2,.24,.1,q-p)
+          for(const [p,q] of free(a,b,clear)) {
+            const stops=[p,...lines.map(o=>o.z).filter(z=>z>p&&z<q),q]
+            for(let k=1;k<stops.length;k++)if(stops[k]-stops[k-1]>.2)stamp(root,lattice(),s*columnX,(stops[k]+stops[k-1])/2,(stops[k]-stops[k-1])/bay)
+          }
         }
       }
       if(low) {
@@ -586,7 +621,9 @@ export function buildCanopy(root:T.Group,island:Island) {
     // Sheeting closes the gables that face the buildings overhead.
     for(const end of [from,to]) {
       if(end===canopies[0][0]||end===canopies[canopies.length-1][1])continue
-      for(const s of [-1,1])for(const [x1,x2] of [[0,columnX],[columnX,eaves]]) {
+      // It is cut out where a corridor or a flight passes through.
+      const inner=passesUnder(island,end)||overStairs(island,end)?climb.half+.34:0
+      for(const s of [-1,1])for(const [x1,x2] of inner?[[inner,eaves]]:[[0,columnX],[columnX,eaves]]) {
         const y1=roofHeight(island,x1,end),y2=roofHeight(island,x2-.001,end)
         strut(root,cream,s*x1,y1-.02,s*x2,y2-.02,end,.34,.04).name='edge'
       }
@@ -605,6 +642,7 @@ export function buildCanopy(root:T.Group,island:Island) {
   })
   lines.filter(({column})=>!column).forEach(({z},i)=>{if(i%3===0)fittings(root,island,z+.9,i/3)})
   hub(root,island,hubs[island.seed?1:0])
+  ladders(root,island)
   // Short tubes along both edges
   const [from]=canopies[0],to=canopies[canopies.length-1][1]
   for(let z=Math.ceil((from+.8)/2.5)*2.5;z<to-.8;z+=2.5) {

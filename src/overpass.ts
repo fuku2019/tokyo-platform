@@ -1,17 +1,19 @@
 import { Box3, Group, Mesh, MeshStandardMaterial, type Material, type Object3D } from 'three'
 import { OBB } from 'three/addons/math/OBB.js'
-import { along, climb, eastEdge, girders as pierLines, hallDepth, hallLines, islands, isTaken, midline, shellLines, sobu, trackX, westEdge, type Side } from './layout'
+import { girders as pierLines, hallDepth, hallLines, inFlight, islands, isTaken, midline, shellLines, sobu, trackX, type Side } from './layout'
 import { box, label, paint, random, rod, slab, sunken } from './parts'
 import { buildSobuGates, layCurb, layTape } from './sobuGates'
 import { bridge, pierX, rivet } from './pier'
-import { bay, flange, furnishHalls, iron, ladder, rearBay, shade, shellBay, stiffener, stripBay, stripFloor } from './sobuHall'
+import { bay, flange, iron, ladder, rearBay, shade, shellBay, stiffener, stripBay, stripFloor } from './sobuHall'
+import { furnishHalls } from './sobuKit'
 import { group, rect, sheet, txt } from './stationArt'
 import { concrete } from './surface'
+import { buildTrestles } from './trestle'
 
 // The Chūō-Sōbu Line crosses above the middle of both platforms: two tracks
 // between platforms 5 and 6, on girders carried by the piers below. Local x
 // is the same as in the world, z is measured from halfway between the tracks.
-const {underside, rail, deck, track, edge, lane, west, east, halls, shell} = sobu
+const {underside, rail, deck, track, edge, lane, west, east, shell} = sobu
 const girder = 1.3
 const reach = 118
 
@@ -133,23 +135,18 @@ function underLine(root: Group) {
   islands.forEach(({x: centre}, k) => {
     // Rows of piers, the girders between them, and where braces fit below the slab
     const groups = [
-      {piers: pairs, crosses: [8.7, 14.2, 20.8], braced: [8.7, 20.8], racks: [8.7, 20.8]},
+      {piers: pairs, crosses: [8.7, 14.2, 20.8], braced: [8.7, 20.8], racks: [8.7, 20.3]},
       {piers: shellLines, crosses: [53.2, 61], braced: [53.2, 64.5], racks: [53.2, 61]},
-      ...k ? [{piers: hallLines, crosses: [-19, -12.7], braced: [-19, -9], racks: [-19, -12.7]}] : [],
     ]
     for (const {piers, crosses, braced, racks} of groups) {
-      const from = piers[0], to = piers[piers.length - 1], hall = piers === hallLines
-      for (const s of [-1, 1]) {
-        const x = centre + s * pierX
-        // A second flight that can be walked climbs east through the beam at head
-        // height, so the beam stops short of its walls on both sides.
-        let runs = [[from - 1.7, to + 1.7]]
-        if (s < 0) for (const f of islands[k].flights.filter(f => f.open)) {
-          const [c, d] = [along(f, climb.side + .12), along(f, climb.back - .05)].sort((a, b) => a - b)
-          runs = runs.flatMap(([a, b]) => d + .4 < a || c - .4 > b ? [[a, b]]
-            : [[a, c - .4], [d + .4, b]].filter(([a, b]) => b - a > .3))
-        }
-        for (const [a, b] of runs) {
+      const from = piers[0], to = piers[piers.length - 1]
+      // The girders reach past their piers. Beside a flight they lie outside its walls.
+      const feet = islands[k].flights.map(f => f.foot).filter(z => z > from - 1.7 && z < to + 1.7)
+      const runs = [from - 1.7, ...feet.sort((a, b) => a - b), to + 1.7]
+      for (let i = 1; i < runs.length; i++) {
+        const [a, b] = [runs[i - 1], runs[i]], out = inFlight(islands[k], (a + b) / 2) ? 2.5 : pierX
+        for (const s of [-1, 1]) {
+          const x = centre + s * out
           box(g, iron, x, (low + top) / 2, (a + b) / 2, .07, top - low - .05, b - a)
           for (const y of [low + .025, top - .025]) box(g, flange, x, y, (a + b) / 2, .26, .05, b - a + .02)
           for (let z = a + .15; z < b; z += .3) for (const t of [-1, 1]) for (const y of [low + .09, top - .09]) {
@@ -199,11 +196,10 @@ function underLine(root: Group) {
       }
       // Each run and box is a group of its own, so that it can fall as a whole.
       const held = (y: number) => group(g, 0, y, 0)
-      const first = hall ? -19 : from
       for (const [dx, r, h] of [[-2.45, .085, -.3], [2.45, .085, -.3], [3.05, .055, -.14]]) {
         const y = low + h, run = held(y)
-        rod(run, dx > 2.5 ? white : cabinet, centre + dx, 0, first, centre + dx, 0, to, r, 8)
-        for (const z of [...piers, ...crosses].filter(z => z >= first)) {
+        rod(run, dx > 2.5 ? white : cabinet, centre + dx, 0, from, centre + dx, 0, to, r, 8)
+        for (const z of [...piers, ...crosses]) {
           rod(run, dark, centre + dx, 0, z, centre + dx, (crosses.includes(z) ? low + .02 : top + .02) - y, z, .014, 5)
           rod(run, steel, centre + dx, 0, z - .05, centre + dx, 0, z + .05, r + .014, 8)
         }
@@ -213,19 +209,12 @@ function underLine(root: Group) {
         for (const t of [-.18, .18]) box(rack, dark, x + t, 0, (a + b) / 2, .03, .07, b - a)
         for (let z = a + .2; z < b; z += .4) box(rack, dark, x, -.02, z, .36, .025, .035)
         for (const [t, r] of [[-.07, .035], [.02, .025], [.09, .03]]) rod(rack, wire, x + t, .01, a, x + t, .01, b, r, 6)
-        for (const z of crosses) for (const t of [-.18, .18]) box(rack, dark, x + t, (low + .02 - y) / 2, z, .025, low + .02 - y, .025)
+        for (const z of crosses.filter(z => z < b)) for (const t of [-.18, .18]) box(rack, dark, x + t, (low + .02 - y) / 2, z, .025, low + .02 - y, .025)
       }
       crosses.forEach((z, i) => {
         const hang = (dx: number, y: number) => group(g, centre + dx, y, z)
         const strap = (o: Group, dx: number, from: number) => box(o, dark, dx, (from + low + .02 - o.position.y) / 2, 0, .035, low + .02 - o.position.y - from, .035)
         const side = i % 2 ? -1 : 1
-        // Clear of the middle post of a name board
-        const equipment = hang(side * .75, 3.95)
-        box(equipment, cabinet, 0, 0, 0, .64, .72, .28)
-        box(equipment, steel, 0, 0, .145, .56, .64, .012)
-        box(equipment, dark, side * .2, 0, .156, .03, .12, .012)
-        for (const dx of [-.24, .24]) strap(equipment, dx, .34)
-        for (const dx of [-.15, 0, .15]) rod(equipment, wire, dx, .34, .1, dx * 1.6, low + .02 - 3.95, .06, .016, 5)
         const camera = hang(-side * 2.85, 3.45)
         slab(camera, white, 0, 0, 0, .17, .15, .32, .03)
         rod(camera, dark, 0, 0, .15, 0, 0, .19, .05, 10)
@@ -234,6 +223,14 @@ function underLine(root: Group) {
         rod(speaker, cabinet, 0, 0, -.14, 0, 0, .14, .14, 12)
         rod(speaker, dark, 0, 0, .14, 0, 0, .15, .11, 12)
         strap(speaker, 0, .12)
+        // Nothing hangs into the flights. Elsewhere it stays clear of the middle post of a name board.
+        if (isTaken(islands[k], z)) return
+        const equipment = hang(side * .75, 3.95)
+        box(equipment, cabinet, 0, 0, 0, .64, .72, .28)
+        box(equipment, steel, 0, 0, .145, .56, .64, .012)
+        box(equipment, dark, side * .2, 0, .156, .03, .12, .012)
+        for (const dx of [-.24, .24]) strap(equipment, dx, .34)
+        for (const dx of [-.15, 0, .15]) rod(equipment, wire, dx, .34, .1, dx * 1.6, low + .02 - 3.95, .06, .016, 5)
         // Two small cases with a loop of spare cable, and a dome camera on a stem
         const cases = hang(-side * 1.4, 4.2)
         for (const [dx, w, h, mat] of [[-.2, .3, .24, white], [.17, .34, .3, cabinet]] as const) {
@@ -256,7 +253,6 @@ function underLine(root: Group) {
 
 const station = (x: number) => x > east && x < west
 const bays = Array.from({length: Math.round(2 * reach / bay)}, (_, i) => west - bay * (i + .5) + bay * Math.ceil((reach + midline - west) / bay))
-const columnLines = () => bays.filter(station).map(x => x - bay / 2)
 
 export async function buildOverpass(root: Group) {
   const g = new Group()
@@ -264,7 +260,7 @@ export async function buildOverpass(root: Group) {
   g.position.z = sobu.z
   root.add(g)
   const cast = concrete('concrete_floor_worn_001', 0xe4e0d8, .84, .4)
-  const floor = new MeshStandardMaterial({color: 0xcdbaae, roughness: .24})
+  const floor = new MeshStandardMaterial({color: 0xd0baa1, roughness: .24})
   floor.userData.finish = 'hall'
   bays.forEach((x, i) => {
     const part = group(g, x, 0, 0)
@@ -280,15 +276,16 @@ export async function buildOverpass(root: Group) {
   kit.name = 'fittings'
   g.add(kit)
   layTape(kit)
-  await furnishHalls(kit, columnLines())
+  await furnishHalls(kit)
 
-  // Piers beside the tracks and in the streets beyond.
-  for (const x of [westEdge + .95, 21, 33, eastEdge - .95, -36, -49, -62]) {
+  buildTrestles(g)
+  // Concrete piers in the streets beyond
+  for (const x of [21, 33, -49, -62]) {
     const base = -7.5
     const lines = pierLines.flatMap(u => [u, -u])
-    for (const s of [-1, 1] as Side[]) if (hallDepth(s, x) > lane + 2) lines.push(s * (halls[s].depth - .7))
-    // The rooms behind the halls rest on a row beside track 4.
-    if (x === eastEdge - .95) lines.push(...[...hallLines, ...shellLines].map(z => z - sobu.z))
+    for (const s of [-1, 1] as Side[]) if (hallDepth(s, x) > lane + 2) {
+      lines.push(s * 12.5, ...hallDepth(s, x) > 15 ? [s * (hallDepth(s, x) - .7)] : [])
+    }
     for (const z of lines) {
       const top = Math.abs(z) > pierLines[1] ? 6.95 : underside
       box(g, cast, x, (base + top - .5) / 2, z, 1.1, top - .5 - base, 1.1)
@@ -296,8 +293,8 @@ export async function buildOverpass(root: Group) {
     }
   }
   // Columns between tracks 2 and 3 carry the halls over the platforms.
-  const middle = ([-1, 1] as Side[]).flatMap(s => [12.5, halls[s].depth - .25].map(u => [s * u, 6.7]))
-  middle.push(...[...hallLines, ...shellLines].map(z => [z - sobu.z, underside - .15]), [24.5, 6.7])
+  const middle = [-12.5, 12.5, 22.8, -50.05, ...hallLines.map(z => z - sobu.z)].map(z => [z, 6.7])
+  middle.push(...shellLines.map(z => [z - sobu.z, underside - .15]))
   for (const [z, top] of middle) {
     box(g, cream, midline, (top - 1.4) / 2, z, .34, top + 1.4, .34)
     box(g, plate, midline, top + .12, z, 1.3, .26, .5)
@@ -333,7 +330,7 @@ export async function buildOverpass(root: Group) {
   })
   for (const s of [-1, 1] as Side[]) {
     // On the street side of the hall, and on the entrance hall towards Okachimachi
-    for (const [x, u] of [[12.6, hallDepth(s, 12.6) + .26], s < 0 ? [-42, halls[s].depth + .26] : [-13.25, shell.to + .26]]) {
+    for (const [x, u] of [[12.6, hallDepth(s, 12.6) + .26], s < 0 ? [-52, hallDepth(s, -52) + .26] : [-13.25, shell.to + .26]]) {
       box(g, dark, x, deck + .32, s * u, 6.3, 1.08, .1)
       sheet(g, name, x, deck + .32, s * (u + .06), 6.16, 1, s > 0 ? 0 : Math.PI)
     }

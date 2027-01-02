@@ -1,6 +1,6 @@
 import { Mesh, type Group, type Material } from 'three'
 import { stud } from './canopy'
-import { sobu } from './layout'
+import { climb, sobu } from './layout'
 import { block, box, label, once, paint, panel, rod } from './parts'
 import { columnSign } from './sobuArt'
 import { rect, sheet, txt, white } from './stationArt'
@@ -81,9 +81,12 @@ export function rivet(parent: Group, mat: Material, x: number, y: number, z: num
 // Riveted steel piers carry the line overhead. They stand in pairs on each
 // platform, just clear of the stairs, and branch into the girders above.
 export const pierX = 1.9
+// Those below the halls stand in the walls of the corridors, where frames case them.
+export const hallX = 2.1
 const head = 2.94, radius = .33
-export function pier(root: Group, x: number, z: number) {
-  const {underside} = sobu
+// Those below the halls are taller. Where a corridor passes overhead, they end at its case.
+export function pier(root: Group, x: number, z: number, underside = sobu.underside) {
+  const tall = underside > sobu.underside + .1, low = tall ? underside - 2.4 : head - .02
   block(x, z, .86, .86)
   rod(root, base, x, 0, z, x, .16, z, .47, 24)
   rod(root, cream, x, .16, z, x, head, z, radius, 24)
@@ -98,10 +101,12 @@ export function pier(root: Group, x: number, z: number) {
     rivet(root, plate, x + t, y, z + s * .19, s > 0 ? 0 : Math.PI)
     rivet(root, plate, x + s * .19, y, z + t, s * Math.PI / 2)
   }
+  if (underside < sobu.underside - .1) return
   // Towards the middle only where no stairs pass close by
   const inward = Math.abs(z - sobu.z) < 6 || z > 55
   for (const s of [-1, 1]) {
-    if (inward || s === Math.sign(x)) haunch(root, cream, web, 'z', z, x + s * .18, x + s * 1.55, head - .02, underside + .03)
+    if (inward && !tall || s === Math.sign(x)) haunch(root, cream, web, 'z', z, x + s * .18, x + s * 1.55, low, underside + .03)
+    if (tall) continue
     // Along the platform the brackets meet the beam over the columns.
     haunch(root, cream, web, 'x', x, z + s * .18, z + s * 1.6, head - .02, underside - .61, .22)
   }
@@ -109,4 +114,25 @@ export function pier(root: Group, x: number, z: number) {
   const number = z < sobu.z ? 5 : 6, face = z < sobu.z || z > 52 ? 1 : -1
   box(root, web, x, 1.4, z + face * (radius + .008), .28, 1.16, .04)
   sheet(root, columnSign(number, '↑'), x, 1.4, z + face * (radius + .032), .26, 1.12, face > 0 ? 0 : Math.PI)
+}
+
+// Where a girder of the line crosses the well of a flight, a case with rounded corners
+// covers what hangs below the ceiling.
+export function casing(root: Group, z: number, high: number) {
+  const reach = climb.half + .02, low = sobu.underside - .07, r = .42
+  box(root, cream, 0, (low + high) / 2, z, 2 * reach, high - low, .58)
+  box(root, plate, 0, low - .008, z, 2 * reach, .02, .62)
+  const bend = Array.from({length: 7}, (_, i) => i * Math.PI / 12).map(t => [r - r * Math.cos(t), -r + r * Math.sin(t)])
+  for (const s of [-1, 1]) panel(root, cream, [[0, 0], ...bend].map(([x, y]) => [s * (reach - x), low + y]), z, .34, 'z')
+}
+
+// A slender post in the wall of a flight, with brackets across the platform
+export function post(root: Group, side: number, z: number, underside: number) {
+  const x = side * (climb.half + .14)
+  block(x, z, .3, .34)
+  box(root, cream, x, underside / 2, z, .3, underside, .34)
+  for (let y = 2.9; y < underside - .1; y += .24) for (const s of [-1, 1]) for (const t of [-.1, .1]) {
+    rivet(root, plate, x + t, y, z + s * .17, s > 0 ? 0 : Math.PI)
+  }
+  haunch(root, cream, web, 'z', z, x + side * .14, x + side * 1.3, underside - 1.9, underside + .03)
 }

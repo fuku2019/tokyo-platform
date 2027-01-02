@@ -9,7 +9,7 @@ import { createEclipseSky, turbulence } from './singularity'
 import { transit } from './transit'
 import { gpuReady, uploadCanvases } from './startup'
 import { isMobile } from './device'
-import { eastEdge, midline, northEnd, sobu, southEnd, start, westEdge } from './layout'
+import { deepest, eastEdge, midline, northEnd, sobu, southEnd, start, westEdge } from './layout'
 
 // Texels along the platforms, if the GPU allows for textures of this size
 export const shadowLength=16384
@@ -131,10 +131,11 @@ export async function illuminate(scene:T.Scene, renderer:WebGPURenderer, panoram
   const along=new T.Vector3(0,0,1).addScaledVector(towards,-towards.z).normalize()
   const up=new T.Vector3().crossVectors(towards,along)
   shadow.camera.up.copy(up)
-  const frame=new T.Box2(), {west,east,z,halls,deck}=sobu
+  const frame=new T.Box2(), {west,east,z,deck,wings}=sobu
   for(const [x0,x1,y0,y1,z0,z1] of [
     [eastEdge,westEdge,-1.5,5,southEnd-4,northEnd+4],
-    [east,west,sobu.underside,deck+4,z-halls[-1].depth,z+halls[1].depth],
+    [east,west,sobu.underside,deck+4,z-deepest(-1),z+deepest(1)],
+    [...wings[0].x,deck,deck+4,z-wings[0].to,z],
   ])for(const x of [x0,x1])for(const y of [y0,y1])for(const z of [z0,z1]){
     const p=new T.Vector3(x,y,z).sub(sun.target.position)
     frame.expandByPoint(new T.Vector2(p.dot(along),p.dot(up)))

@@ -8,7 +8,7 @@ import {
   pow4, roughness, select, sign, sin, smoothstep, step, texture, texture3D, uv, vec2, vec3, vec4
 } from 'three/tsl'
 import { cells, origin, pitch, probeEnd, trains, sunDir, summerSun } from './daylight'
-import { along, climb, islands, localXTSL, midline, sobu, stairs, subway, swerveTSL, type Line } from './layout'
+import { along, climb, islands, localXTSL, mezzanines, midline, sobu, stairs, subway, swerveTSL, type Line } from './layout'
 import { reflectionFloor } from './waterline'
 import { undulateTSL } from './fish'
 import { currentTSL } from './rivergrass'
@@ -95,22 +95,34 @@ function flightTSL(second:any,z:any){
   return out
 }
 
+// Distance from the line to the outer wall of platform 5 (-1) or 6 (1)
+const hallDepthTSL=(side:1|-1,x:any)=>sobu.backs[side].reduceRight((rest:any,{west,east,rear:[a,b]})=>
+  select(x.greaterThan(east),a===b?float(a):float(west).sub(x).mul((b-a)/(west-east)).add(a),rest),float(sobu.narrow))
+// Inside the corridors above the lower platforms and on the wide flights, up to the
+// floor of the halls. `local`: position across the platform
+// The corridors stand free in the north and, on platform 1/2, in the south.
+const freeTSL=(second:any,p:any)=>mezzanines.filter(m=>m.free[0]<m.free[1]).map(({island,number,free:[a,b]})=>
+  (island===islands[0]?second.not():second).and(number===5?p.z.lessThan(b):p.z.greaterThan(a))).reduce((a:any,b:any)=>a.or(b))
+const mezzanineTSL=(second:any,local:any,p:any,free:any)=>mezzanines.map(({island,z:[a,b],wide:[c,d]})=>{
+  const corridor=abs(local).lessThan(climb.half+.1).and(p.z.greaterThan(a-.1)).and(p.z.lessThan(b+.1)).and(p.y.lessThan(select(free,climb.roof+.06,climb.below+.05)))
+  const wide=local.lessThan(climb.turn).and(local.greaterThan(climb.arrival-.05)).and(p.z.greaterThan(c-.06)).and(p.z.lessThan(d+.06)).and(p.y.lessThan(sobu.deck-.05))
+  return (island===islands[0]?second.not():second).and(corridor.or(wide))
+}).reduce((a:any,b:any)=>a.or(b)).and(p.y.greaterThan(climb.landing-.5))
+
 // The probes end just above the canopies. Around the line overhead, estimate
 // how much of the sky is left between the roofs, decks and stair walls.
 // x: share of this estimate, y: openness, z: share inside the first flight,
 // which the probes on the platform reach but cannot resolve.
 const aloftTSL=Fn(([p,n]:[any,any])=>{
   const out=vec3(0).toVar()
-  const {shell,wings}=sobu, [large,...passages]=wings
+  const {shell,wings:[large,passage]}=sobu
   const u=abs(p.z.sub(sobu.z)).toVar()
   If(p.y.greaterThan(-.05).and(u.lessThan(shell.to+1.5)).and(p.x.greaterThan(sobu.east-1)).and(p.x.lessThan(sobu.west+1)),()=>{
-    const {[-1]:south,1:north}=sobu.halls
     const second=p.x.lessThan(midline).toVar(), ahead=p.z.lessThan(sobu.z).toVar()
     const between=([a,b]:number[])=>p.x.greaterThan(a).and(p.x.lessThan(b))
-    const within=(hall:typeof south)=>select(between([hall.east,hall.west]),float(hall.depth),float(sobu.narrow))
     // How far the building reaches, here and above the stairs
-    const rooms=u.greaterThan(shell.from-.1).and(between(shell.x)).or(between(passages[0].x)).or(between(passages[1].x))
-    const depth=select(ahead,select(between(large.x),float(large.to),within(south)),select(rooms,float(shell.to),within(north))).toVar()
+    const rooms=u.greaterThan(shell.from-.1).and(between(shell.x)).or(between(passage.x))
+    const depth=select(ahead,select(between(large.x),float(large.to),hallDepthTSL(-1,p.x)),select(rooms,float(shell.to),hallDepthTSL(1,p.x))).toVar()
     // Faces on the outside of the building see the whole street.
     const outward=n.z.mul(sign(p.z.sub(sobu.z)))
     const facade=smoothstep(depth.sub(.1),depth.add(.05),u).mul(smoothstep(.2,.7,outward))
@@ -118,7 +130,6 @@ const aloftTSL=Fn(([p,n]:[any,any])=>{
     const gap=smoothstep(4.4,1.6,u).mul(.5)
     // Daylight falls through the roof lights and the windows at the back.
     const lights=smoothstep(sobu.narrow-1.4,sobu.narrow+2,u).mul(smoothstep(19,23,u).oneMinus()).mul(.16)
-    const edge=smoothstep(9.6,12.6,u).mul(.3)
     const upper=float(.3).add(gap).add(lights).mul(smoothstep(11.4,12.6,p.y).mul(.5).add(1))
     const under=float(.1).add(smoothstep(8,12.4,u).mul(.24))
     const flightAt=flightTSL(second,p.z).toVar()
@@ -126,18 +137,20 @@ const aloftTSL=Fn(([p,n]:[any,any])=>{
     const local=localXTSL(p.x,p.z).toVar()
     const well=abs(local).lessThan(climb.half+.06).and(along.greaterThan(climb.back)).and(along.lessThan(climb.foot+.2))
     const slope=clamp(float(climb.foot).sub(along).mul(climb.rise/climb.tread),0,climb.landing)
-    const flight=select(well.and(p.y.greaterThan(slope.sub(.24))).and(p.y.lessThan(sobu.deck-.4)),smoothstep(climb.foot-3.2,climb.foot+.2,along).oneMinus(),float(0))
-    const inside=select(u.greaterThan(climb.side).and(p.y.lessThan(sobu.deck-.4)),float(.3).add(edge.mul(.1)),mix(under,upper,hall))
+    const free=freeTSL(second,p).toVar()
+    const top=select(free,slope.add(3.75),sobu.deck-.4).toVar()
+    const flight=select(well.and(p.y.greaterThan(slope.sub(.24))).and(p.y.lessThan(top)),smoothstep(climb.foot-3.2,climb.foot+.2,along).oneMinus(),float(0))
+    const indoors=mezzanineTSL(second,local,p,free).toVar()
+    const inside=select(indoors,float(.58),mix(under,upper,hall))
     // Stretches of the platforms below that have no roof of their own
     const bare=select(ahead,smoothstep(select(second,large.to-3,climb.side+1),select(second,large.to,climb.side+4),u).oneMinus(),
       max(smoothstep(climb.side,climb.side+3.4,u).oneMinus(),smoothstep(shell.from,shell.from+2,u).mul(smoothstep(shell.to-2,shell.to,u).oneMinus())))
     const beside=max(bare,smoothstep(5,6.6,p.y).mul(smoothstep(depth.add(.3),depth.add(1.2),u).oneMinus()))
-    // Above the roofs of the platforms the flights run in housings.
-    const landing=along.greaterThan(climb.back-.1).and(along.lessThan(climb.side+.15)).and(local.greaterThan(climb.arrival)).and(local.lessThan(climb.half+.1))
-    const shaft=well.and(along.lessThan(climb.shaft+.1)).or(landing).and(p.y.greaterThan(climb.landing-.1).or(well)).and(p.y.lessThan(sobu.deck+2.6))
+    const shaft=well.and(along.lessThan(climb.shaft+.1)).and(p.y.lessThan(select(free,top,climb.ceiling))).or(indoors)
     const covered=select(shaft,float(1),facade.oneMinus().mul(beside)).mul(smoothstep(1,4.6,p.y))
     // Above the roofs nothing shades the sheets.
-    out.assign(vec3(max(covered.mul(smoothstep(12.8,13.3,p.y).oneMinus()),flight),inside,flight))
+    const enclosed=max(flight,select(indoors,float(1),float(0)))
+    out.assign(vec3(max(covered.mul(smoothstep(12.8,13.3,p.y).oneMinus()),enclosed),inside,enclosed))
   })
   return out
 })
@@ -153,7 +166,7 @@ function stationLightPairTSL(field:T.Data3DTexture, p:any, n:any, needBack:boole
     const aloft=aloftTSL(p,n).toVar()
     If(aloft.x.greaterThan(0),()=>{
       // Tubes under the roof light the floor, which warms the ceiling.
-      const lamps=mix(vec3(.13,.115,.1),vec3(.2,.215,.2),ny)
+      const lamps=mix(vec3(.2,.188,.17),vec3(.2,.215,.2),ny)
       extFront.assign(mix(open,open.mul(aloft.y).add(lamps),aloft.x))
       outdoors.assign(max(outdoors,aloft.z))
     })

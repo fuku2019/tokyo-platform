@@ -8,10 +8,11 @@ export type Line = 'yamanote' | 'keihin'
 // The same door of two trains doesn't face itself across a platform: those of
 // tracks 1 and 3 lie a little further north, by `shift`, as photos show.
 export type Track = {number: 1 | 2 | 3 | 4, line: Line, toward: Side, shift: number}
-// A way up to the line overhead: a lower flight climbs along the platform from
-// its foot towards `dir`, and turns east on a landing. Only the open ones can
-// be walked. The others are fenced off.
-export type Flight = {number: 5 | 6, foot: number, dir: Side, open: boolean}
+// A way up to the line overhead: a flight climbs along the platform from its foot
+// towards `dir` to a corridor, from which wide stairs lead on. Only the open ones
+// can be walked. The others are fenced off at both ends.
+// A rail divides most of them, `rail` from the middle of the platform.
+export type Flight = {number: 5 | 6, foot: number, dir: Side, open: boolean, rail?: number}
 // A way down, whose first step lies at the head. They are all closed. Two
 // escalators lie side by side, or a single one in the west and stairs in the east.
 export type Pit = {head: number, dir: Side, kind: 'stairs' | 'escalator', exit: 'akihabara' | 'showa' | 'both'}
@@ -74,18 +75,18 @@ export const islands: Island[] = [
       [-1]: {k: .09, from: 59.8, to: 125.4, r: 15},
     } as Island['bends'],
     canopies: [[-55, -.7], [30.6, 47.9], [71.1, 162]],
-    rows: [-52.8, -41.2, -29.5, -17.9, -6.2, 32.6, 44.2, 75.3, 87, 98.6, 110.3, 121.9, 133.6, 145.2, 156.9],
+    rows: [-52.8, -41.2, -29.5, -17.9, -6.2, 32.6, 43.8, 75.3, 87, 98.6, 110.3, 121.9, 133.6, 145.2, 156.9],
     valley: [110.3, 162],
     flights: [
-      {number: 5, foot: -28, dir: 1, open: true}, {number: 5, foot: 9.5, dir: -1, open: false},
-      {number: 6, foot: 20.3, dir: 1, open: false}, {number: 6, foot: 52, dir: -1, open: true},
+      {number: 5, foot: -28, dir: 1, open: true, rail: .4}, {number: 5, foot: 9.5, dir: -1, open: false, rail: -.25},
+      {number: 6, foot: 17.9, dir: 1, open: false, rail: -.35}, {number: 6, foot: 53, dir: -1, open: true},
     ],
     pits: [
-      {head: -15.5, dir: 1, kind: 'escalator', exit: 'showa'}, {head: 39.5, dir: -1, kind: 'escalator', exit: 'akihabara'},
+      {head: -17.3, dir: 1, kind: 'escalator', exit: 'showa'}, {head: 39.5, dir: -1, kind: 'escalator', exit: 'akihabara'},
       {head: 72, dir: -1, kind: 'stairs', exit: 'both'},
     ],
     risers: [{number: 6, foot: 82.6, dir: -1}],
-    lift: 16.5, ends: [-62.55, 161.5],
+    lift: 13.7, ends: [-62.55, 161.5],
     rooms: [{from: -63.6, to: -54.2, half: 1.9, high: 2.5}],
     storey: {from: -62.2, to: -55.8, half: 2.25, low: 2.5, high: 7.5},
   },
@@ -104,15 +105,15 @@ export const islands: Island[] = [
     rows: [-101, -93.1, -82, -70.9, -59.8, -48.7, -37.6, 32.4, 43.5, 73.4, 84.5, 95.6, 106.7],
     valley: [-102, -70.9],
     flights: [
-      {number: 5, foot: -33, dir: 1, open: true}, {number: 5, foot: 7, dir: -1, open: false},
-      {number: 6, foot: 20.3, dir: 1, open: false}, {number: 6, foot: 52, dir: -1, open: true},
+      {number: 5, foot: -29.2, dir: 1, open: true, rail: -.1}, {number: 5, foot: 9.2, dir: -1, open: false, rail: .25},
+      {number: 6, foot: 18.1, dir: 1, open: false, rail: -.35}, {number: 6, foot: 54, dir: -1, open: true},
     ],
     pits: [
-      {head: -20.5, dir: 1, kind: 'escalator', exit: 'showa'}, {head: 39.5, dir: -1, kind: 'escalator', exit: 'akihabara'},
+      {head: -17.3, dir: 1, kind: 'escalator', exit: 'showa'}, {head: 39.5, dir: -1, kind: 'escalator', exit: 'akihabara'},
       {head: 67, dir: -1, kind: 'stairs', exit: 'both'},
     ],
     risers: [{number: 5, foot: -63, dir: 1}, {number: 6, foot: 80.3, dir: -1}],
-    lift: 12, ends: [-102.35, 121.5],
+    lift: 13.7, ends: [-102.35, 121.5],
     rooms: [{from: 119.4, to: 125.7, half: 1.65, high: 2.8}, {from: 126, to: 127.4, half: 1.2, high: 2.6}, {from: -110.1, to: -102.8, half: 1.5, high: 3.6}],
     storey: {from: 113.2, to: 125.8, half: 2.15, low: 2.95, high: 6.2},
   },
@@ -223,71 +224,158 @@ export const wreckFront = start.z - 12.8
 // 6 lie side by side between two platforms, and the southern one begins 57 m from
 // the south end of the platforms below, as in the real station.
 // Distances across the line are measured from halfway between its tracks.
+//
+// The outlines of the two upper platforms follow the official plan of the station
+// and the indoor panoramas of October 2018. They are divided at the columns, every
+// 5.75 m. `rear`: the outer wall at the west and east end of a stretch. `front`:
+// closed rooms and shops reach from there to the outer wall.
+type Stretch = {west: number, east: number, rear: [number, number], front?: number}
 export const sobu = {
-  z: 15.2, underside: 5.4, rail: 6.95, deck: 8.007,
+  z: 13.5, underside: 5.4, rail: 6.95, deck: 8.007,
   track: 1.95, edge: 3.55, lane: 9.9,
-  // The upper station, shortened like the platforms below. Around the crossing
-  // both of its platforms widen into halls that reach behind the stairs.
   west: 38.5, east: -70.75, narrow: 10.3,
-  halls: {
-    [-1]: {depth: 18.9, west: 21.25, east: -53.5},
-    1: {depth: 17.25, west: 15.5, east: -36.25},
-  } as Record<Side, {depth: number, west: number, east: number}>,
-  // The west of both halls is taken up by toilets and shops. Their fronts are in
-  // line with the back of the narrow part, and only the shops are open.
-  annexes: {[-1]: [4, 21.25], 1: [-7.5, 15.5]} as Record<Side, [number, number]>,
-  // Behind the halls: a large one above platform 3/4 in the south and two
-  // passages in the north, each up to a wall that shuts off the rest.
+  backs: {
+    [-1]: [
+      {west: 38.5, east: 32.75, rear: [10.3, 10.3]},
+      {west: 32.75, east: 27, rear: [10.3, 17.05], front: 9.6},
+      {west: 27, east: 21.25, rear: [17.05, 17.05], front: 9.6},
+      {west: 21.25, east: 15.5, rear: [14, 14], front: 9.6},
+      {west: 15.5, east: 4, rear: [14, 14], front: 11.2},
+      {west: 4, east: -32.5, rear: [24.7, 24.7]},
+      {west: -32.5, east: -36.25, rear: [24.7, 21.7]},
+      {west: -36.25, east: -42, rear: [21.7, 19.3]},
+      {west: -42, east: -70.75, rear: [19.3, 19.3]},
+    ],
+    1: [
+      {west: 38.5, east: 21.25, rear: [10.3, 10.3]},
+      {west: 21.25, east: 15.5, rear: [10.3, 10.3], front: 9.3},
+      {west: 15.5, east: -1.75, rear: [14, 14], front: 9.3},
+      {west: -1.75, east: -36.25, rear: [22.6, 22.6]},
+      {west: -36.25, east: -70.75, rear: [16.5, 16.5]},
+    ],
+  } as Record<Side, Stretch[]>,
+  // Behind them: the concourse in the south, up to the passage from the escalators
+  // of platform 3/4, and a passage in the north up to a wall that shuts off the rest.
   wings: [
-    {side: -1, x: [-30.5, -7.5], shut: 42.7, to: 50.3},
-    {side: 1, x: [-30.5, -24.75], shut: 30.6, to: 32.8},
-    {side: 1, x: [-13.25, -7.5], shut: 30.6, to: 32.8},
-  ] as {side: Side, x: [number, number], shut: number, to: number}[],
+    {side: -1, x: [-32.5, -7.5], from: 24.7, shut: 49.2, to: 49.2},
+    {side: 1, x: [-34, -27.5], from: 22.6, shut: 30.6, to: 34.5},
+  ] as {side: Side, x: [number, number], from: number, shut: number, to: number}[],
   // The northern entrance hall, where the escalators arrive. Only seen from below.
-  shell: {x: [-30.5, 4], from: 32.8, to: 55.8},
+  shell: {x: [-34, 4], from: 34.5, to: 57.5},
 }
-// Where pairs of piers on the platforms carry the large hall and the entrance
-// hall: positions along the platforms, and the islands that they stand on
-export const hallLines = [-27.6, -16.5, -9]
+// Walls that stand at an angle behind platform 5: [x, distance from the line] of their
+// southern and northern or eastern and western ends. One closes the office west of the
+// stairs, the other is the front of the shop in the corner of the concourse.
+type End = readonly [x: number, u: number]
+export const oblique: readonly (readonly [End, End])[] = [
+  [[.9, 24.7], [4, 13.9]], [[4, 13.9], [7, 11.8]], [[-29.5, 27.9], [-27.2, 31.5]],
+]
+// Front of the shop across the corner of the vault behind platform 6, in the same way
+export const corner: readonly [End, End] = [[-33.1, 19.2], [-37.1, 16]]
+// Girders below the halls of platform 5 and the entrance hall: positions along the
+// platforms at which piers carry them
+export const hallLines = [-27.6, -11, -1]
+// The piers below those halls, in the order of the islands: across and along the platform
+export const hallPiers: [Side, number][][] = [
+  [[-1, -1], [1, -1], [-1, -11], [1, -11]],
+  [...hallLines.flatMap(z => [[-1, z], [1, z]] as [Side, number][]), [1, 38.7]],
+]
 export const shellLines = [50.5, 57.5, 64.5]
-// Distance from the line to the back wall of platform 5 (-1) or 6 (1).
+const stretchAt = (side: Side, x: number) =>
+  sobu.backs[side].find(({east}) => x > east) ?? sobu.backs[side][sobu.backs[side].length - 1]
+// Distance from the line to the outer wall of platform 5 (-1) or 6 (1).
 export const hallDepth = (side: Side, x: number) => {
-  const {depth, west, east} = sobu.halls[side]
-  return x > east && x < west ? depth : sobu.narrow
+  const {west, east, rear: [a, b]} = stretchAt(side, x)
+  return a + (b - a) * Math.max(0, Math.min(1, (west - x) / (west - east)))
 }
 // The same for the wall that can be seen from the platform.
-export const wallDepth = (side: Side, x: number) => {
-  const [from, to] = sobu.annexes[side]
-  return x > from && x < to ? sobu.narrow : hallDepth(side, x)
-}
+export const wallDepth = (side: Side, x: number) => stretchAt(side, x).front ?? hallDepth(side, x)
+// The deepest point of each of them
+export const deepest = (side: Side) => Math.max(...sobu.backs[side].flatMap(({rear}) => rear))
 
 export const wingAt = (side: Side, x: number) =>
   sobu.wings.find(w => w.side === side && x > w.x[0] - .1 && x < w.x[1] + .1)
 
-// A flight is laid out by the distance u from a line behind its landing, with
-// its foot at the far end. It turns east on the landing and comes out above the
-// neighbouring tracks.
+// A lower flight is laid out by the distance u from a line behind its head, with its
+// foot at the far end. Two of them that face each other lead up to a corridor above
+// the middle of the platform. From there a wide flight turns east and comes up in the
+// floor of the upper platform: `first` steps, a short landing and the rest. The steps
+// are counted in the indoor panoramas of October 2018, and everything is measured there
+// against the tiles of the floor. All steps of both flights are equally high.
 export const climb = {
-  half: 1.36, rise: .157, tread: .3, lower: 26, upper: 25, turn: -1.4,
-  back: 9.9, side: 12.1,
+  half: 2.2, rise: .157, tread: .3, lower: 29,
+  upper: 22, first: 12, deep: .319, rest: .98, turn: -2.27,
+  get lift() { return (sobu.deck - this.landing) / this.upper },
+  // The store below the head ends at `back`.
+  back: 11.9, side: 12.1,
   get landing() { return this.lower * this.rise },
   get foot() { return this.side + this.lower * this.tread },
   // Where the canopy opens to leave headroom over the flight.
   get shaft() { return this.foot - 1.2 },
-  get arrival() { return this.turn - this.upper * this.tread },
+  get arrival() { return this.turn - this.upper * this.deep - this.rest },
+  // Ceilings: over the heads of the flights below the line and the halls, in the corridor
+  // where the floor of a hall lies above it, and where it stands free
+  ceiling: 7.1, below: 7.64, roof: 8.2,
+  // Underside of the corridor above the platform, which is flat as far as `flat` and then
+  // rises towards the walls
+  soffit: 3.2, flat: 1.95,
 }
 // Position along the platform of a distance u on a flight, and back
 export const along = ({foot, dir}: Flight, u: number) => foot + dir * (climb.foot - u)
 export const climbed = ({foot, dir}: Flight, z: number) => climb.foot - (z - foot) * dir
 
-// Where the open flights come out behind the halls, in world coordinates: the
-// opening in the floor from the head of the stairs at x[0] to where a wall or the
-// floor covers them again. One of them ends right at the wall of its passage.
-export const arrivals = islands.flatMap(island => island.flights.filter(f => f.open).map(flight => {
-  const side = -flight.dir as Side, head = island.x + climb.arrival, wing = wingAt(side, head)!
-  const z = [along(flight, climb.back), along(flight, climb.side)].sort((a, b) => a - b) as [number, number]
-  return {island, flight, side, wing, x: [head, Math.min(wing.x[1], island.x + climb.half + .14)] as [number, number], z}
+// The corridors, each between the heads of two flights, and their wide flights
+export type Mezzanine = {
+  island: Island, number: 5 | 6, side: Side, open: Flight, shut: Flight
+  // From the southern to the northern head, the sides of the wide flight, and the part
+  // of the corridor beside it, which is built of riveted steel
+  z: [number, number], wide: [number, number], room: [number, number]
+  // Edge of the upper floor over the wide flight. Where the enclosed stairs to platform
+  // 6 start, there is no floor above them at all.
+  mouth: number
+  // Where the frames stand that narrow the corridor
+  frames: number[]
+  // Between these positions no floor lies above it.
+  free: [number, number]
+}
+export const mezzanines: Mezzanine[] = islands.flatMap((island, i) => ([5, 6] as const).map(number => {
+  const pair = island.flights.filter(f => f.number === number)
+  const wide: [number, number] = number === 6 ? [28.2, 35.8] : [i ? -10.9 : -7.1, -1.4]
+  return {
+    island, number, side: (number === 5 ? -1 : 1) as Side,
+    open: pair.find(f => f.open)!, shut: pair.find(f => !f.open)!,
+    z: pair.map(f => along(f, climb.side)).sort((a, b) => a - b) as [number, number],
+    wide, room: [wide[0] - .4, wide[1] + .4], mouth: number === 6 && !i ? climb.turn : i ? -4.3 : -3.1,
+    frames: number === 5 ? [hallLines[1], wide[1] + .4] : [wide[0] - .4],
+    free: number === 6 ? [36.37, Infinity] : i ? [Infinity, Infinity] : [-Infinity, -11.45],
+  }
 }))
+export const isFree = ({free: [a, b]}: Mezzanine, z: number) => z > a && z < b
+// Height of the ceiling over the head of a flight
+export const headroom = (flight: Flight) => {
+  const m = mezzanines.find(m => m.open === flight || m.shut === flight)!
+  return isFree(m, along(flight, climb.side)) ? climb.roof : climb.ceiling
+}
+// What is left between a and b across the platforms beside the corridors that pass at z.
+// Their own frames carry the floor there.
+export const besideCorridors = (z: number, a: number, b: number) =>
+  mezzanines.reduce((list, {island: {x}, z: [from, to]}) => {
+    const [p, q] = [x - climb.half - .3, x + climb.half + .3]
+    if (z < from - .2 || z > to + .2) return list
+    return list.flatMap(([c, d]) => ([[c, Math.min(d, p)], [Math.max(c, q), d]] as [number, number][]).filter(([e, f]) => f - e > .05))
+  }, [[a, b]] as [number, number][])
+// The openings in the upper floor, in world coordinates, from the head of the stairs
+// at x[0] to the edge of the floor above them, and their distances from the line
+export const arrivals = mezzanines.map(m => ({
+  ...m, x: [m.island.x + climb.arrival, m.island.x + m.mouth] as [number, number],
+  u: m.wide.map(z => m.side * (z - sobu.z)).sort((a, b) => a - b) as [number, number],
+}))
+// Height of the floor at a position on the wide flight, measured from the platform
+export const upperSlope = (x: number) => {
+  const {turn, deep, lift, first, rest, landing} = climb, d = turn - x, flat = first * deep
+  const steps = d < flat ? d / deep + .5 : d < flat + rest ? first : (d - rest) / deep + .5
+  return Math.min(sobu.deck, landing + Math.max(0, d < flat ? Math.min(first, steps) : Math.max(first, steps)) * lift)
+}
 
 // An escalator to the upper floor rises at 30 degrees between two level parts.
 export const riser = {
@@ -322,18 +410,20 @@ export const roofHeight = (island: Island, x: number, z: number) => {
 export const arch = {crown: 2.9, foot: 1.95}
 // Towards the ends there is only room for one row of columns or lamps.
 export const slim = (island: Island, z: number) => pull(island, z) > 1.85
-// What something on the platform can hang from: the stairs that pass overhead,
-// the roof, or the line and the halls above with their girders.
+// What something on the platform can hang from: the corridors and stairs that pass
+// overhead, the roof, or the line and the halls above with their girders.
+export const passesUnder = (island: Island, z: number) => mezzanines.some(m => m.island === island && z > m.z[0] && z < m.z[1])
 export function overhead(island: Island, x: number, z: number) {
-  for (const f of island.flights) {
-    const u = climbed(f, z)
-    if (u > climb.back - .08 && u < climb.side + .2 && x < climb.turn && x > climb.arrival) {
-      return climb.landing + (climb.turn - x) / climb.tread * climb.rise - .5
-    }
+  for (const m of mezzanines) {
+    if (m.island !== island) continue
+    // The case around a corridor has slanted edges.
+    if (Math.abs(x) < climb.half + .3 && z > m.z[0] && z < m.z[1]) return climb.soffit + Math.max(0, Math.abs(x) - climb.flat) * .87
+    // The wide stairs pass above the roof where there is one.
+    if (!roofed(island, z) && x < climb.turn && x > climb.arrival && z > m.wide[0] - .2 && z < m.wide[1] + .2) return upperSlope(x) - .5
   }
   if (roofed(island, z)) return roofHeight(island, x, z)
   const u = Math.abs(z - sobu.z)
-  if (girders.some(at => Math.abs(u - at) < .25) || [...hallLines, ...shellLines].some(at => Math.abs(z - at) < .25)) return sobu.underside
+  if (girders.some(at => Math.abs(u - at) < .25) || shellLines.some(at => Math.abs(z - at) < .25)) return sobu.underside
   return u < girders[0] ? sobu.underside + 1.3 : sobu.deck - .31
 }
 // Where nothing but girders is left overhead in 2126: the halls behind the stairs have come down.
@@ -367,12 +457,19 @@ export const taken = ({flights, pits, risers, lift, rooms}: Island): [number, nu
   ...risers.map(up => [up.foot - up.dir * apron, up.foot + up.dir * riser.length]),
   [lift - 1.15, lift + 1.15], ...rooms.map(({from, to}) => [from, to]),
 ].map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as [number, number]).sort((a, b) => a[0] - b[0])
+// Whether a line across the platform meets a flight. Posts in its walls take the place of
+// the piers there.
+export const inFlight = ({flights}: Island, z: number) =>
+  flights.some(({foot, dir}) => (z - foot) * dir > 0 && (z - foot) * dir < climb.foot - climb.back)
+// How far from the middle the widest of them reach
+export const core = climb.half + .3
 export const isTaken = (island: Island, z: number, margin = 0) =>
   taken(island).some(([from, to]) => z > from - margin && z < to + margin)
-// Gaps in the middle of the canopies over whatever rises through them
-export const shafts = ({flights, risers}: Island): [number, number][] => [
-  ...flights.map(f => [along(f, climb.back), along(f, climb.shaft)]),
-  ...risers.map(up => [up.foot + up.dir * riser.shaft, up.foot + up.dir * riser.length]),
+// Gaps in the middle of the canopies over whatever rises through them: the flights with
+// the corridors between them, and the escalators
+export const shafts = (island: Island): [number, number][] => [
+  ...mezzanines.filter(m => m.island === island).map(({open, shut}) => [along(open, climb.shaft), along(shut, climb.shaft)]),
+  ...island.risers.map(up => [up.foot + up.dir * riser.shaft, up.foot + up.dir * riser.length]),
 ].map(([a, b]) => [Math.min(a, b), Math.max(a, b)] as [number, number])
 
 // What stands in the middle between all of these, in the order of the islands. It

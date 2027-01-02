@@ -3,7 +3,7 @@ import { smallPart } from './batch'
 import { reflectionFloor, trackLevel } from './waterline'
 import { yieldPage } from './startup'
 import { stationOccluders } from './occluders'
-import { along, arrivals, climb, deckEdge, eastEdge, islandSpan, midline, northEnd, sobu, southEnd, westEdge } from './layout'
+import { along, arrivals, climb, deckEdge, deepest, eastEdge, islandSpan, midline, northEnd, sobu, southEnd, westEdge } from './layout'
 
 // Diameter of a stud on the tactile paving
 const studWidth=.026
@@ -22,14 +22,14 @@ const zone=(x0:number,y0:number,z0:number,x1:number,y1:number,z1:number)=>
 // with head motion and both reflected eyes, in a jump, and anywhere at all. In
 // 2026 that is upstairs and on the way there, in 2126 in the flooded tracks.
 const platforms=(top:number)=>zone(-islandSpan-4,-3,southEnd,4,top,northEnd)
-const {west,east,deck,halls,wings,z:line}=sobu
-// Along the platforms: everywhere on the flights that are open
-const climbs=arrivals.flatMap(({flight})=>[along(flight,climb.back),along(flight,climb.foot+.5)])
+const {west,east,deck,wings,z:line}=sobu
+// Along the platforms: everywhere on the flights that are open and in the corridors
+const climbs=arrivals.flatMap(({open,z})=>[along(open,climb.foot+.5),...z])
 const reach=(future:boolean)=>[[platforms(2)],[platforms(3.4)],future?[zone(eastEdge,-3,southEnd,westEdge,3.4,northEnd)]:[
   platforms(3.4),
-  zone(east,deck+.8,line-halls[-1].depth,west,deck+3.4,line+halls[1].depth),
+  zone(east,deck+.8,line-deepest(-1),west,deck+3.4,line+deepest(1)),
   ...wings.map(({side,x,shut})=>{
-    const [from,to]=[line+side*halls[side].depth,line+side*shut].sort((a,b)=>a-b)
+    const [from,to]=[line+side*deepest(side),line+side*shut].sort((a,b)=>a-b)
     return zone(x[0],deck+.8,from,x[1],deck+3.4,to)
   }),
   zone(climb.arrival-islandSpan-.2,.8,Math.min(...climbs),climb.half,deck+3.4,Math.max(...climbs)),

@@ -56,22 +56,55 @@ export const columnSign = (number: Upper, arrow: string) => once('strip/' + numb
   txt(c, 'Sōbu Line', 112, 968, 40)
 }, .16))
 
-// The way back down from the platforms overhead.
-export const downSign = ({tracks}: Island) => once('down/' + tracks[1].number, () => label(1920, 300, c => {
-  rect(c, '#f7f8f2', 0, 0, 1920, 300)
-  rect(c, ink, 24, 24, 252, 252, 20)
-  txt(c, '↓', 150, 142, 226, white, 800)
-  const pair = [tracks[1], tracks[-1]].sort((a, b) => a.number - b.number)
-  pair.forEach(({number, line}, i) => {
-    const x = 316 + i * 806
-    rect(c, ink, x, 24, 132, 252)
-    rect(c, lines[line].color, x + 132, 24, 18, 252)
-    txt(c, String(number), x + 66, 158, 190, white, 800)
-    badge(c, line, lines[line].no, x + 232, 98, 118)
-    txt(c, lines[line].ja, x + 536, 98, lines[line].ja.length > 4 ? 82 : 98, ink, 800)
-    txt(c, bound[number].short + ' 方面', x + 474, 218, 74)
-  })
-}, .85))
+// Hung across the corridors: a white field with the way to turn, on a dark case
+export const turnSign = (number: Upper, right: boolean) => once(`turn/${number}/${right}`, () => label(1240, 270, c => {
+  rect(c, '#222628', 0, 0, 1240, 270)
+  const x = right ? 20 : 250
+  rect(c, '#f7f8f2', x, 22, 970, 226, 12)
+  txt(c, number === 5 ? '新宿方面' : '千葉方面', x + 250, 100, 104, ink, 800)
+  txt(c, number === 5 ? 'for Shinjuku' : 'for Chiba', x + 250, 198, 54)
+  txt(c, String(number), x + 580, 136, 196, ink, 800)
+  rect(c, yellow, x + 660, 40, 24, 190)
+  txt(c, '総武線', x + 826, 100, 76, ink, 800)
+  txt(c, 'Sōbu Line', x + 826, 190, 46)
+  txt(c, right ? '↗' : '↖', right ? 1112 : 128, 136, 190, white, 800)
+}, .6))
+
+// On the walls of the lower flights: which platform the stairs lead to, above a strip map
+export const wayBoard = (number: Upper, right: boolean) => once(`way/${number}/${right}`, () => label(1170, 620, c => {
+  rect(c, '#222628', 0, 0, 1170, 620)
+  const x = right ? 0 : 230
+  txt(c, number === 5 ? '御茶ノ水・新宿方面' : '船橋・千葉方面', x + 266, 74, 50, white, 800)
+  txt(c, towards[number].en, x + 266, 134, 32, white)
+  txt(c, '総武線', x + 266, 206, 56, white, 800)
+  txt(c, 'Sōbu Line', x + 266, 262, 32, white)
+  rect(c, yellow, x + 520, 34, 62, 236)
+  rect(c, white, x + 526, 42, 50, 50, 6)
+  txt(c, 'JB', x + 551, 69, 30, ink, 800)
+  txt(c, String(number), x + 700, 160, 236, white, 800)
+  txt(c, right ? '↗' : '↖', right ? 1030 : 130, 158, 210, white, 800)
+  // Stations as small squares, without their names
+  rect(c, '#f4f5ef', 0, 306, 1170, 314)
+  const stops = 22, step = 1010 / stops
+  for (let k = 0; k < stops; k++) {
+    rect(c, '#5d6466', 92 + k * step, 352 + (k * 5) % 3 * 12, 10, 104 - (k * 5) % 3 * 12)
+    rect(c, yellow, 76 + k * step, 470, step - 5, 40)
+    rect(c, white, 84 + k * step, 478, step - 21, 24)
+  }
+  txt(c, right ? '→' : '←', right ? 1118 : 42, 490, 60, '#c2321f', 800)
+}, .5))
+
+// The yellow line for the blind
+export const tactileLine = () => once('sobu/guide line', () => label(512, 128, c => {
+  rect(c, '#d9a51f', 0, 0, 512, 128)
+  for (let i = 0; i < 5; i++) {
+    rect(c, '#a37710', i * 102.4, 0, 2, 128)
+    for (let k = 0; k < 4; k++) {
+      rect(c, '#a27510', i * 102.4 + 8, 14 + k * 28, 88, 15, 7)
+      rect(c, '#f0c247', i * 102.4 + 7, 12 + k * 28, 88, 13, 6)
+    }
+  }
+}))
 
 const route = (number: Upper): Route => ({
   number, color: yellow, code: 'JB', ja: '総武線', en: 'Sōbu Line', to: towards[number].ja, toEn: towards[number].en, floor: '3F',
@@ -124,7 +157,16 @@ export const upperName = (number: Upper, north: boolean) => once('name/' + numbe
 })
 
 // Arrow on a guide board: straight ahead, down, or back the way one came.
-export function arrow(c: Page, x: number, y: number, s: number, way: 'on' | 'back') {
+type Way = 'on' | 'back' | 'down'
+export function arrow(c: Page, x: number, y: number, s: number, way: Way) {
+  if (way === 'down') {
+    c.save()
+    c.translate(x, y)
+    c.scale(1, -1)
+    arrow(c, 0, 0, s, 'on')
+    c.restore()
+    return
+  }
   c.strokeStyle = c.fillStyle = ink
   c.lineWidth = s * .15
   c.beginPath()
@@ -151,7 +193,7 @@ export function arrow(c: Page, x: number, y: number, s: number, way: 'on' | 'bac
 }
 
 // Long boards hung across the platforms: ways out on yellow, changes on white.
-export const guideBoard = ({tracks}: Island, way: 'on' | 'back') => once(`guide/${tracks[1].number}/${way}`, () => label(2048, 208, c => {
+export const guideBoard = ({tracks}: Island, way: Way) => once(`guide/${tracks[1].number}/${way}`, () => label(2048, 208, c => {
   rect(c, '#f4b51a', 0, 0, 1010, 208)
   rect(c, '#f7f8f2', 1010, 0, 1038, 208)
   arrow(c, 84, 104, 150, way)
@@ -178,43 +220,91 @@ export const guideBoard = ({tracks}: Island, way: 'on' | 'back') => once(`guide/
   txt(c, '2F', 2004, 152, 38, white)
 }, .9))
 
-// Doorways of the toilets, with a figure on the coloured surround.
-export const restroom = (women: boolean) => once('restroom/' + women, () => label(768, 896, c => {
-  rect(c, women ? '#c4212d' : '#1c56a8', 0, 0, 768, 896)
-  const light = c.createLinearGradient(0, 150, 0, 896)
-  light.addColorStop(0, '#fff3d0')
-  light.addColorStop(.55, '#e2cfa4')
-  light.addColorStop(1, '#8f8069')
+// Board along the edge of a hall, read on the way from there to the platform: the ways
+// out on one side and the other platform of this line on the other. Their arrows point
+// sideways.
+export const turnBoard = (number: Upper) => once('turn/' + number, () => label(1248, 220, c => {
+  const five = number === 5, other = five ? '6' : '5'
+  rect(c, '#f4b51a', 0, 0, 600, 220)
+  rect(c, '#f7f8f2', 600, 0, 648, 220)
+  const side = (x: number, turn: number) => {
+    c.save()
+    c.translate(x, 110)
+    c.rotate(turn * Math.PI / 2)
+    arrow(c, 0, 0, 140, 'on')
+    c.restore()
+  }
+  side(88, -1)
+  txt(c, 'のりば・出口', 370, 84, 64, ink, 800)
+  txt(c, 'Tracks 1-4 / Exits', 370, 150, 34)
+  txt(c, other, 676, 110, 150, ink, 800)
+  rect(c, '#f6d21f', 736, 30, 20, 160)
+  txt(c, five ? '船橋・千葉方面' : '御茶ノ水方面', 930, 84, 48, ink, 800)
+  txt(c, five ? 'for Funabashi & Chiba' : 'for Ochanomizu', 930, 146, 28)
+  side(1168, 1)
+}, .9))
+
+// Doorways of the toilets: a lit passage and a figure on the coloured surround. Those
+// for men and women mirror each other.
+export const restroom = (women: boolean) => once('restroom/' + women, () => label(768, 952, c => {
+  if (!women) {
+    c.translate(768, 0)
+    c.scale(-1, 1)
+  }
+  const tone = women ? '#d3202c' : '#2743ae'
+  rect(c, tone, 0, 0, 768, 952)
+  const light = c.createLinearGradient(190, 0, 660, 0)
+  light.addColorStop(0, '#e4e1d6')
+  light.addColorStop(1, '#fbfaf3')
   c.fillStyle = light
-  c.fillRect(300, 130, 420, 766)
-  // The passage turns behind a tiled screen.
-  rect(c, '#efe6cd', 300, 130, 268, 690)
-  for (let y = 130; y < 820; y += 46) rect(c, '#cfc3a4', 300, y, 268, 3)
-  for (let x = 300; x < 568; x += 46) rect(c, '#cfc3a4', x, 130, 3, 690)
-  rect(c, '#7c6e58', 568, 130, 5, 766)
-  rect(c, '#6b604f', 300, 820, 420, 76)
-  rect(c, women ? '#d9727a' : '#6b93cc', 300, 470, 268, 46)
-  c.strokeStyle = '#d3d6d2'
-  c.lineWidth = 14
-  c.strokeRect(300, 130, 420, 780)
+  c.fillRect(190, 104, 470, 848)
+  const shape = (color: string, points: number[][]) => {
+    c.fillStyle = color
+    c.beginPath()
+    for (const [x, y] of points) c.lineTo(x, y)
+    c.fill()
+  }
+  shape('#8f8d88', [[190, 640], [660, 952], [190, 952]])
+  shape('#d8d5c9', [[190, 104], [660, 104], [190, 190]])
+  c.strokeStyle = '#b3b0a5'
+  c.lineWidth = 3
+  for (const x of [300, 412, 536]) {
+    c.beginPath()
+    c.moveTo(x, 104 + (x - 190) * -.02 + 40)
+    c.lineTo(x, 640 + (x - 190) * .66)
+    c.stroke()
+  }
+  for (const [x, y, r] of [[262, 330, 20], [500, 356, 30]]) rect(c, tone, x, y, r, r)
+  c.strokeStyle = '#e9e9e2'
+  c.lineWidth = 12
+  c.strokeRect(190, 104, 470, 870)
   c.fillStyle = white
   c.beginPath()
-  c.arc(150, 236, 40, 0, 7)
+  c.arc(95, 190, 19, 0, 7)
   c.fill()
   c.beginPath()
   if (women) {
-    c.moveTo(118, 290)
-    c.lineTo(182, 290)
-    c.lineTo(232, 470)
-    c.lineTo(68, 470)
-  } else c.roundRect(96, 288, 108, 176, 26)
+    c.moveTo(80, 214)
+    c.lineTo(110, 214)
+    c.lineTo(134, 300)
+    c.lineTo(56, 300)
+  } else c.roundRect(69, 214, 52, 86, 12)
   c.fill()
-  for (const x of [122, 156]) rect(c, white, x, 440, 24, 160, 8)
-  txt(c, women ? '女子' : '男子', 150, 680, 78, white, 800)
-  txt(c, women ? 'Women' : 'Men', 150, 748, 50, white)
-}, .55))
+  for (const x of [80, 98]) rect(c, white, x, 290, 12, 74, 5)
+  rect(c, '#e8e9e2', 48, 412, 94, 56, 5)
+  for (const x of [56, 84, 112]) rect(c, '#4c5557', x, 420, 22, 18, 3)
+}, .5))
+// Narrow upright boards of painted steel
+export const siding = (tone: 'cool' | 'worn') => once('sobu/siding/' + tone, () => label(1024, 640, c => {
+  const [base, lit, gap] = tone === 'cool' ? ['#dce0e0', '#e8ebea', '#bcc3c4'] : ['#dcd7c5', '#e9e5d6', '#b5ad99']
+  rect(c, base, 0, 0, 1024, 640)
+  for (let x = 0; x < 1024; x += 32) {
+    rect(c, lit, x, 0, 10, 640)
+    rect(c, gap, x + 27, 0, 5, 640)
+  }
+  if (tone === 'worn') for (const [x, w, h] of [[190, 22, 220], [604, 30, 340], [880, 16, 180]]) rect(c, '#8f7f6628', x, 0, w, h)
+}))
 
-// Parallel to the tracks, with the arrow on the side that it points to
 export const restroomSign = (right: boolean) => once('restroom sign/' + right, () => label(1024, 420, c => {
   rect(c, '#f7f8f2', 0, 0, 1024, 420)
   const x0 = right ? 0 : 260
@@ -275,23 +365,36 @@ export const waysOut = () => once('sobu/ways out', () => label(640, 832, c => {
   }
 }, .5))
 
-// Painted boards of the back walls, with a dark skirting.
-export const siding = () => once('sobu/siding', () => {
-  const m = label(1024, 640, c => {
-    rect(c, '#ded8c6', 0, 0, 1024, 640)
-    for (let x = 0; x < 1024; x += 32) {
-      rect(c, '#eae5d4', x, 0, 9, 640)
-      rect(c, '#b3ac9a', x + 26, 0, 6, 640)
-    }
-    const grime = c.createLinearGradient(0, 400, 0, 640)
-    grime.addColorStop(0, '#8a806c00')
-    grime.addColorStop(1, '#8a806c78')
-    c.fillStyle = grime
-    c.fillRect(0, 400, 1024, 240)
-    rect(c, '#5f605b', 0, 612, 1024, 28)
-    for (const x of [212, 640, 901]) rect(c, '#8f7f6630', x, 0, 13, 300)
+// Large cream panels in dark joints, in the halls
+export const panelling = () => once('sobu/panelling', () => {
+  const m = label(1024, 1024, c => {
+    rect(c, '#e0ddd0', 0, 0, 1024, 1024)
+    const gloss = c.createLinearGradient(0, 0, 0, 1024)
+    gloss.addColorStop(0, '#ffffff50')
+    gloss.addColorStop(.6, '#ffffff00')
+    gloss.addColorStop(1, '#8a806c50')
+    c.fillStyle = gloss
+    c.fillRect(0, 0, 1024, 1024)
+    for (const x of [0, 512]) rect(c, '#8d8a7e', x, 0, 4, 1024)
+    for (const y of [330, 660]) rect(c, '#a19d90', 0, y, 1024, 4)
+    for (const [x, y, w, h] of [[90, 700, 60, 180], [640, 60, 22, 200], [838, 640, 44, 120]]) rect(c, '#8f7f6620', x, y, w, h, 20)
+    rect(c, '#63665f', 0, 984, 1024, 40)
   })
-  m.roughness = .6
+  m.roughness = .5
+  return m
+})
+
+// Speckled stone around the stairs in the floor of platform 5
+export const granite = () => once('sobu/granite', () => {
+  const m = label(1024, 512, c => {
+    rect(c, '#9b9d9b', 0, 0, 1024, 512)
+    let n = 11
+    const next = () => (n = (n * 1103 + 377) % 65521) / 65521
+    for (let i = 0; i < 5200; i++) rect(c, ['#b9bbb8', '#7d807e', '#c9cac6', '#6b6e6d'][i % 4], next() * 1024, next() * 512, 2 + next() * 3, 2 + next() * 2)
+    for (const x of [0, 512]) rect(c, '#6c6f6d', x, 0, 3, 512)
+    rect(c, '#55585a', 0, 484, 1024, 28)
+  })
+  m.roughness = .36
   return m
 })
 
@@ -342,24 +445,6 @@ export const milkBanner = () => once('sobu/milk banner', () => label(192, 512, c
   for (const [i, char] of [...'牛乳・あんパン'].entries()) txt(c, char, 96, 88 + i * 60, 58, '#2f6b45', 800)
 }, .2))
 
-// The colourful print wrapped around one of the machines
-export const wrapFront = () => once('sobu/wrap', () => label(768, 512, c => {
-  rect(c, '#e2538f', 0, 0, 768, 512)
-  const tints = ['#3aa7d8', '#f4c93c', '#7d5bb5', '#f08a3c', '#48b08a', '#f7f1e2']
-  for (let i = 0; i < 44; i++) rect(c, tints[i % 6], (i * 181) % 720 - 20, (i * 127) % 480, 60 + (i % 4) * 26, 44 + (i % 3) * 34, i % 2 ? 22 : 4)
-  // The name stays above the door and beside the slots of the machine.
-  rect(c, '#f7f1e2', 24, 12, 444, 216, 14)
-  txt(c, 'ミルク', 246, 84, 116, '#1d4f9c', 900)
-  rect(c, '#1d4f9c', 40, 154, 412, 62, 10)
-  txt(c, 'MILK STAND', 246, 187, 50, white, 900)
-}, .3))
-
-export const wrapTop = () => once('sobu/wrap top', () => label(1024, 128, c => {
-  rect(c, '#f7f1e2', 0, 0, 1024, 128)
-  rect(c, '#e2538f', 0, 100, 1024, 28)
-  txt(c, 'MILK STAND', 512, 54, 78, '#c42f62', 900)
-}, .5))
-
 export const shelves = () => once('sobu/shelves', () => label(1024, 512, c => {
   rect(c, '#6d5b43', 0, 0, 1024, 512)
   const tints = ['#f6f4ea', '#c98f57', '#f2d6a2', '#f3b7b4', '#dfe9d2', '#8e5a36']
@@ -377,14 +462,6 @@ export const shelves = () => once('sobu/shelves', () => label(1024, 512, c => {
     }
   }
 }, .75))
-
-export const shopTitle = () => once('sobu/shop title', () => label(2048, 172, c => {
-  rect(c, '#f5f2e4', 0, 0, 2048, 172)
-  txt(c, '売店', 216, 92, 138, '#2c4b3b', 800)
-  txt(c, 'おにぎり・お茶・新聞・電池', 1000, 64, 74, '#a3301f', 800)
-  txt(c, 'STATION SHOP', 1000, 134, 46, '#3a3a36')
-  txt(c, '7:00 – 22:30', 1772, 92, 72, '#3a3a36')
-}, .85))
 
 export const shopShelves = () => once('sobu/shop', () => label(2048, 700, c => {
   const light = c.createLinearGradient(0, 0, 0, 700)
@@ -413,18 +490,6 @@ export const shopShelves = () => once('sobu/shop', () => label(2048, 700, c => {
     for (let x = 30; x < 2040; x += 96) rect(c, '#fffdf0', x, y + 1, 44, 11)
   }
 }, .6))
-
-export const lockers = () => once('sobu/lockers', () => label(1024, 640, c => {
-  rect(c, '#5d6668', 0, 0, 1024, 640)
-  for (let x = 0; x < 8; x++) for (let y = 0; y < 5; y++) {
-    if (y === 4 && x % 2) continue
-    const w = y === 4 ? 248 : 120
-    rect(c, '#e0a93a', x * 128 + 4, y * 124 + 6, w, 114, 4)
-    rect(c, '#8b6a22', x * 128 + 12, y * 124 + 102, w - 16, 5)
-    rect(c, '#30363a', x * 128 + w - 30, y * 124 + 44, 20, 38, 4)
-    txt(c, String(x * 5 + y + 1).padStart(2, '0'), x * 128 + 36, y * 124 + 32, 26, '#33280d')
-  }
-}, .05))
 
 export const liftDoors = () => once('sobu/lift', () => label(512, 768, c => {
   rect(c, '#c2c7c5', 0, 0, 512, 768)

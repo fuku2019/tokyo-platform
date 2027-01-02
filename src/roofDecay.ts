@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { lost, roofHeight, shafts, type Island } from './layout'
+import { lost, roofed, roofHeight, shafts, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
 
 // Lost bays of each roof: the side, and from where to where
@@ -23,6 +23,10 @@ export function damageRoof(root:T.Group,island:Island) {
   const iron=paint(0x594433,.81,.41)
   const cable=paint(0x272420,.82,.07)
   const rust=paint(0x914626,.8,.32)
+  // Some of the cable ladders between the roofs are gone, with the lamps below them.
+  const luck=random(977+island.seed), ladders=root.children.filter(o=>o.name==='ladder')
+  for(const o of ladders)if(lost(island,o.position.z)||luck()<.4)o.visible=false
+  const bare=(x:number,z:number)=>ladders.some(o=>!o.visible&&o.position.x*x>0&&Math.abs(o.position.z-z)<3.3)
   for(const mesh of [...root.children]){
     if(!(mesh instanceof T.Mesh))continue
     const {name}=mesh
@@ -49,7 +53,7 @@ export function damageRoof(root:T.Group,island:Island) {
     // Fixture rods, sockets and tubes are individual pieces in the source.
     if(name==='lamp'){
       const span=Math.round(z/2.5)*2.5
-      if(missing(holes,x,span)||lost(island,z)||Math.sin(span*19+side*63)>.35)mesh.visible=false
+      if(missing(holes,x,span)||lost(island,z)||!roofed(island,z)&&bare(x,z)||Math.sin(span*19+side*63)>.35)mesh.visible=false
     }
     // Without the plates above nothing holds the caps at their ends.
     if(name==='edge' && s.z<10 && missing(holes,x,z))mesh.visible=false
@@ -58,7 +62,7 @@ export function damageRoof(root:T.Group,island:Island) {
     const start=side*3.5
     const span=to-from
     // Nothing hangs into the wells over the stairs.
-    const inner=shafts(island).some(([a,b])=>a<to&&b>from) ? 1.85 : .7
+    const inner=shafts(island).some(([a,b])=>a<to&&b>from) ? 2.55 : .7
     for(let j=0;j<5;j++){
       const z=from+.15+rng()*.8
       const x=side*(inner+j*(3.58-inner)/4)

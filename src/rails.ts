@@ -1,5 +1,5 @@
 import { Group } from 'three'
-import { bend, girders, hallLines, islandSpan, midline, northEnd, railNorth, railSouth, shellLines, sobu, southEnd, trackX, type Island } from './layout'
+import { bend, climb, girders, hallLines, islandSpan, midline, northEnd, railSouth, shellLines, sobu, southEnd, trackX, type Island } from './layout'
 import { box, paint, rod, sunken } from './parts'
 import { buildGates } from './railsGates'
 import { buildTrack } from './railsTrack'
@@ -16,10 +16,14 @@ const dark = paint(0x1f201f, .72, .29)
 const footing = paint(0x9b978d, .9, .02)
 
 const mast = 8.03
-// About 30 m apart, clear of the stairs and girders around the line overhead
-export const portals = [...Array.from({length: 7}, (_, i) => railSouth + 30 * i), -6.5, 34, ...Array.from({length: 8}, (_, i) => 60 + 30 * i)]
+// About 30 m apart. Two of them stand below the halls and clear of the wide stairs there,
+// where their trusses end at the walls of the corridors over the platforms, between two
+// of their windows.
+const covered = [-.1, 40.45]
+export const portals = [...Array.from({length: 7}, (_, i) => railSouth + 30 * i), ...covered, ...Array.from({length: 8}, (_, i) => 60 + 30 * i)]
 const isNear = (z: number) => z > southEnd - 26 && z < northEnd + 26
 // Girders that the feeders pass below
+const lowered = 5.14
 const low = [...girders.flatMap(u => [sobu.z - u, sobu.z + u]), ...hallLines, ...shellLines]
 
 // Open truss joining the concrete poles outside tracks 1 and 4. A slimmer
@@ -28,13 +32,17 @@ function portal(g: Group, z: number, near: boolean) {
   // The poles follow the outer tracks.
   const west = bend(mast, z), east = bend(-islandSpan - mast, z), centre = (west + east) / 2
   const width = west - east + .06, n = 2 * Math.round(width / 1.22)
-  for (const y of [5.62, 6.21]) {
-    box(g, angleIron, centre, y, z, width, .106, .292)
+  const below = covered.includes(z), gap = climb.half + .39
+  const ends = [west + .03, ...below ? [gap, -gap, gap - islandSpan, -gap - islandSpan] : [], east - .03]
+  for (const y of [5.62, 6.21]) for (let i = 0; i < ends.length; i += 2) {
+    const at = (ends[i] + ends[i + 1]) / 2, long = ends[i] - ends[i + 1]
+    box(g, angleIron, at, y, z, long, .106, .292)
     if (!near) continue
-    for (const sign of [-1, 1]) box(g, shell, centre, y, z + sign * .132, width, .135, .034)
+    for (const sign of [-1, 1]) box(g, shell, at, y, z + sign * .132, long, .135, .034)
   }
   for (let i = 0; i < n; i++) {
     const x = centre + (i - (n - 1) / 2) * (width - .14) / n
+    if (below && [0, -islandSpan].some(at => Math.abs(x - at) < gap + .3)) continue
     box(g, alloy, x, 5.916, z, .058, .847, .22, 0, 0, i % 2 ? .802 : -.802)
     if (i % 2 === 0) box(g, shell, x - .305, 5.916, z, .069, .602, .252)
   }
@@ -56,14 +64,16 @@ function portal(g: Group, z: number, near: boolean) {
     box(g, angleIron, x, 5.924, z, .408, .723, .459)
     rod(g, angleIron, x, 4.32, z, x - 1.16 * side, 5.62, z, .054)
     for (const h of [5.15, 6.52]) rod(g, alloy, x, h, z, x, h + .062, z, .17, 12)
-    box(g, shell, x - .689 * side, 6.562, z, 1.624, .108, .098)
-    rod(g, alloy, x, 5.914, z, x - 1.379 * side, 6.562, z, .021)
+    // Below the halls the feeders stay as low as between the girders.
+    const drop = below ? 6.85 - lowered : 0
+    box(g, shell, x - .689 * side, 6.562 - drop, z, 1.624, .108, .098)
+    rod(g, alloy, x, 5.914 - drop, z, x - 1.379 * side, 6.562 - drop, z, .021)
     for (const offset of [1.307, .45]) {
       const lx = x - offset * side
-      rod(g, enamel, lx, 6.6, z, lx, 6.843, z, .046)
+      rod(g, enamel, lx, 6.6 - drop, z, lx, 6.843 - drop, z, .046)
       if (near) {
         for (const y of [6.664, 6.75, 6.8]) {
-          rod(g, enamel, lx, y, z, lx, y + .033, z, .089, 9)
+          rod(g, enamel, lx, y - drop, z, lx, y + .033 - drop, z, .089, 9)
         }
       }
     }
@@ -115,7 +125,7 @@ function span(g: Group, x: number, to: number, side: number, z: number, end: num
   const sag = (s: number) => 4 * s * (1 - s)
   // The feeders dip below the girders and stairs around the line overhead.
   const under = z > -40 && end < 100
-  const feeder = (s: number) => under && s > 0 && s < 1 ? 5.14 : 6.85 - (under ? 0 : .417 * sag(s))
+  const feeder = (s: number) => under && (s > 0 && s < 1 || covered.includes(s ? end : z)) ? lowered : 6.85 - (under ? 0 : .417 * sag(s))
   for (let i = 0; i < 6; i++) {
     const s = i / 6, t = (i + 1) / 6
     const x1 = x + (to - x) * s, x2 = x + (to - x) * t

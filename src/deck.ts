@@ -1,8 +1,9 @@
 import * as T from 'three'
-import { along, climb, bend, doorsAt, hole, isTaken, limits, pull, riser, roofed, roofHeight, stairs, twin, type Island, type Pit, type Side } from './layout'
+import { along, climb, bend, core, doorsAt, hole, isTaken, limits, overhead, passesUnder, pull, riser, roofed, stairs, twin, type Island, type Pit, type Side } from './layout'
 import { ball, block, box, label, once, paint, panel, random, rod } from './parts'
 import { arrow } from './sobuArt'
-import { badge, lines, rect, txt } from './stationArt'
+import { cafe, exitStrip, landscape, notice } from './sobuShops'
+import { badge, lines, rect, sheet, txt } from './stationArt'
 import { concrete, paving } from './surface'
 
 const steel=paint(0x999997,.3,.78)
@@ -60,17 +61,18 @@ function tactile(root:T.Group,island:Island) {
     }
     if(count)flush()
     // Guidance branches off to the foot of each flight, up and down.
-    const heads=[...island.flights.map(f=>[along(f,climb.foot+.6),f.dir]),
-      ...island.pits.map(({head,dir})=>[head-dir*.75,dir])]
+    const heads=[...island.flights.map(f=>[along(f,climb.foot+.6),f.dir,8]),
+      ...island.pits.map(({head,dir,kind})=>[head-dir*(kind==='stairs'?1.75:.75),dir,5])]
+    for(const {head,dir,kind} of island.pits)if(kind==='stairs')for(const d of [.5,.8])for(let i=0;i<4;i++)plate(sign*(.2+.3*i),head-dir*d)
     // Only a single row crosses the front of the escalators that lead up between walls.
     for(const {foot,dir} of island.risers)for(let i=0;i<4;i++)plate(sign*(.15+.3*i),foot-dir*.9)
-    for(const [head,towards] of heads) {
+    for(const [head,towards,wide] of heads) {
       for(let i=0;i<7;i++) {
         const x=sign*(1.047+.295*i)
         box(root,tileMats[0],x,.002,head,.293,.01,.298)
         for(let j=-2;j<2;j++) box(root,tileMats[4],x,.0075,head+.033+j*.069,.271,.003,.044)
       }
-      for(const z of [head,head+towards*.3]) for(let i=0;i<5;i++) {
+      for(const z of [head,head+towards*.3]) for(let i=0;i<wide;i++) {
         // The strip already crosses the outermost of the wider rows.
         const x=.15+.3*i
         if(z===head && x>.9)continue
@@ -171,12 +173,26 @@ function exitSign(exit:Pit['exit'],way:'down'|'back') {
   },.38))
 }
 
+const bright=paint(0xc9cdcb,.3,.5)
+const netting=paint(0x8b9496,.5,.35)
+// White panels in dark joints, with so many of them side by side and above each other
+const lining=(nx:number,ny:number)=>once('stairs/lining/'+nx+ny,()=>label(1024,Math.round(1024/nx*ny*.8/4)*4,c=>{
+  const {width:w,height:h}=c.canvas
+  rect(c,'#dfe1dd',0,0,w,h)
+  for(let i=0;i<nx;i++)for(let j=0;j<ny;j++) {
+    const tone=(i*7+j*5)%4
+    rect(c,['#e6e8e3','#dcdeda','#e1e3df','#d8dad5'][tone],i*w/nx+3,j*h/ny+3,w/nx-6,h/ny-6)
+  }
+  for(let i=0;i<=nx;i++)rect(c,'#555c5f',i*w/nx-2.5,0,5,h)
+  for(let j=0;j<=ny;j++)rect(c,'#555c5f',0,j*h/ny-2.5,w,5)
+}))
+
 // A hole in the floor with escalators or stairs leading down. Depths d are
 // measured from the head.
 function stairwell(root:T.Group,island:Island,pit:Pit) {
   const {head,dir,kind,exit}=pit, mixed=kind==='stairs'
   const at=(d:number)=>head+dir*d
-  const ledge=paint(0x9fa4a3,.45,.38)
+  const ledge=paint(0xcfd2ce,.5,.1)
   const {half}=stairs, {lanes,wide}=twin, side=half+.05
   // The water of 2126 stands just below the platform. The wall only seals
   // the flooded stairs, which hides everything below the slab. The fence of
@@ -218,46 +234,67 @@ function stairwell(root:T.Group,island:Island,pit:Pit) {
     box(below,ledge,0,-1.78,at((7.68+foot)/2),2*side,.1,foot-7.68)
     box(below,paint(0xf3edc6,.5,0,3),0,-1.86,at(9.7),.12,.05,1.3)
   }
+  // Whoever comes from the head reads the front. At the other end one has to turn back.
+  const front=dir<0?0:Math.PI, long=7.75, top=.98
   for(const s of [-1,1]) {
-    box(root,ledge,s*side,(.88+depth)/2,at(3.82),.1,.88-depth,7.72)
+    const x=s*(side+.03)
+    box(root,ledge,x,(top+depth)/2,at(long/2-.03),.14,top-depth,long)
+    sheet(root,lining(6,5),x-s*.073,(top+depth)/2,at(long/2-.03),long,top-depth,-s*Math.PI/2)
+    sheet(root,lining(6,1),x+s*.073,top/2,at(long/2-.03),long,top,s*Math.PI/2)
     box(below,ledge,s*side,(-1.7+depth)/2,at((foot+7.68)/2),.1,-1.7-depth,foot-7.68)
-    for(let i=0;i<13;i++) {
-      const z=at(.25+.596*i)
-      box(root,offwhite,s*(side+.052),.501,z,.026,.815,.586)
-      box(root,steel,s*(side+.05),.075,z,.05,.15,.596)
-    }
-    for(const y of [.87,1.04]) rod(root,steel,s*(side+.02),y,at(-.03),s*(side+.02),y,at(7.69),.044,12)
-    for(let i=0;i<6;i++)rod(root,steel,s*(side+.02),.04,at(.03+i*1.52),s*(side+.02),1.04,at(.03+i*1.52),.031)
-    block(s*(side+.03),at(3.85),.12,7.95,1.1)
+    // A thick steel tube covers the edge. The head of the parapet is round.
+    rod(root,bright,x,top+.03,at(-.03),x,top+.03,at(long-.03),.078,14)
+    rod(root,offwhite,x,.16,at(-.03),x,top,at(-.03),.07,14)
+    rod(root,steel,x,0,at(-.03),x,.16,at(-.03),.074,14)
+    ball(root,bright,x,top+.03,at(-.03),.078,.078,.078)
+    block(x,at(3.85),.16,7.95,1.1)
   }
-  block(0,at(7.72),2*side+.12,.16,1.1)
-  box(root,ledge,0,.49,at(7.72),2*side+.12,1,.12)
-  box(root,steel,0,1,at(7.72),2*side+.19,.068,.157)
+  block(0,at(long),2*side+.2,.16,1.1)
+  box(root,ledge,0,(top-1.62)/2,at(long+.02),2*side+.2,top+1.62,.1)
+  sheet(root,lining(2,2),0,(top-1.62)/2,at(long-.032),2*side-.08,top+1.62,front)
+  sheet(root,lining(2,1),0,top/2,at(long+.073),2*side+.2,top,front+Math.PI)
+  rod(root,bright,-side-.03,top+.03,at(long),side+.03,top+.03,at(long),.078,14)
+  for(const s of [-1,1])ball(root,bright,s*(side+.03),top+.03,at(long),.078,.078,.078)
+  // An advertisement on the wall at the far end
+  box(root,black,0,.16,at(long-.05),1.66,1.02,.04)
+  sheet(root,mixed?landscape(1):exit==='showa'?cafe():landscape(2),0,.16,at(long-.073),1.58,.94,front)
   barrier(below,at(-.11),dir,mixed?closure(island):once('closed/escalator',()=>outOfUse('エスカレーター点検中','Escalator under inspection')),half-.1)
   const down=exit==='both'?wayfinding(island,'down'):exitSign(exit,'down')
   const back=exit==='both'?wayfinding(island,'back'):exitSign(exit,'back')
-  // Whoever comes from the head reads the front. At the other end one has to turn back.
-  const front=dir<0?0:Math.PI
-  const plate=(print:T.Material,y:number,d:number,w:number,h:number,turn:number)=>{
-    const m=new T.Mesh(new T.PlaneGeometry(w,h),print)
-    m.position.set(0,y,at(d))
-    m.rotation.y=turn
-    root.add(m)
-  }
   box(root,black,0,2.68,at(-.21),2.1,.55,.16)
-  plate(down,2.68,-.296,2.05,.515,front)
-  plate(back,2.68,-.124,2.05,.515,front+Math.PI)
+  sheet(root,down,0,2.68,at(-.296),2.05,.515,front)
+  sheet(root,back,0,2.68,at(-.124),2.05,.515,front+Math.PI)
   box(root,black,0,-.95,at(7.64),1.84,.48,.06)
-  plate(down,-.95,7.604,1.821,.466,front)
+  sheet(root,down,0,-.95,at(7.604),1.821,.466,front)
   const z=at(-.21)
-  if(roofed(island,z))for(const s of [-1,1]) rod(root,steel,.42*s,2.9,z,.42*s,roofHeight(island,.42,z),z,.021)
-  else {
-    // Below the halls the roof is missing. There it stands on a frame of its own.
-    for(const s of [-1,1]) {
-      box(root,steel,s*(side+.16),1.5,z,.07,3,.07)
-      box(root,steel,s*(side+.16),.01,z,.16,.02,.16)
-    }
-    box(root,steel,0,2.985,z,2*side+.39,.05,.07)
+  if(roofed(island,z)||passesUnder(island,z))for(const s of [-1,1]) rod(root,steel,.42*s,2.9,z,.42*s,overhead(island,.42,z),z,.021)
+  if(!mixed)return
+  // Broad pillars with yellow strips stand on both sides of the stairs, and low fences of
+  // fine mesh in front of them keep those who go down apart.
+  for(const s of [-1,1]) {
+    const x=s*(side+.36), d=.4
+    box(root,ledge,x,1.48,at(d),.46,2.96,.62)
+    for(const t of [-1,1])sheet(root,lining(1,3),x+t*.233,1.48,at(d),.62,2.96,t*Math.PI/2)
+    for(const t of [-1,1])sheet(root,lining(1,3),x,1.48,at(d+t*.313),.46,2.96,t<0?front:front+Math.PI)
+    sheet(root,exitStrip(s*dir<0),x,1.5,at(d-.318),.32,1.28,front)
+    block(x,at(d),.46,.62)
+  }
+  // Without a roof above, a beam on two arms of these pillars carries the sign.
+  if(!roofed(island,z)) {
+    box(root,steel,0,2.985,z,2*side+.5,.05,.07)
+    for(const s of [-1,1])box(root,steel,s*(side+.215),2.985,at(.14),.07,.05,.7)
+  }
+  // The notice hangs between them.
+  for(const x of [-side-.03,side+.03]) {
+    const [a,b]=[-.14,-1.35]
+    box(root,netting,x,.52,at((a+b)/2),.022,.78,a-b-.08)
+    for(const d of [a,b])rod(root,bright,x,0,at(d),x,.96,at(d),.024,10)
+    for(const y of [.13,.91])rod(root,bright,x,y,at(a),x,y,at(b),.014,8)
+    const rail=x+Math.sign(x)*.07
+    rod(root,bright,rail,1,at(a),rail,1,at(b-.06),.03,12)
+    rod(root,bright,rail,1,at(b-.06),rail,.86,at(b-.14),.03,12)
+    ball(root,bright,rail,1,at(b-.06),.03,.03,.03)
+    block(x,at((a+b)/2),.06,a-b)
   }
 }
 
@@ -274,7 +311,7 @@ const sheetMetal=paint(0x8f9494,.34,.74)
 
 // Steps between two balustrades around x
 function escalator(root:T.Group,below:T.Group,at:(d:number)=>number,x:number) {
-  const rail=paint(0x1b1c1d,.6,.06), groove=paint(0x4a4e50,.5,.6), {wide}=twin
+  const rail=paint(0x24409a,.42,.06), groove=paint(0x4a4e50,.5,.6), {wide}=twin
   const ribs=Math.round(wide/.0707), slats=Math.round(wide/.11)
   box(root,sheetMetal,x,-.01,at(.28),wide+.04,.02,.56)
   for(let k=0;k<ribs;k++) box(root,groove,x+(k-(ribs-1)/2)*.0707,.0015,at(.4),.018,.004,.3)
@@ -285,11 +322,24 @@ function escalator(root:T.Group,below:T.Group,at:(d:number)=>number,x:number) {
     for(const s of [-1,1]) box(g,caution,x+s*(wide/2-.022),y+.004,at(d),.03,.008,.39)
     box(g,caution,x,y+.004,at(d+.18),wide-.06,.008,.026)
   }
-  for(const s of [-1,1]) for(const [g,a,b] of falling(root,below)) {
+  const side=paint(0xb9c0bf,.3,.5), start=.34, r=.36
+  for(const s of [-1,1]) {
     const edge=x+s*(wide/2+.06)
-    incline(g,at,sheetMetal,edge,.16,a,b,.05,.3)
-    incline(g,at,paint(0xb9c0bf,.3,.5),edge,.56,a,b,.02,.56)
-    incline(g,at,rail,edge,.91,a,b,.08,.05)
+    for(const [g,a,b] of falling(root,below)) {
+      const from=Math.max(a,start)
+      incline(g,at,sheetMetal,edge,.16,a,b,.05,.3)
+      incline(g,at,side,edge,.56,from,b,.02,.56)
+      incline(g,at,rail,edge,.91,from,b,.08,.06)
+    }
+    // The handrail turns back around the round head of the balustrade.
+    const ring=(t:number,q:number)=>[start-q*Math.sin(t),.55+q*Math.cos(t)]
+    const turns=Array.from({length:9},(_,i)=>i*Math.PI/8)
+    panel(root,side,turns.map(t=>ring(t,r-.03)).map(([d,y])=>[at(d),y]),edge,.02,'x')
+    for(let i=1;i<turns.length-1;i++) {
+      const [[d1,y1],[d2,y2]]=[ring(turns[i-1],r),ring(turns[i],r)]
+      rod(root,rail,edge,y1,at(d1),edge,y2,at(d2),.038,10)
+    }
+    sheet(root,notice('run'),edge-s*.014,.56,at(.72),.2,.28,-s*Math.PI/2)
   }
 }
 
@@ -306,7 +356,7 @@ function flight(root:T.Group,below:T.Group,at:(d:number)=>number) {
   }
   // Height of the handrail over a depth
   const line=(d:number)=>.91-Math.max(0,d+.2)*rise/tread
-  const wall=paint(0x9fa4a3,.45,.38), cap=.1
+  const wall=paint(0xcfd2ce,.5,.1), cap=.1
   for(const [g,a,b] of [[root,-.03,7.4],[below,7.4,foot]] as [T.Group,number,number][]) {
     const low=Math.max(floor,-Math.max(0,b)*rise/tread-.3)
     panel(g,wall,[[at(a),line(a)+cap],[at(b),line(b)+cap],[at(b),low],[at(a),Math.min(-.02,low+(b-a)*rise/tread)]],.03,.06,'x')
@@ -418,7 +468,7 @@ function traces(root:T.Group,island:Island) {
   for(let i=0;i<(north-south)*2.6;i++) {
     const x=(rnd()<.5?-1:1)*(rnd()<.75?3.47+rnd()*.16:.32+rnd()*2.5)
     const z=south+1+rnd()*(north-south-2)
-    if(Math.abs(x)<1.7&&isTaken(island,z,.2))continue
+    if(Math.abs(x)<core&&isTaken(island,z,.2))continue
     const m=new T.Mesh(geo,colors[i%4])
     m.rotation.set(-1.54,0,rnd()*tau)
     m.position.set(x,.003,z)

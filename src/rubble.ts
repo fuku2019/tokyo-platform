@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { isTaken, limits, pull, type Island } from './layout'
+import { core, isTaken, limits, pull, type Island } from './layout'
 import { box, paint, random, rod } from './parts'
 
 export function detritus(root:T.Group,island:Island) {
@@ -20,7 +20,7 @@ export function detritus(root:T.Group,island:Island) {
   })
   for(let j=0;j<(north-south)*2.97;j++){
     const x=sample(-4.02,4.02),z=sample(south+.5,north-.5)
-    if(Math.abs(x)<1.6&&isTaken(island,z,1))continue
+    if(Math.abs(x)<core&&isTaken(island,z,1))continue
     const stack=Math.abs(x)>3||Math.abs(x)<.62
     const scale=stack?sample(.12,.34):sample(.034,.12)
     for(let i=0;i<13;i++){

@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { buildCanopy } from './canopy'
 import { buildClimb, ruinClimb } from './climb'
+import { buildMezzanines, ruinMezzanines } from './mezzanine'
 import { buildFacilities, ruinFacilities } from './facilities'
 import { buildDeck } from './deck'
 import { buildStation } from './station'
@@ -31,6 +32,7 @@ export async function buildModel() {
     buildDeck(root,island)
     buildCanopy(root,island)
     buildClimb(root,island)
+    await buildMezzanines(root,island)
     buildFacilities(root,island)
     await yieldPage()
     buildRails(root,island)
@@ -61,6 +63,7 @@ export async function futureModel(raw:T.Group) {
     }
     damageRoof(root,island)
     ruinClimb(root,island)
+    ruinMezzanines(root,island)
     ruinFacilities(root,island)
     afterStation(root,island)
     await yieldPage()
